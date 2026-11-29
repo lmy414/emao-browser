@@ -1,0 +1,21 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>浏览器语义验收</title>
+<style>body{font:16px sans-serif;padding:24px}label,input,button,select{margin:8px}td{padding:8px}#many button{display:block}</style>
+<main><h1>订单管理</h1><form aria-labelledby="form-name" onsubmit="event.preventDefault();document.querySelector('#notice').textContent='草稿已保存'">
+<h2 id="form-name">编辑订单</h2><label for="order">订单名称</label><input id="order" aria-describedby="help" required><p id="help">填写便于识别的名称</p>
+<span id="hidden-label" hidden>备注信息</span><textarea aria-labelledby="hidden-label" id="memo"></textarea>
+<label>密码<input id="secret" type="password" value="SECRET_MUST_NOT_LEAK"></label>
+<label>通知<input type="checkbox" checked id="notify"></label>
+<label>配送方式<select id="shipping"><option value="standard">普通配送</option><option value="express">加急配送</option><optgroup label="停用服务" disabled><option value="retired">已停用配送</option></optgroup></select></label>
+<fieldset disabled><legend>锁定区</legend><input aria-label="锁定输入"><button>锁定按钮</button></fieldset>
+<div role="button" tabindex="0" aria-label="更多选项" aria-expanded="false" onclick="this.setAttribute('aria-expanded','true')">···</div>
+<button>保存草稿</button></form><div role="status" id="notice"></div>
+<table><caption>待处理订单</caption><thead><tr><th>订单</th><th>操作</th></tr></thead><tbody>
+<tr><td>订单 A-100</td><td><button onclick="document.querySelector('#notice').textContent='已处理 A-100'">处理</button></td></tr>
+<tr><td>订单 B-200</td><td><button onclick="document.querySelector('#notice').textContent='已处理 B-200'">处理</button></td></tr></tbody></table>
+<button id="replace">稍后替换</button><button id="recycle">旧用途</button><button id="hidden" hidden>隐藏按钮</button><button id="unnamed"><svg width="10" height="10"></svg></button>
+<div id="shadow"></div><iframe title="嵌套编辑器" id="frame"></iframe><div id="many"></div></main>
+<script>
+document.querySelector('#shadow').attachShadow({mode:'open'}).innerHTML='<label for="shadow-input">影子备注</label><input id="shadow-input"><button aria-label="影子保存">保存</button>';
+const url=new URL('/semantic-frame',location.href);url.hostname='localhost';document.querySelector('#frame').src=url;
+for(let i=0;i<350;i++){const b=document.createElement('button');b.textContent='深处按钮 '+i;document.querySelector('#many').append(b);}
+</script></html>

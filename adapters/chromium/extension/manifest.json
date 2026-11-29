@@ -1,0 +1,33 @@
+{
+  "manifest_version": 3,
+  "name": "Emao Browser",
+  "version": "0.1.1",
+  "description": "通过本机 Emao Browser 服务读取页面和执行浏览器操作。",
+  "permissions": [
+    "tabs",
+    "tabGroups",
+    "scripting",
+    "debugger",
+    "downloads",
+    "storage",
+    "alarms",
+    "nativeMessaging",
+    "webNavigation"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "background": {
+    "service_worker": "bridge.js",
+    "type": "module"
+  },
+  "action": {
+    "default_title": "Emao Browser",
+    "default_icon": "icon.png",
+    "default_popup": "panel.html"
+  },
+  "icons": {
+    "128": "icon.png"
+  },
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEArN89g4OAO+ooel3lKVbPsD9nxiqTMy6ogFfjPzxK+JaTCEYoqAtahwRJChi82tYZsv0DKHw+pbUMRAdZiiCgR6sqJLvi5az+5gkDCUlksur97j2Jph4Q3B/G9JmrntD2fAQCze56tnVrwfTiz/XKXqQ9z0r4GNI1q/n2zhBxZiOrivZtMKr5bmFOc000Zu3/ympGmhyOgOkvdGKpMw7k4UOCW3xxSDe6PkIZL5Yo8Si1E8/SBD+j2t9/6ju2TqxhbUaYnUz6MnGVSuR5nNEFOJRW9LWSMskrOG9D0dpdbpeJlnkVgIBuOO0/XM8OIB69h7AE4VP2//4h1PIQ0ZskrwIDAQAB"
+}

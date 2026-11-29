@@ -1,0 +1,86 @@
+import assert from 'node:assert/strict';
+import {writeFile,mkdir} from 'node:fs/promises';
+import path from 'node:path';
+
+export async function richEditorChecks({call,rpc,identity,otherIdentity,otherPageId,url,check,root,screenshot}){
+  const page=(await call(identity,{action:'new_page',url:new URL('/rich-editor',url).href})).pageId;
+  const act=args=>call(identity,{pageId:page,...args});
+  const js=async(script,args={})=>(await act({action:'evaluate',world:'main',script,...args})).result;
+  const delay=ms=>new Promise(r=>setTimeout(r,ms));
+  const until=async(fn)=>{for(let i=0;i<40;i++){if(await fn())return;await delay(100);}throw Error('Rich editor state did not settle');};
+  const controls=async(args={})=>(await act({action:'snapshot',...args})).controls;
+  const editor=async(args={})=>(await controls(args)).find(c=>c.name==='文章正文'&&c.role==='textbox');
+  try{
+    try{await until(()=>js("typeof window.editorApi==='object'"));}catch(error){throw Error(error.message+': '+JSON.stringify(await js('({errors:window.__fixtureErrors,html:document.body.innerHTML.slice(0,500)})')));}
+    const initial=await js('window.editorApi.text()');
+    check('draft_fixture_has_1867_characters',initial.replace(/\n/g,'').length===1867);
+    check('isolated_world_cannot_read_react',(await act({action:'evaluate',script:"Object.getOwnPropertyNames(document.querySelector('[contenteditable=true]')).filter(k=>k.startsWith('__react'))"})).result.length===0);
+    check('main_world_reads_real_react_properties',(await js("Object.getOwnPropertyNames(document.querySelector('[contenteditable=true]')).filter(k=>k.startsWith('__reactFiber$'))")).length>0);
+    check('main_world_async_result_channel',(await js("async()=>{await Promise.resolve();return {text:window.editorApi.text(),answer:42}}" )).answer===42);
+    await act({action:'evaluate',script:"()=>{const s=document.createElement('script');s.textContent='window.__inlineRan=true';document.head.appendChild(s);return true}"});
+    check('strict_csp_blocks_page_script_but_native_main_runs',await js("typeof window.__inlineRan==='undefined'"));
+    await assert.rejects(js("()=>{throw Error('EXPECTED_MAIN_ERROR')}"),/EXPECTED_MAIN_ERROR/);check('main_world_error_returned',true);
+    await assert.rejects(js('()=>new Promise(()=>{})',{timeout:200}),/timeout|timed out/i);check('main_world_timeout_does_not_replay',await js('window.editorApi.text()')===initial);
+    const first=await editor();assert.ok(first);
+    await js("()=>{const el=document.querySelector('[contenteditable=true]');el.focus();for(const key of ['Control','a','Backspace'])el.dispatchEvent(new KeyboardEvent('keydown',{key,bubbles:true,ctrlKey:key==='a'}));return true}");
+    check('draft_synthetic_keys_reproduce_original_failure',await js('window.editorApi.text()')===initial);
+    await act({action:'focus'});await screenshot('v070-draft-before.png');
+    const cleared=await act({action:'clear',ref:first.ref});
+    await until(()=>js("window.editorApi.text()===''&&window.editorApi.savedText()===''"));
+    check('draft_clear_updates_editor_state_and_autosave',cleared.inputSource==='firefox-webdriver'&&cleared.stateChangeVerified&&await js("document.querySelector('#count').textContent==='0'"));
+    check('draft_clear_key_events_are_trusted',await js("window.__editorEvents.some(e=>e.type==='keydown'&&e.key==='Backspace'&&e.trusted)&&window.__editorEvents.some(e=>e.key.toLowerCase()==='a'&&e.ctrl&&e.trusted)"));
+    await screenshot('v070-draft-cleared.png');
+    await act({action:'reload'});await until(()=>js("window.editorApi.text()===''"));
+    check('draft_clear_survives_refresh',await js("document.querySelector('#count').textContent==='0'"));
+    await assert.rejects(act({action:'type',ref:first.ref,text:'STALE_MUST_NOT_TYPE'}),/STALE_REF/);check('native_input_rejects_stale_ref',true);
+    const current=await editor();
+    await act({action:'type',ref:current.ref,text:'中文 ABC🙂'});await act({action:'press',ref:current.ref,key:'Enter'});await act({action:'type',ref:current.ref,text:'第二段'});
+    const expected='中文 ABC🙂\n第二段';
+    await until(()=>js('window.editorApi.text()') .then(t=>t===expected));
+    check('draft_type_unicode_emoji_and_paragraphs',await js('window.editorApi.text()')===expected);
+    await act({action:'press',ref:current.ref,key:'Control+A'});await act({action:'press',ref:current.ref,key:'Delete'});
+    await until(()=>js("window.editorApi.text()===''"));check('draft_control_a_delete_is_effective',true);
+    const fill=await act({action:'fill',ref:current.ref,text:'替换后的正文'});
+    await until(()=>js("window.editorApi.savedText()==='替换后的正文'"));
+    check('draft_fill_uses_native_state_updates',fill.inputSource==='firefox-webdriver'&&fill.stateChangeVerified);
+    await act({action:'reload'});await until(()=>js("window.editorApi.text()==='替换后的正文'"));check('draft_replacement_survives_refresh',true);
+    await js("()=>window.editorApi.replace('主世界 API 改写')");await until(()=>js("window.editorApi.savedText()==='主世界 API 改写'"));
+    check('main_world_can_call_page_editor_api',true);
+    const all=await controls(),file=all.find(c=>c.type==='file');assert.ok(file);
+    check('hidden_file_ref_is_discoverable_by_default',file.states.visible===false&&file.actions.join(',')==='upload');
+    const found=await act({action:'find',query:'file'});check('hidden_file_can_be_found_without_css',found.controls.some(c=>c.ref===file.ref));
+    check('include_hidden_is_explicit_for_other_controls',!all.some(c=>c.name==='隐藏测试按钮')&&(await controls({includeHidden:true})).some(c=>c.tag==='button'&&c.states.visible===false));
+    await assert.rejects(act({action:'click',ref:file.ref}),/TARGET_HIDDEN/);check('hidden_ref_does_not_enable_click',true);
+    const fileDir=path.join(root,'.state','v070-upload-中文');await mkdir(fileDir,{recursive:true});
+    const localPath=path.join(fileDir,'中文 测试.txt');await writeFile(localPath,'隐藏上传的正文🙂');
+    await act({action:'upload',ref:file.ref,filesData:[{localPath}]});
+    await until(()=>js("document.querySelector('#upload-result').textContent.includes('隐藏上传的正文🙂')"));
+    check('hidden_file_upload_by_ref_preserves_styles',await js("document.querySelector('#hidden-file').style.display==='none'&&window.__editorEvents.some(e=>e.type==='change'&&e.trusted)"));
+    await act({action:'upload',selector:'#hidden-file',filesData:[{localPath}]});check('hidden_file_upload_by_selector_replaces_selection',await js("document.querySelector('#hidden-file').files.length===1"));
+    await act({action:'upload',ref:file.ref,filesData:[]});check('hidden_file_can_clear_selection',await js("document.querySelector('#hidden-file').files.length===0"));
+    const plain=all.find(c=>c.name==='普通文本'),shadow=all.find(c=>c.name==='影子原生输入');assert.ok(plain&&shadow);
+    await act({action:'type',ref:plain.ref,text:'普通输入保持可用'});check('native_type_supports_plain_inputs',await js("document.querySelector('#plain').value==='普通输入保持可用'"));
+    await act({action:'clear',ref:plain.ref});check('native_clear_supports_plain_inputs',await js("document.querySelector('#plain').value===''") );
+    await js("()=>{document.querySelector('#plain').addEventListener('keydown',e=>{if(e.ctrlKey&&e.key.toLowerCase()==='v'){e.preventDefault();window.__trustedPasteShortcut=e.isTrusted;}});return true}");
+    await act({action:'press',ref:plain.ref,key:'Control+V'});check('native_control_v_shortcut_is_trusted',await js('window.__trustedPasteShortcut')===true);
+    await act({action:'type',ref:shadow.ref,text:'影子中文'});check('native_type_supports_open_shadow_dom',await js("document.querySelector('#shadow').shadowRoot.querySelector('input').value==='影子中文'"));
+    await assert.rejects(act({action:'clear',ref:all.find(c=>c.name==='只读文本').ref}),/TARGET_NOT_EDITABLE/);check('native_clear_rejects_readonly',true);
+    const frame=(await act({action:'snapshot'})).frames.find(f=>f.url.includes('embedded=1'));assert.ok(frame);
+    const fe=await editor({frameId:frame.frameId});assert.ok(fe);
+    await act({action:'clear',frameId:frame.frameId,ref:fe.ref});await act({action:'type',frameId:frame.frameId,ref:fe.ref,text:'跨域框架正文'});
+    check('native_keys_and_main_world_target_cross_origin_frame',await js("window.editorApi.text()",{frameId:frame.frameId})==='跨域框架正文'&&await js("window.editorApi.text()") ==='主世界 API 改写');
+    for(const action of ['press','clear','type','evaluate','upload'])await assert.rejects(call(otherIdentity,{action,pageId:page,world:'main',script:'true',key:'Delete',text:'FOREIGN',filesData:[]}),/IDENTITY_MISMATCH/);
+    check('native_actions_reject_cross_identity_pages',true);
+    const otherBefore=(await call(otherIdentity,{action:'evaluate',pageId:otherPageId,script:"document.querySelector('#draft').value"})).result;
+    await call(otherIdentity,{action:'focus',pageId:otherPageId});
+    await act({action:'type',ref:(await controls()).find(c=>c.name==='普通文本').ref,text:'仅目标身份'});
+    check('native_input_stays_on_target_when_other_identity_active',await js("document.querySelector('#plain').value==='仅目标身份'")&&(await call(otherIdentity,{action:'evaluate',pageId:otherPageId,script:"document.querySelector('#draft').value"})).result===otherBefore);
+    const duplicate=(await call(identity,{action:'new_page',url:new URL('/rich-editor',url).href})).pageId;
+    try{await act({action:'type',ref:(await controls()).find(c=>c.name==='普通文本').ref,text:'原页'});check('native_input_distinguishes_tabs_with_identical_urls',(await call(identity,{action:'evaluate',pageId:duplicate,world:'main',script:"document.querySelector('#plain').value"})).result===''&&await js("document.querySelector('#plain').value==='仅目标身份原页'"));}finally{await call(identity,{action:'close_page',pageId:duplicate});}
+    const cancelRef=(await controls()).find(c=>c.name==='普通文本').ref;
+    const pending=js('async()=>{await new Promise(r=>setTimeout(r,600));return true}');await delay(120);
+    await assert.rejects(rpc({action:'scope_abort',identity,delay:100,args:{action:'type',pageId:page,ref:cancelRef,text:'CANCEL_MUST_NOT_TYPE'}}),/abort|取消/i);
+    await pending;check('cancelled_native_action_is_not_replayed_after_controller_lock',await js("document.querySelector('#plain').value==='仅目标身份原页'"));
+    check('native_nonce_attributes_are_cleaned',(await act({action:'evaluate',script:"[...document.querySelectorAll('*')].every(el=>![...el.attributes].some(a=>a.name.startsWith('data-emao-native-')))"})).result);
+  }finally{await act({action:'close_page'});}
+}

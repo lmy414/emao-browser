@@ -1,0 +1,12 @@
+node_modules/
+.state/
+dist/
+/adapters/camoufox/extension/
+/adapters/firefox/extension/
+**/.state/
+**/.profiles/
+**/__pycache__/
+**/evidence/
+**/native-runtime.json
+**/native-host.cmd
+*.log

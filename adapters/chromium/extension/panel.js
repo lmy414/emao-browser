@@ -1,0 +1,247 @@
+(() => {
+  // adapters/shared/settings.js
+  var groupColors = ["cyan", "blue", "purple", "orange", "green", "pink", "yellow", "red", "grey"];
+  var defaults = {
+    autoGroup: true,
+    defaultNewTabFront: false,
+    overlay: true,
+    hideOverlayOnScreenshot: true,
+    groupPrefix: "AI",
+    groupColor: "auto",
+    pointerMotion: "smooth",
+    showPresenceBar: true
+  };
+  function normalizeSetting(key, value, fallback = defaults[key]) {
+    switch (key) {
+      case "groupPrefix":
+        return typeof value === "string" ? Array.from(value.trim()).slice(0, 12).join("").trimEnd() || fallback : fallback;
+      case "groupColor":
+        return value === "auto" || groupColors.includes(value) ? value : fallback;
+      case "pointerMotion":
+        return ["smooth", "snappy", "off"].includes(value) ? value : fallback;
+      default:
+        return typeof value === "boolean" ? value : fallback;
+    }
+  }
+
+  // adapters/shared/panel.js
+  var api = globalThis.browser ?? globalThis.chrome;
+  var root = document.documentElement;
+  var systemTheme = matchMedia("(prefers-color-scheme: dark)");
+  var themeKey = "emaoPanelTheme";
+  var opposite = (mode) => mode === "dark" ? "light" : "dark";
+  var themeNames = { light: "\u6D45\u8272", dark: "\u6DF1\u8272" };
+  var readTheme = (value) => value === "light" || value === "dark" ? value : "system";
+  var node = (id) => document.getElementById(id);
+  var theme = "system";
+  var effectiveTheme = () => theme === "system" ? systemTheme.matches ? "dark" : "light" : theme;
+  function applyTheme(value) {
+    theme = readTheme(value);
+    const mode = effectiveTheme();
+    root.dataset.theme = mode;
+    document.querySelector('meta[name="color-scheme"]').content = mode;
+    const button = node("theme");
+    if (button) {
+      const label = `\u5F53\u524D${themeNames[mode]}\uFF0C\u5207\u6362\u81F3${themeNames[opposite(mode)]}`;
+      button.title = label;
+      button.setAttribute("aria-label", label);
+    }
+    const selected = node("panelTheme")?.querySelector(`input[value="${theme}"]`);
+    if (selected) selected.checked = true;
+  }
+  function cacheTheme() {
+    try {
+      localStorage.setItem(themeKey, theme);
+    } catch {
+    }
+  }
+  try {
+    applyTheme(localStorage.getItem(themeKey));
+  } catch {
+    applyTheme("system");
+  }
+  var themeReady = api.storage.local.get(themeKey).then((saved) => {
+    applyTheme(saved[themeKey]);
+    cacheTheme();
+  }).catch(() => {
+  });
+  systemTheme.addEventListener("change", () => applyTheme(theme));
+  document.addEventListener("DOMContentLoaded", async () => {
+    const basic = node("basicSettings"), advanced = node("advancedSettings"), prefix = node("groupPrefix");
+    const switches = [...document.querySelectorAll('input[role="switch"]')];
+    const radios = [...document.querySelectorAll('input[type="radio"]:not([name="panelTheme"])')];
+    const statusText = node("statusText"), error = node("lastError");
+    const pause = node("pause"), connect = node("connect"), copy = node("copy");
+    const disclosure = node("advancedToggle"), resetDialog = node("resetDialog"), feedback = node("resetFeedback");
+    let status, actionError = "", pausedPending = false, copyTimer, spinTimer, resetTimer;
+    let settingsQueue = Promise.resolve(), settingsRevision = 0, pendingSettings = 0, statusRequest = 0;
+    const send = async (type, params) => {
+      const response = await api.runtime.sendMessage({ type, ...params });
+      if (response?.error) throw Error(response.error);
+      return response;
+    };
+    function renderError() {
+      const message = actionError || status?.lastError || "";
+      if (error.textContent !== message) error.textContent = message;
+      error.hidden = !message;
+    }
+    function renderStatus(value) {
+      status = value;
+      const state = value.paused ? "paused" : value.connected ? "connected" : "offline";
+      const text = { paused: "\u5DF2\u6682\u505C", connected: "\u5DF2\u8FDE\u63A5", offline: "\u672A\u8FDE\u63A5" }[state];
+      node("status").dataset.state = state;
+      if (statusText.textContent !== text) statusText.textContent = text;
+      node("browserName").textContent = value.browserName || "";
+      node("browserName").hidden = !value.browserName;
+      node("version").textContent = value.version ? `v${value.version}` : "";
+      const id = node("browserId");
+      if (id.textContent !== (value.browserId || "\u2014")) id.textContent = value.browserId || "\u2014";
+      id.title = value.browserId || "";
+      node("identities").hidden = !["firefox", "camoufox"].includes(value.adapter);
+      node("identities").textContent = `\u5DF2\u8FDE\u63A5 ${value.identitiesCount ?? 0} \u4E2A\u8EAB\u4EFD`;
+      copy.disabled = !value.browserId;
+      pause.textContent = value.paused ? "\u6062\u590D\u7F51\u9875\u64CD\u4F5C" : "\u6682\u505C\u7F51\u9875\u64CD\u4F5C";
+      pause.disabled = pausedPending || !value.settings;
+      renderError();
+    }
+    function renderSettings(settings) {
+      for (const input of switches) input.checked = settings[input.id];
+      for (const input of radios) input.checked = String(settings[input.name]) === input.value;
+      if (document.activeElement !== prefix) prefix.value = settings.groupPrefix;
+      basic.inert = false;
+      advanced.inert = !advanced.classList.contains("is-open");
+    }
+    async function refresh() {
+      const request = ++statusRequest, revision = settingsRevision;
+      try {
+        const value = await send("status");
+        if (!value?.settings) throw Error("\u6269\u5C55\u540E\u53F0\u672A\u8FD4\u56DE\u8BBE\u7F6E\u3002");
+        if (request !== statusRequest) return;
+        renderStatus(value);
+        if (!pendingSettings && revision === settingsRevision) renderSettings(value.settings);
+      } catch (error2) {
+        if (request === statusRequest) renderStatus({ ...status, connected: false, lastError: error2.message });
+      }
+    }
+    function writeSettings(type, params) {
+      const revision = ++settingsRevision;
+      pendingSettings++;
+      const write = settingsQueue.then(async () => {
+        const result = await send(type, params);
+        if (!result?.settings) throw Error("\u6269\u5C55\u540E\u53F0\u672A\u4FDD\u5B58\u8BBE\u7F6E\u3002");
+        if (revision === settingsRevision) renderSettings(result.settings);
+        actionError = "";
+        return true;
+      }).catch((error2) => {
+        actionError = error2.message;
+        return false;
+      }).finally(() => {
+        pendingSettings--;
+        renderError();
+      });
+      settingsQueue = write;
+      return write;
+    }
+    const save = (key, value) => writeSettings("setSettings", { settings: { [key]: value } });
+    for (const input of switches) input.addEventListener("change", () => save(input.id, input.checked));
+    for (const input of radios) input.addEventListener("change", () => {
+      if (input.checked) void save(input.name, input.name === "defaultNewTabFront" ? input.value === "true" : input.value);
+    });
+    function savePrefix() {
+      if (Array.from(prefix.value.trim()).length > 12) prefix.value = normalizeSetting("groupPrefix", prefix.value);
+      void save("groupPrefix", prefix.value);
+    }
+    prefix.addEventListener("input", (event) => {
+      if (!event.isComposing) savePrefix();
+    });
+    prefix.addEventListener("compositionend", savePrefix);
+    prefix.addEventListener("blur", () => {
+      prefix.value = normalizeSetting("groupPrefix", prefix.value);
+    });
+    disclosure.addEventListener("click", () => {
+      const open = disclosure.getAttribute("aria-expanded") !== "true";
+      disclosure.setAttribute("aria-expanded", String(open));
+      advanced.classList.toggle("is-open", open);
+      advanced.inert = !open || basic.inert;
+    });
+    node("reset").addEventListener("click", () => {
+      resetDialog.returnValue = "";
+      resetDialog.showModal();
+    });
+    resetDialog.addEventListener("close", async () => {
+      if (resetDialog.returnValue !== "reset" || !await writeSettings("resetSettings")) return;
+      clearTimeout(resetTimer);
+      feedback.textContent = "\u5DF2\u8FD8\u539F";
+      resetTimer = setTimeout(() => {
+        feedback.textContent = "";
+      }, 1800);
+    });
+    pause.addEventListener("click", async () => {
+      pausedPending = pause.disabled = true;
+      try {
+        await send("setPaused", { paused: !status?.paused });
+        actionError = "";
+      } catch (error2) {
+        actionError = error2.message;
+      } finally {
+        pausedPending = false;
+        await refresh();
+      }
+    });
+    connect.addEventListener("click", async () => {
+      clearTimeout(spinTimer);
+      connect.classList.add("spinning");
+      spinTimer = setTimeout(() => connect.classList.remove("spinning"), 500);
+      try {
+        await send("reconnect");
+        actionError = "";
+      } catch (error2) {
+        actionError = error2.message;
+      }
+      await refresh();
+    });
+    copy.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(status.browserId);
+        clearTimeout(copyTimer);
+        copy.classList.add("copied");
+        node("announcement").textContent = "\u5DF2\u590D\u5236\u6D4F\u89C8\u5668 ID";
+        copyTimer = setTimeout(() => {
+          copy.classList.remove("copied");
+          node("announcement").textContent = "";
+        }, 1200);
+      } catch (error2) {
+        actionError = error2.message;
+        renderError();
+      }
+    });
+    let themeWrites = Promise.resolve(), pendingThemeWrites = 0;
+    function saveTheme(value) {
+      applyTheme(value);
+      cacheTheme();
+      pendingThemeWrites++;
+      themeWrites = themeWrites.then(() => api.storage.local.set({ [themeKey]: value })).then(() => {
+        actionError = "";
+      }).catch((error2) => {
+        actionError = error2.message;
+      }).finally(() => {
+        pendingThemeWrites--;
+        renderError();
+      });
+    }
+    node("theme").addEventListener("click", () => saveTheme(opposite(effectiveTheme())));
+    node("panelTheme").addEventListener("change", (event) => {
+      if (event.target.checked) saveTheme(event.target.value);
+    });
+    api.storage.onChanged.addListener((changes, area) => {
+      if (area !== "local" || !changes[themeKey] || pendingThemeWrites) return;
+      applyTheme(changes[themeKey].newValue);
+      cacheTheme();
+    });
+    await themeReady;
+    applyTheme(theme);
+    root.dataset.ready = "";
+    await refresh();
+    setInterval(refresh, 1e3);
+  });
+})();

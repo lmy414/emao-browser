@@ -1,0 +1,12 @@
+<!doctype html><meta charset="utf-8"><title>同源双账号测试平台</title>
+<style>body{font:16px system-ui;max-width:800px;margin:70px auto;background:#f5f7fa;color:#263048}input,button{padding:12px;margin:8px}article{background:white;padding:30px;border-radius:18px}</style>
+<article><h1>同源双账号测试平台</h1><p>本地测试，不连接真实业务平台</p>
+<form id="login"><label>账号<input id="username"></label><label>密码<input id="password" type="password"></label><button>登录</button></form>
+<section id="workspace" hidden><h2 id="account"></h2><form id="draftForm"><label>草稿名称<input id="draft"></label><button id="save">保存草稿</button></form><ul id="drafts"></ul><button id="logout">退出登录</button></section><p id="message"></p></article>
+<script>
+const $=s=>document.querySelector(s);
+async function refresh(){const r=await fetch('/api/session');const d=await r.json();$('#login').hidden=!!d.account;$('#workspace').hidden=!d.account;if(d.account){$('#account').textContent=d.name;$('#account').dataset.account=d.account;$('#drafts').replaceChildren(...d.drafts.map(x=>{const li=document.createElement('li');li.textContent=x;return li;}));}else $('#account').dataset.account='';}
+$('#login').onsubmit=async e=>{e.preventDefault();const r=await fetch('/api/login',{method:'POST',body:JSON.stringify({username:$('#username').value,password:$('#password').value})});$('#message').textContent=r.ok?'已登录':'登录失败';await refresh();};
+$('#draftForm').onsubmit=async e=>{e.preventDefault();const r=await fetch('/api/drafts',{method:'POST',body:JSON.stringify({text:$('#draft').value})});$('#message').textContent=r.ok?'草稿已保存':'保存失败';await refresh();};
+$('#logout').onclick=async()=>{await fetch('/api/logout',{method:'POST'});await refresh();};refresh();
+</script>

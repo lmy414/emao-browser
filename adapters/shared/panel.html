@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Emao Browser</title>
+  <script src="panel.js"></script>
+  <link rel="stylesheet" href="panel.css">
+</head>
+<body>
+  <header class="header">
+    <img class="brand" src="icon.svg" width="38" height="38" alt="">
+    <div class="product">
+      <h1 lang="en">Emao Browser</h1>
+      <div class="product-meta"><span id="browserName" class="engine" lang="en" hidden></span><span id="version"></span></div>
+    </div>
+    <div id="status" class="status" data-state="loading" role="status"><span class="status-dot" aria-hidden="true"></span><span id="statusText">读取中</span></div>
+    <button id="theme" class="icon-button theme" type="button" aria-label="切换主题">
+      <svg class="sun" aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19m0-14-1.4 1.4M6.4 17.6 5 19"/></svg>
+      <svg class="moon" aria-hidden="true" viewBox="0 0 24 24"><path d="M20.5 14.5A8.7 8.7 0 0 1 9.5 3.5a8.7 8.7 0 1 0 11 11Z"/></svg>
+    </button>
+  </header>
+
+  <main>
+    <section class="card connection">
+      <div class="card-heading"><h2>本机连接</h2><span id="identities" class="secondary" hidden></span></div>
+      <div class="browser-id">
+        <span class="id-label" lang="en">ID</span>
+        <code id="browserId">—</code>
+        <button id="copy" class="icon-button" type="button" aria-label="复制浏览器 ID" title="复制浏览器 ID" disabled>
+          <svg class="copy-icon" aria-hidden="true" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 5V4a1 1 0 0 0-1-1H5a2 2 0 0 0-2 2v10a1 1 0 0 0 1 1h1"/></svg>
+          <svg class="success-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></svg>
+        </button>
+      </div>
+      <p id="lastError" class="error" role="status" hidden></p>
+      <div class="actions">
+        <button id="pause" class="button primary" type="button" disabled>暂停网页操作</button>
+        <button id="connect" class="button" type="button">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 5v5h-5M4 19v-5h5m11-4a8 8 0 0 0-13.7-4L4 8m0 6a8 8 0 0 0 13.7 4l2.3-2"/></svg>
+          重新连接
+        </button>
+      </div>
+    </section>
+
+    <section class="card defaults">
+      <div class="card-heading"><h2>默认设置</h2></div>
+      <div id="basicSettings" inert>
+        <label class="row" for="autoGroup">
+          <span>自动标签分组</span>
+          <span class="switch"><input id="autoGroup" type="checkbox" role="switch"><span class="switch-track" aria-hidden="true"></span></span>
+        </label>
+        <div class="row">
+          <span id="newTabLabel">新标签页默认打开方式</span>
+          <div id="defaultNewTabFront" class="segments" role="radiogroup" aria-labelledby="newTabLabel">
+            <span class="segment-pill" aria-hidden="true"></span>
+            <label><input type="radio" name="defaultNewTabFront" value="false" checked><span>后台</span></label>
+            <label><input type="radio" name="defaultNewTabFront" value="true"><span>前台</span></label>
+          </div>
+        </div>
+        <label class="row" for="overlay">
+          <span>虚拟鼠标与操作轨迹</span>
+          <span class="switch"><input id="overlay" type="checkbox" role="switch"><span class="switch-track" aria-hidden="true"></span></span>
+        </label>
+        <label class="row" for="hideOverlayOnScreenshot">
+          <span>截图时隐藏覆层</span>
+          <span class="switch"><input id="hideOverlayOnScreenshot" type="checkbox" role="switch"><span class="switch-track" aria-hidden="true"></span></span>
+        </label>
+      </div>
+    </section>
+
+    <section class="card advanced">
+      <h2><button id="advancedToggle" class="disclosure" type="button" aria-expanded="false" aria-controls="advancedSettings">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 7h5m4 0h7M4 17h9m4 0h3"/><circle cx="11" cy="7" r="2"/><circle cx="15" cy="17" r="2"/></svg>
+        高级外观与分组设置
+        <svg class="chevron" aria-hidden="true" viewBox="0 0 24 24"><path d="m10 6 6 6-6 6"/></svg>
+      </button></h2>
+      <div id="advancedSettings" class="drawer" inert>
+        <div class="drawer-clip">
+          <div class="drawer-content">
+            <div class="row">
+              <span id="themeLabel">界面主题</span>
+              <div id="panelTheme" class="segments segments-three" role="radiogroup" aria-labelledby="themeLabel">
+                <span class="segment-pill" aria-hidden="true"></span>
+                <label><input type="radio" name="panelTheme" value="system" checked><span>自动</span></label>
+                <label><input type="radio" name="panelTheme" value="light"><span>浅色</span></label>
+                <label><input type="radio" name="panelTheme" value="dark"><span>深色</span></label>
+              </div>
+            </div>
+            <div class="row"><label for="groupPrefix">AI 分组名称前缀</label><input id="groupPrefix" class="prefix" type="text" autocomplete="off" spellcheck="false" aria-description="最多 12 个字符，留空时使用 AI"></div>
+            <div id="groupColor" class="colors row" role="radiogroup" aria-labelledby="colorLabel">
+              <span id="colorLabel">分组配色</span>
+              <label class="auto-color"><input type="radio" name="groupColor" value="auto" checked><span>自动轮换</span></label>
+              <div class="palette">
+                <label title="青色"><input type="radio" name="groupColor" value="cyan" aria-label="青色"><span></span></label>
+                <label title="蓝色"><input type="radio" name="groupColor" value="blue" aria-label="蓝色"><span></span></label>
+                <label title="紫色"><input type="radio" name="groupColor" value="purple" aria-label="紫色"><span></span></label>
+                <label title="橙色"><input type="radio" name="groupColor" value="orange" aria-label="橙色"><span></span></label>
+                <label title="绿色"><input type="radio" name="groupColor" value="green" aria-label="绿色"><span></span></label>
+                <label title="粉色"><input type="radio" name="groupColor" value="pink" aria-label="粉色"><span></span></label>
+                <label title="黄色"><input type="radio" name="groupColor" value="yellow" aria-label="黄色"><span></span></label>
+                <label title="红色"><input type="radio" name="groupColor" value="red" aria-label="红色"><span></span></label>
+                <label title="灰色"><input type="radio" name="groupColor" value="grey" aria-label="灰色"><span></span></label>
+              </div>
+            </div>
+            <div class="row">
+              <span id="motionLabel">指针动效风格</span>
+              <div id="pointerMotion" class="segments segments-three" role="radiogroup" aria-labelledby="motionLabel">
+                <span class="segment-pill" aria-hidden="true"></span>
+                <label><input type="radio" name="pointerMotion" value="smooth" checked><span>流畅</span></label>
+                <label><input type="radio" name="pointerMotion" value="snappy"><span>敏捷</span></label>
+                <label><input type="radio" name="pointerMotion" value="off"><span>无动画</span></label>
+              </div>
+            </div>
+            <label class="row" for="showPresenceBar">
+              <span>页面操作状态条</span>
+              <span class="switch"><input id="showPresenceBar" type="checkbox" role="switch"><span class="switch-track" aria-hidden="true"></span></span>
+            </label>
+            <div class="reset-row">
+              <button id="reset" class="button" type="button">恢复默认设置</button>
+              <span id="resetFeedback" class="reset-feedback" role="status"></span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <dialog id="resetDialog" aria-labelledby="resetTitle" aria-describedby="resetDescription">
+    <h2 id="resetTitle">恢复默认设置？</h2>
+    <p id="resetDescription">将 8 项设置还原为当前浏览器的推荐值。</p>
+    <form method="dialog" class="actions">
+      <button class="button" value="cancel" autofocus>取消</button>
+      <button id="confirmReset" class="button primary" value="reset">确认恢复</button>
+    </form>
+  </dialog>
+  <span id="announcement" class="visually-hidden" role="status"></span>
+</body>
+</html>

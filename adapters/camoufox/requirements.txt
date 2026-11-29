@@ -1,0 +1,2 @@
+camoufox==0.5.8
+marionette-driver==3.7.1

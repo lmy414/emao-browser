@@ -1,0 +1,74 @@
+{
+  "name": "@emaostudio/browser",
+  "version": "0.1.1",
+  "private": true,
+  "type": "module",
+  "author": "Mirror (Emao Studio)",
+  "description": "Emao Browser — 通用多内核浏览器自动化桥接服务与标准 MCP Server（支持 Chromium / Firefox / Camoufox）",
+  "homepage": "https://github.com/lmy414/emao-browser#readme",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/lmy414/emao-browser.git"
+  },
+  "bugs": {
+    "url": "https://github.com/lmy414/emao-browser/issues"
+  },
+  "keywords": [
+    "browser-automation",
+    "mcp",
+    "model-context-protocol",
+    "chromium",
+    "firefox",
+    "camoufox",
+    "webextension"
+  ],
+  "bin": {
+    "emao-browser": "./bin/emao-browser.mjs",
+    "emao-browser-mcp": "./bin/mcp-server.mjs"
+  },
+  "files": [
+    "lib/",
+    "bin/",
+    "adapters/chromium/extension/",
+    "adapters/firefox/extension/",
+    "adapters/camoufox/extension/",
+    "adapters/camoufox/workspace_browser.py",
+    "adapters/camoufox/native_actions.py",
+    "adapters/camoufox/container-bootstrap.js",
+    "adapters/camoufox/requirements.txt",
+    "scripts/install-native.ps1",
+    "README.md",
+    "docs/",
+    "THIRD_PARTY_NOTICES.md"
+  ],
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "lint:ext": "web-ext lint --no-config-discovery --source-dir adapters/firefox/extension && web-ext lint --no-config-discovery --source-dir adapters/camoufox/extension",
+    "start": "node bin/emao-browser.mjs serve",
+    "status": "node bin/emao-browser.mjs status",
+    "mcp": "node bin/mcp-server.mjs",
+    "test": "node --test tests/*.test.mjs",
+    "test:chromium": "node tests/chromium.mjs",
+    "test:firefox": "node tests/firefox.mjs",
+    "test:camoufox": "node tests/camoufox.mjs",
+    "test:startup": "node tests/startup.mjs",
+    "package": "node scripts/package.mjs"
+  },
+  "engines": {
+    "node": ">=22.19.0"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "dom-accessibility-api": "0.7.1",
+    "ws": "8.22.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "draft-js": "0.11.7",
+    "esbuild": "0.28.2",
+    "playwright-core": "1.64.1",
+    "react": "17.0.2",
+    "react-dom": "17.0.2",
+    "web-ext": "^10.8.0"
+  }
+}
