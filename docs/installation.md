@@ -1,3 +1,5 @@
+<p align="right"><a href="en/installation.md">English</a> · <strong>简体中文</strong></p>
+
 # 安装与配置指南
 
 本页说明如何在本地安装 Emao Browser、注册 Native Messaging 宿主、加载各内核浏览器扩展，以及接入标准 MCP 客户端。

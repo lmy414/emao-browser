@@ -1,3 +1,5 @@
+<p align="right"><a href="en/usage.md">English</a> · <strong>简体中文</strong></p>
+
 # 使用手册
 
 本页介绍 `emao_browser` MCP 工具和 `emao-browser` CLI 的推荐用法、动作参数、语义快照机制、标签分组、可视化覆层及花费确认规则。

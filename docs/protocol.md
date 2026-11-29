@@ -1,3 +1,5 @@
+<p align="right"><a href="en/protocol.md">English</a> · <strong>简体中文</strong></p>
+
 # 本地通信协议
 
 本页描述 Emao Browser 本机 Broker、浏览器扩展、Native Messaging 宿主和客户端之间的通信协议与安全边界。

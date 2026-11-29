@@ -1,3 +1,5 @@
+<p align="right"><a href="en/development.md">English</a> · <strong>简体中文</strong></p>
+
 # 开发、测试与发布
 
 本页面向维护者和贡献者，说明仓库结构、构建流水线、全量回归测试、打包签名以及常见排查方法。

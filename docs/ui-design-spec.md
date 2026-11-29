@@ -1,3 +1,5 @@
+<p align="right"><a href="en/ui-design-spec.md">English</a> · <strong>简体中文</strong></p>
+
 # Emao Browser 扩展 UI 与覆层视觉设计规范
 
 Emao Browser 的弹出面板、页面内虚拟指针和悬浮状态条沿用 Emao Studio 官网的钴蓝强调色和细线图标。Chromium、Firefox 和 Camoufox 共用弹窗样式与控件。[Emao Studio](https://emaostudio.top/)

@@ -1,0 +1,191 @@
+<p align="right"><strong>English</strong> · <a href="../usage.md">简体中文</a></p>
+
+# Usage Guide
+
+This guide covers the `emao_browser` MCP tool and `emao-browser` CLI: recommended workflow, full action reference, semantic snapshots, tab groups, visual overlay settings, spend confirmation, and engine capability differences.
+
+## Recommended Workflow
+
+1. **Discover browsers**: Call `browsers` to list online browsers and identities. When multiple instances are online, pass `browserId` on each call or call `bind` to bind a default target for the current MCP session.
+2. **Locate a page**: Call `list_pages` to get exact `pageId` values. Switching the foreground tab does not retarget an existing `pageId`.
+3. **Observe**: Call `snapshot` or `find` to obtain control `ref` values and the current page `revision`.
+4. **Act**: Pass `pageId`, `ref`, and the latest `revision` when calling `click`, `fill`, `select`, and other actions.
+5. **Verify**: Inspect the action receipt and `observation`. If you receive `STALE_REF` or `STALE_TARGET`, run `snapshot` or `find` again before retrying.
+
+Example tool call:
+
+```json
+{
+  "action": "fill",
+  "browserId": "<browserId>",
+  "pageId": "<pageId>",
+  "revision": 1,
+  "ref": "<ref>",
+  "text": "Hello from Emao Browser"
+}
+```
+
+## Action Reference
+
+### Discovery & Session Binding
+
+| Action | Description | Key Parameters |
+| --- | --- | --- |
+| `browsers` | List all connected browsers, identities, pause state, and capabilities | None |
+| `bind` | Bind a default `browserId` for the current MCP process | `browserId` |
+| `unbind` | Clear the default binding for the current MCP process | None |
+| `status` | Inspect browser status, `settings`, `features`, and `capabilities` | `browserId` |
+
+### Page Lifecycle
+
+| Action | Description | Key Parameters |
+| --- | --- | --- |
+| `list_pages` (alias `tabs`) | List all tabs in the target browser or container identity | `browserId` |
+| `new_page` (alias `open`) | Open a new tab (`open` with `newTab: false` navigates the target tab) | `url`, `front`, `autoGroup` |
+| `open_browser` | Focus or surface the browser window (Firefox / Camoufox) | `browserId` |
+| `navigate` | Navigate an existing page to a URL | `pageId`, `url` |
+| `focus` | Bring the specified tab and window to the front | `pageId` |
+| `reload` | Reload the specified page | `pageId` |
+| `close_page` | Close a tab (extension-managed tabs are ungrouped before closing) | `pageId` |
+
+### Observation & Search
+
+| Action | Description | Key Parameters |
+| --- | --- | --- |
+| `snapshot` | Extract page structure, controls, and text excerpt with `revision` and `ref` | `pageId`, `compact`, `includeHidden`, `offset`, `limit`, `maxText`, `frameId`, `frameRef`, `frame` |
+| `find` | Search controls by accessible name, placeholder, context, tag/type, or visible text | `pageId`, `query`, `compact`, `includeHidden`, `frameId`, `frameRef`, `frame` |
+| `screenshot` | Capture viewport or full page; saves locally and returns an MCP `image` block | `pageId`, `fullPage`, `saveAs` / `saveTo`, `showOverlay` |
+| `wait` | Wait for text or a control to appear/disappear, or wait a fixed timeout | `pageId`, `text`, `selector`, `ref`, `gone`, `timeout` |
+
+### Interaction & Input
+
+| Action | Description | Key Parameters |
+| --- | --- | --- |
+| `click` | Click a control or coordinates (supports double click and spend guard) | `pageId`, `ref` / `selector` / `role`+`name` / `x`+`y`, `revision`, `double`, `button`, `spend`, `costSummary`, `confirmId` |
+| `fill` | Clear and enter text across standard inputs and rich-text editors | `pageId`, `ref` / `selector`, `text`, `revision` |
+| `type` | Type text character by character | `pageId`, `ref` / `selector`, `text`, `revision` |
+| `insert_text` | Insert a block of text in one transaction without modifying the system clipboard | `pageId`, `ref` / `selector`, `text`, `revision` |
+| `clear` | Clear an input or editor | `pageId`, `ref` / `selector`, `revision` |
+| `select` | Choose an option in a `<select>` element | `pageId`, `ref` / `selector`, `text`, `revision` |
+| `check` | Check or uncheck a checkbox or radio button | `pageId`, `ref` / `selector`, `checked`, `revision` |
+| `hover` | Hover over a control | `pageId`, `ref` / `selector`, `revision` |
+| `press` | Send a key or shortcut such as `Enter`, `Escape`, or `Control+A` | `pageId`, `key`, `ref` / `selector` |
+| `scroll` | Scroll the page or a scrollable container | `pageId`, `x`, `y`, `ref` / `selector` |
+| `wheel` | Dispatch a wheel event (Chromium) | `pageId`, `x`, `y`, `dx`, `dy`, `ctrl` |
+| `drag` | Drag from `(x, y)` to `(x2, y2)` (Chromium) | `pageId`, `x`, `y`, `x2`, `y2` |
+
+### Clipboard, Files, Scripts & Dialogs
+
+| Action | Description | Key Parameters |
+| --- | --- | --- |
+| `clipboard_read` | Read plain text from the system clipboard | `pageId` |
+| `clipboard_write` | Write plain text to the system clipboard | `pageId`, `text` |
+| `upload` | Upload local files (`files` takes absolute local file paths) | `pageId`, `ref` / `selector`, `files`, `mode` (`input` / `cdp` / `drop`) |
+| `download` | Click a download control and copy the downloaded file to a target path (Chromium) | `pageId`, `ref` / `selector`, `saveAs` / `saveTo` |
+| `download_url` | Download a URL using browser cookies (Chromium) | `pageId`, `src`, `filename`, `saveAs` / `saveTo` |
+| `evaluate` (alias `eval`) | Evaluate a JavaScript expression or function string | `pageId`, `script`, `world` (`isolated` / `main`), `frameId`, `frameRef`, `frame` |
+| `handle_dialog` | Accept or dismiss a native browser dialog (Chromium) | `pageId`, `accept`, `text` |
+
+## Semantic Snapshots & Frame Routing
+
+### Snapshot Structure & Pagination
+
+Each control in `snapshot.controls` includes `ref`, `role`, `name`, `description`, `context` (such as table row or form label), `states`, and valid `actions`. Names and descriptions are computed with `dom-accessibility-api`, and password values are masked.
+
+By default, a snapshot returns up to 150 controls and 8,000 text characters (`limit` max 500, `maxText` max 30,000). Pass `compact: true` to strip redundant fields and omit body text by default.
+
+### Exact Frame Targeting
+
+- **Same-origin `iframe` or `srcdoc`**: Take the iframe's `ref` from `snapshot`, pass it as `frameRef`, and target elements inside the frame with `ref` or `selector`.
+- **Cross-origin `iframe`**: Use the exact `frameId` reported in `snapshot.frames`.
+
+### Write Verification
+
+`fill`, `type`, and `insert_text` return `writeVerification`, reporting expected vs. actual character counts, whether they matched, and whether the target node was replaced by a framework re-render. Local match confirms input values in the DOM; verify application-level persistence from page feedback or another `snapshot`.
+
+## Tab Grouping & Visual Overlay
+
+### Extension Popup Settings
+
+Click the **E.** icon in the browser toolbar to adjust 8 live defaults (saved immediately to `storage.local`):
+
+| Setting | Description | Default |
+| --- | --- | --- |
+| Auto tab grouping | Group new tabs and first-interacted ungrouped tabs into a session group | On |
+| Default new tab mode | Open new tabs in the background or foreground | Background |
+| Virtual pointer & trail | Render the pointer, motion trail, and target highlight on active tabs | On (Chromium / Firefox), Off (Camoufox) |
+| Hide overlay on screenshot | Temporarily hide the overlay while taking screenshots | On |
+| Group name prefix | Prefix for AI tab group titles (client name is appended automatically) | `AI` |
+| Group color | Auto-rotate or pick a fixed tab group color | Auto |
+| Pointer motion style | Smooth (280–520 ms), Snappy (0.55x), or Off | Smooth |
+| Presence bar & pause button | Floating status bar with an instant Pause button that dodges the pointer | On |
+
+### Per-Call Overrides
+
+Any single tool call can override the popup defaults:
+
+- `front: true | false` — override tab foreground/background placement for `new_page` / `open`.
+- `autoGroup: true | false` — override automatic tab grouping for this call.
+- `overlay: true | false` — override overlay visibility for this call.
+- `showOverlay: true | false` — keep or hide the overlay during `screenshot`.
+
+### Synchronized Pointer & Pause
+
+When a visible tab has both overlay and pointer motion enabled, interactive actions wait for the virtual pointer to reach the target along its eased Bezier curve, then dispatch the real action on arrival. Background tabs and `prefers-reduced-motion: reduce` skip waiting immediately.
+
+Clicking **Pause** on the floating presence bar or in the toolbar popup cancels pending work, stops pointer flight, and blocks further web actions until you resume in the popup.
+
+## Spend Confirmation Guard
+
+Before executing `click`, the broker inspects the target inside the same browser queue. Confirmation is required when either:
+
+1. The target's accessible name matches a spend keyword (such as generate, create, submit, purchase, recharge, or pay, in English or Chinese).
+2. The caller sets `spend: true` (required for coordinate clicks known to incur cost, along with `costSummary`).
+
+When triggered, the click is blocked and returns:
+
+```json
+{
+  "confirmationRequired": true,
+  "confirmId": "c_...",
+  "expiresInSeconds": 60,
+  "targetName": "Generate now",
+  "pageUrl": "https://example.org/app",
+  "costSummary": "Estimated cost: 10 credits"
+}
+```
+
+Present the target, page URL, and estimated cost to the user. After explicit approval, retry `click` within 60 seconds using the **exact same target parameters** plus `confirmId`. Each confirmation ID is single-use. Expired IDs return `CONFIRM_EXPIRED`; mismatched parameters or targets return `INVALID_CONFIRM_ID`.
+
+## Engine Capability Matrix
+
+| Capability | Chromium (Chrome / Edge) | Firefox | Camoufox |
+| --- | --- | --- | --- |
+| Native tab groups | Supported | Firefox 139+ | When exposed by engine |
+| Multi-container identities | Default profile identity | Default + Firefox containers | Multi-container + isolated fingerprints |
+| Input dispatch | CDP trusted input | DOM event dispatch | Marionette native input |
+| File upload modes | `input`, `cdp`, `drop` | `input` (up to 16 MiB) | `input` (up to 16 MiB) |
+| Coordinate wheel & drag | `wheel`, `drag` | Use `scroll` | Use `scroll` |
+| Native browser dialogs | `handle_dialog` | Manual handling | Manual handling |
+| Main-world script (`world: "main"`) | CDP main world | `scripting.executeScript` (strict CSP returns `MAIN_EVALUATION_CSP_BLOCKED`) | Marionette main world (independent of page CSP) |
+
+Call `status` at any time to inspect exact `capabilities` and `features` for a connected instance.
+
+## CLI Examples
+
+```powershell
+# Inspect broker and connected browsers
+node bin/emao-browser.mjs status
+
+# List connected browsers and identities
+node bin/emao-browser.mjs browsers
+
+# Send a raw JSON action to the broker
+node bin/emao-browser.mjs call '{"action":"list_pages","browserId":"<browserId>"}'
+
+# Pause or resume a browser
+node bin/emao-browser.mjs call '{"action":"setPaused","browserId":"<browserId>","paused":true}'
+
+# Run a dedicated broker with a custom state directory
+node bin/emao-browser.mjs serve --state-dir "<custom-state-dir>"
+```

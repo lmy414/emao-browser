@@ -1,39 +1,53 @@
-# Emao Browser
+<p align="center">
+  <img src="adapters/chromium/extension/icon.svg" width="76" height="76" alt="Emao Browser" />
+</p>
 
-Emao Browser 是一个本地浏览器自动化桥接服务，内置标准 MCP（Model Context Protocol，模型上下文协议）服务端。它通过浏览器扩展、Native Messaging 和本机 Broker，让任意支持 MCP 的客户端操作你当前打开的 Chromium（Chrome、Edge）、Firefox 或 Camoufox 浏览器。
+<h1 align="center">Emao Browser</h1>
 
-## 主要特性
+<p align="center">
+  Local multi-engine browser automation bridge and standard MCP server for Chromium, Firefox, and Camoufox.
+</p>
 
-- **多内核统一接口**：一套 `emao_browser` 工具和本地协议，覆盖 Chrome、Edge、Firefox 和 Camoufox。
-- **语义快照与版本校验**：基于 `dom-accessibility-api` 提取控件角色、名称、上下文和状态。操作时校验 `pageId` 和 `revision`，避免误点过期元素或错误标签页。
-- **自动标签分组**：新建页和首次交互的未分组页自动归入当前会话的 `AI` 分组，保留固定页和用户原有分组。Firefox 和 Camoufox 按容器身份隔离分组。
-- **可视化操作覆层**：前台标签页启用覆层时，虚拟指针沿贝塞尔弧线平滑移动到目标，落地瞬间派发点击并显示波纹。悬浮状态条自带“暂停”按钮，截图默认自动隐藏覆层。
-- **花费操作确认**：点击命中花费关键词的按钮或显式传入 `spend: true` 时，Broker 先拦截并返回 60 秒有效的单次 `confirmId`，避免未经确认触发付费或提交动作。
-- **扩展设置面板**：工具栏弹出面板固定宽 408 px，支持浅色和深色主题一键切换，可实时修改自动分组、新标签页位置、覆层显隐、指针动效和分组外观等 8 项默认设置。
+<p align="center">
+  <strong>English</strong> · <a href="README.zh-CN.md">简体中文</a>
+</p>
 
-## 工作原理
+---
+
+Emao Browser lets any client supporting MCP (Model Context Protocol) control your running Chrome, Edge, Firefox, or Camoufox browsers through a local broker, Native Messaging, and browser extensions.
+
+## Key Features
+
+- **Unified multi-engine bridge**: One `emao_browser` tool and local protocol across Chromium (Chrome, Edge), Firefox, and Camoufox.
+- **Semantic snapshots and version checks**: Computes accessible roles, names, context, and states with `dom-accessibility-api`. Every action validates `pageId` and `revision` to avoid clicking stale elements or the wrong tab.
+- **Automatic tab grouping**: Newly opened tabs and first-interacted ungrouped tabs are grouped into the current session's `AI` group. Pinned tabs and existing user groups stay untouched. Firefox and Camoufox isolate groups per container identity.
+- **Synchronized visual overlay**: On visible tabs with overlay enabled, a virtual pointer glides along an eased Bezier curve to the target before dispatching the click, paired with ripple feedback, a floating presence bar with a Pause button, and automatic hiding during screenshots.
+- **Spend confirmation guard**: Clicking controls matching spend keywords or passing `spend: true` pauses execution and returns a single-use `confirmId` valid for 60 seconds, preventing accidental paid or submit actions.
+- **Toolbar settings popup**: A 408 px popup with one-click light/dark theme toggle and 8 live settings stored in `storage.local` (auto-grouping, default tab placement, overlay visibility, screenshot hiding, group prefix/color, pointer motion style, and presence bar).
+
+## Architecture
 
 ```text
-MCP 客户端 / CLI
-        │  stdio (MCP) 或 HTTP POST /api/browser (Bearer Token)
+MCP Client / CLI
+        │  stdio (MCP) or HTTP POST /api/browser (Bearer Token)
         ▼
-本机 Broker（127.0.0.1，随机端口与 64 位令牌）
+Local Broker (127.0.0.1, random port + 64-hex token)
         ▲  WebSocket /ws/browser
-        │  Native Messaging（com.emaostudio.browser）发现端点
-Chromium / Firefox / Camoufox 浏览器扩展
+        │  Endpoint discovery via Native Messaging (com.emaostudio.browser)
+Chromium / Firefox / Camoufox Browser Extension
 ```
 
-Broker 只监听 `127.0.0.1`，所有本地连接需要随机令牌，并校验 `chrome-extension://` 和 `moz-extension://` 来源。每个浏览器身份维护独立的串行执行队列。
+The broker binds strictly to `127.0.0.1`, authenticates every local HTTP and WebSocket request with a random token, validates `chrome-extension://` and `moz-extension://` origins, and serializes actions per browser identity.
 
-## 快速上手
+## Quick Start
 
-### 1. 环境准备
+### 1. Prerequisites
 
-- Windows 10 或 Windows 11
-- Node.js 22.19.0 或更新版本
-- Python 3.11 或更新版本（仅使用 Camoufox 时需要）
+- Windows 10 or Windows 11
+- Node.js 22.19.0 or later
+- Python 3.11 or later (only required for Camoufox)
 
-### 2. 安装依赖并构建扩展
+### 2. Install and Build
 
 ```powershell
 git clone https://github.com/lmy414/emao-browser.git
@@ -42,31 +56,31 @@ npm install
 npm run build
 ```
 
-构建脚本会生成 Chromium 扩展资产，并从共享源码产出 `adapters/firefox/extension` 和 `adapters/camoufox/extension`。
+`npm run build` bundles shared popup, page-semantics, and overlay modules into `adapters/chromium/extension` and generates `adapters/firefox/extension` and `adapters/camoufox/extension`.
 
-### 3. 注册本机 Native Messaging 宿主
+### 3. Register the Native Messaging Host
 
 ```powershell
 .\scripts\install-native.ps1
 ```
 
-脚本会为当前 Windows 用户的 Chrome、Edge、Chromium 和 Mozilla 注册 `com.emaostudio.browser`，并在本地 `.state/runtime.json` 中保存检测到的运行时路径。如需指定 Firefox 或 Camoufox 虚拟环境的 Python 路径，可追加 `-Firefox` 或 `-Python` 参数，详见[安装与配置指南](docs/installation.md)。
+This registers `com.emaostudio.browser` under `HKCU` for Chrome, Edge, Chromium, and Mozilla, and stores detected runtime paths in `.state/runtime.json`. Pass `-Firefox` or `-Python` to specify custom paths. See the [Installation Guide](docs/en/installation.md) for details.
 
-### 4. 加载浏览器扩展
+### 4. Load the Browser Extension
 
-- **Chrome / Edge**：打开 `chrome://extensions` 或 `edge://extensions`，开启“开发人员模式”，选择“加载解压缩的扩展”，指向仓库内的 `adapters/chromium/extension`。
-- **Firefox**：打开 `about:debugging#/runtime/this-firefox`，选择“临时载入附加组件”，选择 `adapters/firefox/extension/manifest.json`。持久安装和签名步骤见[安装与配置指南](docs/installation.md#firefox)。
-- **Camoufox**：配置 Python 依赖后，运行 `node bin/emao-browser.mjs camoufox workspace` 启动工作区窗口，扩展会自动加载。
+- **Chrome / Edge**: Open `chrome://extensions` or `edge://extensions`, enable **Developer mode**, click **Load unpacked**, and select `adapters/chromium/extension`.
+- **Firefox**: Open `about:debugging#/runtime/this-firefox`, click **Load Temporary Add-on**, and select `adapters/firefox/extension/manifest.json`. See the [Installation Guide](docs/en/installation.md#firefox) for persistent installation and AMO signing.
+- **Camoufox**: After installing Python dependencies, launch a workspace with `node bin/emao-browser.mjs camoufox workspace`; the extension loads automatically.
 
-### 5. 验证连接与接入 MCP 客户端
+### 5. Verify and Connect an MCP Client
 
-检查在线浏览器：
+Check connected browsers:
 
 ```powershell
 node bin/emao-browser.mjs status
 ```
 
-在支持 `mcpServers` 配置的客户端中加入以下条目，将 `<path-to-emao-browser>` 替换为本机仓库的绝对路径：
+Add the following entry to any MCP client that supports `mcpServers`, replacing `<path-to-emao-browser>` with your local repository path:
 
 ```json
 {
@@ -79,28 +93,28 @@ node bin/emao-browser.mjs status
 }
 ```
 
-客户端连接后会发现 `emao_browser` 工具。首次调用浏览器动作时，MCP 进程会自动复用或启动本机 Broker。
+Once connected, the client discovers the `emao_browser` tool and automatically starts or reuses the local broker on the first browser action.
 
-## 常用 CLI 命令
+## Common CLI Commands
 
 ```powershell
-node bin/emao-browser.mjs status                # 查看服务与在线浏览器状态
-node bin/emao-browser.mjs browsers              # 列出全部在线浏览器与身份
-node bin/emao-browser.mjs serve                 # 在前台启动本机 Broker
-node bin/emao-browser.mjs mcp                   # 启动标准 stdio MCP 服务端
-node bin/emao-browser.mjs camoufox workspace    # 启动 Camoufox 多身份工作区
+node bin/emao-browser.mjs status                # Inspect broker and connected browsers
+node bin/emao-browser.mjs browsers              # List all connected browsers and identities
+node bin/emao-browser.mjs serve                 # Run the local broker in the foreground
+node bin/emao-browser.mjs mcp                   # Start the stdio MCP server
+node bin/emao-browser.mjs camoufox workspace    # Launch a Camoufox multi-identity workspace
 node bin/emao-browser.mjs call '{"action":"browsers"}'
 ```
 
-命令行和 MCP 进程都支持 `--state-dir <目录>` 或环境变量 `EMAO_BROWSER_STATE_DIR` 覆盖默认状态目录 `~/.emaostudio/browser`。
+Both the CLI and MCP server accept `--state-dir <dir>` or `EMAO_BROWSER_STATE_DIR` to override the default `~/.emaostudio/browser` state directory.
 
-## 文档目录
+## Documentation
 
-| 文档 | 内容 |
+| Document | Description |
 | --- | --- |
-| [安装与配置指南](docs/installation.md) | Windows Native Messaging 注册、Chrome/Edge/Firefox/Camoufox 安装、环境变量与 MCP 客户端接入 |
-| [使用手册](docs/usage.md) | `emao_browser` 工作流、全部动作与参数说明、语义快照、标签分组、操作覆层和花费确认 |
-| [本地通信协议](docs/protocol.md) | Broker HTTP 与 WebSocket 接口、Native Messaging 握手、身份隔离和取消语义 |
-| [扩展界面与视觉规范](docs/ui-design-spec.md) | 工具栏弹窗尺寸、亮暗双主题变量、8 项默认设置和虚拟指针加减速曲线 |
-| [开发、测试与发布](docs/development.md) | 目录结构、构建与校验、三端真实浏览器回归测试、打包签名和常见问题排查 |
-| [第三方组件说明](THIRD_PARTY_NOTICES.md) | 运行时、构建与测试依赖的许可信息 |
+| [Installation & Setup](docs/en/installation.md) | Native Messaging registration, Chrome/Edge/Firefox/Camoufox setup, environment variables, and MCP client config |
+| [Usage Guide](docs/en/usage.md) | `emao_browser` workflow, full action reference, semantic snapshots, tab groups, overlay settings, and spend guard |
+| [Local Protocol](docs/en/protocol.md) | Broker HTTP/WebSocket endpoints, Native Messaging handshake, identity isolation, cancellation, and pause rules |
+| [UI & Visual Design Spec](docs/en/ui-design-spec.md) | 408 px popup layout, light/dark tokens, 8 configurable settings, and synchronized pointer easing curves |
+| [Development & Release](docs/en/development.md) | Repository layout, build & lint commands, real-browser regression tests, packaging, AMO signing, and troubleshooting |
+| [Third-Party Notices](THIRD_PARTY_NOTICES.md) | Runtime, build, and test dependency licenses |

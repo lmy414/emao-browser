@@ -1,18 +1,18 @@
-# 第三方组件说明
+# Third-Party Notices
 
-## 运行时依赖
+## Runtime Dependencies
 
-- `@modelcontextprotocol/sdk`：标准 MCP 服务端与 stdio 传输实现（MIT）。
-- `zod`：MCP 工具入参模式定义与校验（MIT）。
-- `ws`：本机 Broker WebSocket 服务端与客户端（MIT）。
-- `dom-accessibility-api`：页面控件可访问名称与描述计算（MIT）。构建后的浏览器扩展包随附该库构建产物及原始许可证文件。
+- `@modelcontextprotocol/sdk`: Official Model Context Protocol server and stdio transport (MIT).
+- `zod`: Schema definition and input validation for MCP tools (MIT).
+- `ws`: Local WebSocket server and client for the broker (MIT).
+- `dom-accessibility-api`: Accessible name and description computation (MIT). Built browser extensions bundle its output together with its original license file.
 
-## 构建与测试依赖
+## Build & Test Dependencies
 
-- `esbuild`、`web-ext`、`playwright-core`、`react`、`react-dom` 和 `draft-js` 仅用于本地构建、校验或回归测试，不打包进浏览器扩展运行产物。
+- `esbuild`, `web-ext`, `playwright-core`, `react`, `react-dom`, and `draft-js` are used only during local builds, linting, or regression tests and are not shipped inside browser extension packages.
 
-## 本机外部运行时
+## External Local Runtimes
 
-- Chrome、Edge、Firefox、Camoufox、Python 和 `marionette-driver` 由用户在本机自行安装，不随本仓库分发。Camoufox 容器与指纹适配当前验证版本为内核 156，升级内核后需重新验证内部接口。
+- Chrome, Edge, Firefox, Camoufox, Python, and `marionette-driver` are installed locally by the user and are not redistributed with this repository. Camoufox container and fingerprint integration currently targets engine version 156.
 
-各第三方组件的具体许可条款以其随附许可证为准。
+Refer to each package's bundled license file for full terms.

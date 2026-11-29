@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "author": "Mirror (Emao Studio)",
-  "description": "Emao Browser — 通用多内核浏览器自动化桥接服务与标准 MCP Server（支持 Chromium / Firefox / Camoufox）",
+  "description": "Local multi-engine browser automation bridge and standard MCP server for Chromium, Firefox, and Camoufox",
   "homepage": "https://github.com/lmy414/emao-browser#readme",
   "repository": {
     "type": "git",
@@ -38,6 +38,7 @@
     "adapters/camoufox/requirements.txt",
     "scripts/install-native.ps1",
     "README.md",
+    "README.zh-CN.md",
     "docs/",
     "THIRD_PARTY_NOTICES.md"
   ],
