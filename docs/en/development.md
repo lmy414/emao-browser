@@ -87,10 +87,11 @@ To install persistently on standard release Firefox, sign the unlisted XPI throu
 3. Bump `version` in `package.json`, then run:
 
 ```powershell
-npm run build
-npm run lint:ext
-npx web-ext sign --channel=unlisted --source-dir adapters/firefox/extension --artifacts-dir dist/signed
+npm run amo:prepare   # Build unsigned XPI and reproducible AMO source archive
+npm run sign:firefox  # Submit to the unlisted channel with source archive attached
 ```
+
+To submit to the public store, run `npm run sign:firefox -- --channel=listed`. Credentials can also be placed in the git-ignored local file `.state/amo.json`.
 
 Signed XPI artifacts download to `dist/signed/`. If review requests readable source code, include `--upload-source-code <archive>`. Firefox and Camoufox share the extension ID `browser@emaostudio.dev`, so each submission requires a unique version number.
 

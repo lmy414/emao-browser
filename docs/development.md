@@ -89,10 +89,11 @@ npm run package
 3. 发布新版本前先更新 `package.json` 的 `version`，然后运行：
 
 ```powershell
-npm run build
-npm run lint:ext
-npx web-ext sign --channel=unlisted --source-dir adapters/firefox/extension --artifacts-dir dist/signed
+npm run amo:prepare   # 生成未签名 XPI 与 AMO 可复现源码归档
+npm run sign:firefox  # 默认提交到 unlisted 通道并自动上传源码归档
 ```
+
+如需提交到公开商店，使用 `npm run sign:firefox -- --channel=listed`。也可以将 `apiKey` 和 `apiSecret` 写入本地忽略目录 `.state/amo.json`。
 
 审核通过后，`web-ext` 会将签名后的 XPI 下载到 `dist/signed/`。若审核要求附带可读源码，通过 `--upload-source-code <源码归档>` 一并提交。Firefox 与 Camoufox 共用扩展 ID `browser@emaostudio.dev`，同一版本号不能重复提交。
 

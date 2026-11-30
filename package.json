@@ -44,7 +44,10 @@
   ],
   "scripts": {
     "build": "node scripts/build.mjs",
+    "build-for-amo": "node scripts/build.mjs",
     "lint:ext": "web-ext lint --no-config-discovery --source-dir adapters/firefox/extension && web-ext lint --no-config-discovery --source-dir adapters/camoufox/extension",
+    "amo:prepare": "node scripts/sign-firefox.mjs --prepare-only",
+    "sign:firefox": "node scripts/sign-firefox.mjs",
     "start": "node bin/emao-browser.mjs serve",
     "status": "node bin/emao-browser.mjs status",
     "mcp": "node bin/mcp-server.mjs",

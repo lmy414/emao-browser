@@ -8,11 +8,12 @@ const require = createRequire(import.meta.url);
 const chromium = path.join(ROOT, 'adapters/chromium/extension');
 const gecko = path.join(ROOT, 'adapters/gecko/extension');
 const shared = path.join(ROOT, 'adapters/shared');
-const browserBundle = { bundle: true, platform: 'browser' };
+const browserBundle = { bundle: true, platform: 'browser', absWorkingDir: ROOT };
 const metadata = require('../package.json');
 const manifest = require('../adapters/gecko/extension/manifest.json');
 const sharedAssets = ['panel.html', 'panel.css'];
 
+await fs.mkdir(path.join(chromium, 'vendor'), { recursive: true });
 for (const file of sharedAssets) await fs.copyFile(path.join(shared, file), path.join(chromium, file));
 await fs.copyFile(path.join(gecko, 'icon.svg'), path.join(chromium, 'icon.svg'));
 await build({ ...browserBundle, entryPoints: [path.join(shared, 'panel.js')], format: 'iife', outfile: path.join(chromium, 'panel.js') });
@@ -28,10 +29,10 @@ await build({ ...extensionTools, format: 'esm', outfile: path.join(chromium, 'ex
 const geckoTools = (await build({ ...extensionTools, format: 'iife', globalName: 'EmaoExtensionTools', write: false })).outputFiles[0].contents;
 
 const variants = {
-  firefox: { name: 'Firefox', description: '连接本机 Emao Browser 服务，在指定 Firefox 容器内执行浏览器操作。' },
-  camoufox: { name: 'Camoufox', description: '连接本机 Emao Browser 服务，在指定 Camoufox 身份内执行浏览器操作。' },
+  firefox: { title: manifest.name, description: '连接本机 Emao Browser 服务，在指定浏览器容器内执行自动化操作。' },
+  camoufox: { title: `${manifest.name} — Camoufox`, description: '连接本机 Emao Browser 服务，在指定 Camoufox 身份内执行浏览器操作。' },
 };
-for (const [target, { name, description }] of Object.entries(variants)) {
+for (const [target, { title, description }] of Object.entries(variants)) {
   const output = path.join(ROOT, 'adapters', target, 'extension');
   await fs.mkdir(path.join(output, 'vendor'), { recursive: true });
   for (const file of ['background.js', 'browser-tools.js', 'icon.svg']) {
@@ -40,7 +41,6 @@ for (const [target, { name, description }] of Object.entries(variants)) {
   for (const file of [...sharedAssets, 'panel.js', 'page-tools.js', 'overlay.js', 'vendor/accessibility.js', 'vendor/dom-accessibility-api-LICENSE.md']) {
     await fs.copyFile(path.join(chromium, file), path.join(output, file));
   }
-  const title = `${manifest.name} — ${name}`;
   const targetManifest = { ...manifest, version: metadata.version, name: title, description,
     browser_action: { ...manifest.browser_action, default_title: title } };
   await fs.writeFile(path.join(output, 'manifest.json'), JSON.stringify(targetManifest, null, 2) + '\n');
