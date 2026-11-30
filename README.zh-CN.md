@@ -9,6 +9,15 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/lmy414/emao-browser/releases/latest"><img src="https://img.shields.io/github/v/release/lmy414/emao-browser?color=3b5cf6&label=Release" alt="Release" /></a>
+  <a href="https://github.com/lmy414/emao-browser/releases/latest"><img src="https://img.shields.io/badge/Firefox-AMO%20Signed%20XPI-FF7139?logo=firefoxbrowser&logoColor=white" alt="Firefox AMO Signed XPI" /></a>
+  <a href="docs/installation.md#chromiumchrome--edge"><img src="https://img.shields.io/badge/Chromium-Chrome%20%2F%20Edge-3b5cf6?logo=googlechrome&logoColor=white" alt="Chromium" /></a>
+  <a href="docs/installation.md#camoufox"><img src="https://img.shields.io/badge/Camoufox-Multi--Identity-161823" alt="Camoufox" /></a>
+  <a href="docs/installation.md#接入-mcp-客户端"><img src="https://img.shields.io/badge/MCP-Stdio%20Server-176a3c" alt="MCP Server" /></a>
+  <img src="https://img.shields.io/badge/Node.js-%3E%3D22.19-339933?logo=nodedotjs&logoColor=white" alt="Node.js >= 22.19" />
+</p>
+
+<p align="center">
   <a href="README.md">English</a> · <strong>简体中文</strong>
 </p>
 
@@ -68,8 +77,8 @@ npm run build
 
 ### 4. 加载浏览器扩展
 
-- **Chrome / Edge**：打开 `chrome://extensions` 或 `edge://extensions`，开启“开发人员模式”，选择“加载解压缩的扩展”，指向仓库内的 `adapters/chromium/extension`。
-- **Firefox**：打开 `about:debugging#/runtime/this-firefox`，选择“临时载入附加组件”，选择 `adapters/firefox/extension/manifest.json`。持久安装和签名步骤见[安装与配置指南](docs/installation.md#firefox)。
+- **Chrome / Edge**：打开 `chrome://extensions` 或 `edge://extensions`，开启“开发人员模式”，选择“加载解压缩的扩展”，指向仓库内的 `adapters/chromium/extension`（或解压 [GitHub Releases](https://github.com/lmy414/emao-browser/releases/latest) 中的 Chromium ZIP 包）。
+- **Firefox**：从 [GitHub Releases](https://github.com/lmy414/emao-browser/releases/latest) 下载经 Mozilla 官方签名的 `emao-browser-firefox-<版本>-signed.xpi`，在正式版 Firefox 打开 `about:addons` →“从文件安装附加组件”即可直接安装。开发调试步骤见[安装与配置指南](docs/installation.md#firefox)。
 - **Camoufox**：配置 Python 依赖后，运行 `node bin/emao-browser.mjs camoufox workspace` 启动工作区窗口，扩展会自动加载。
 
 ### 5. 验证连接与接入 MCP 客户端

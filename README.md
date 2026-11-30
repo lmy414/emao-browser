@@ -9,6 +9,15 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/lmy414/emao-browser/releases/latest"><img src="https://img.shields.io/github/v/release/lmy414/emao-browser?color=3b5cf6&label=Release" alt="Release" /></a>
+  <a href="https://github.com/lmy414/emao-browser/releases/latest"><img src="https://img.shields.io/badge/Firefox-AMO%20Signed%20XPI-FF7139?logo=firefoxbrowser&logoColor=white" alt="Firefox AMO Signed XPI" /></a>
+  <a href="docs/en/installation.md#chromium-chrome--edge"><img src="https://img.shields.io/badge/Chromium-Chrome%20%2F%20Edge-3b5cf6?logo=googlechrome&logoColor=white" alt="Chromium" /></a>
+  <a href="docs/en/installation.md#camoufox"><img src="https://img.shields.io/badge/Camoufox-Multi--Identity-161823" alt="Camoufox" /></a>
+  <a href="docs/en/installation.md#connect-an-mcp-client"><img src="https://img.shields.io/badge/MCP-Stdio%20Server-176a3c" alt="MCP Server" /></a>
+  <img src="https://img.shields.io/badge/Node.js-%3E%3D22.19-339933?logo=nodedotjs&logoColor=white" alt="Node.js >= 22.19" />
+</p>
+
+<p align="center">
   <strong>English</strong> · <a href="README.zh-CN.md">简体中文</a>
 </p>
 
@@ -68,8 +77,8 @@ This registers `com.emaostudio.browser` under `HKCU` for Chrome, Edge, Chromium,
 
 ### 4. Load the Browser Extension
 
-- **Chrome / Edge**: Open `chrome://extensions` or `edge://extensions`, enable **Developer mode**, click **Load unpacked**, and select `adapters/chromium/extension`.
-- **Firefox**: Open `about:debugging#/runtime/this-firefox`, click **Load Temporary Add-on**, and select `adapters/firefox/extension/manifest.json`. See the [Installation Guide](docs/en/installation.md#firefox) for persistent installation and AMO signing.
+- **Chrome / Edge**: Open `chrome://extensions` or `edge://extensions`, enable **Developer mode**, click **Load unpacked**, and select `adapters/chromium/extension` (or extract the Chromium `.zip` from [GitHub Releases](https://github.com/lmy414/emao-browser/releases/latest)).
+- **Firefox**: Download the Mozilla-signed `emao-browser-firefox-<version>-signed.xpi` from [GitHub Releases](https://github.com/lmy414/emao-browser/releases/latest) and install it directly in `about:addons` → **Install Add-on From File** (works on standard release Firefox). For local development, see the [Installation Guide](docs/en/installation.md#firefox).
 - **Camoufox**: After installing Python dependencies, launch a workspace with `node bin/emao-browser.mjs camoufox workspace`; the extension loads automatically.
 
 ### 5. Verify and Connect an MCP Client

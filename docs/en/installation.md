@@ -64,7 +64,12 @@ Click the **E.** toolbar icon to open the popup; **Connected** confirms the brid
 
 The Gecko extension ID is `browser@emaostudio.dev`. When Firefox Multi-Account Containers are enabled, the broker automatically exposes the default identity and every container, isolating tabs and automatic tab groups per container.
 
-#### Option 1: Temporary Loading (Development)
+#### Option 1: Install the Mozilla-Signed XPI on Release Firefox (Recommended)
+
+1. Download `emao-browser-firefox-<version>-signed.xpi` from [GitHub Releases](https://github.com/lmy414/emao-browser/releases/latest).
+2. Open `about:addons` in Firefox, click the gear icon, and select **Install Add-on From File** (or drag the `.xpi` file into Firefox).
+
+#### Option 2: Temporary Loading (Local Development)
 
 1. Run `npm run build`.
 2. Open `about:debugging#/runtime/this-firefox`.
@@ -72,7 +77,7 @@ The Gecko extension ID is `browser@emaostudio.dev`. When Firefox Multi-Account C
 
 Temporary add-ons are unloaded when Firefox closes.
 
-#### Option 2: Persistent Unsigned XPI in Firefox Developer Edition / Nightly
+#### Option 3: Persistent Unsigned XPI in Firefox Developer Edition / Nightly
 
 1. Run `npm run package` to produce `dist/emao-browser-firefox-<version>.xpi`.
 2. To keep an isolated profile separate from your daily browser profile, create a profile directory and launch Firefox (replace `<path-to-firefox>` and `<path-to-profile>` with your local paths):
@@ -92,7 +97,7 @@ user_pref("browser.shell.checkDefaultBrowser", false);
 
 3. Open `about:addons`, click the gear icon, choose **Install Add-on From File**, and select `dist/emao-browser-firefox-<version>.xpi` (or copy it to `<path-to-profile>/extensions/browser@emaostudio.dev.xpi`).
 
-#### Option 3: Signed Installation for Release Firefox
+#### Option 4: Sign Custom Builds via AMO
 
 Standard Firefox release builds require signed add-ons. See [Signing for Release Firefox](development.md#signing-for-release-firefox).
 

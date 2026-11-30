@@ -66,7 +66,12 @@ npm run build
 
 Firefox 扩展 ID 为 `browser@emaostudio.dev`。开启 Firefox 容器（Multi-Account Containers）后，Broker 会自动列出默认身份及每个容器，页面操作和标签分组都会隔离在所选容器内。
 
-#### 方式一：临时加载（开发调试）
+#### 方式一：正式版 Firefox 直接安装官方签名 XPI（推荐）
+
+1. 前往 [GitHub Releases](https://github.com/lmy414/emao-browser/releases/latest) 下载经 Mozilla AMO 签名的 `emao-browser-firefox-<版本>-signed.xpi`。
+2. 在 Firefox 打开 `about:addons`，点击右上角齿轮图标，选择“从文件安装附加组件”并选中该文件（或直接将 `.xpi` 文件拖入 Firefox 窗口）。
+
+#### 方式二：临时加载（本地开发调试）
 
 1. 运行 `npm run build`。
 2. 在 Firefox 打开 `about:debugging#/runtime/this-firefox`。
@@ -74,7 +79,7 @@ Firefox 扩展 ID 为 `browser@emaostudio.dev`。开启 Firefox 容器（Multi-A
 
 临时扩展在浏览器重启后会自动移除。
 
-#### 方式二：在 Firefox Developer Edition 或 Nightly 中持久加载未签名 XPI
+#### 方式三：在 Firefox Developer Edition 或 Nightly 中持久加载未签名 XPI
 
 1. 运行 `npm run package`，生成 `dist/emao-browser-firefox-<版本>.xpi`。
 2. 如果你希望使用独立配置目录，避免影响日常浏览器配置，可按如下方式新建 Profile 并启动（将 `<path-to-firefox>` 和 `<path-to-profile>` 替换为你本机的路径）：
@@ -94,7 +99,7 @@ user_pref("browser.shell.checkDefaultBrowser", false);
 
 3. 在浏览器中打开 `about:addons`，点击齿轮图标，选择“从文件安装附加组件”，载入 `dist/emao-browser-firefox-<版本>.xpi`（或将该文件复制到 Profile 下的 `extensions/browser@emaostudio.dev.xpi`）。
 
-#### 方式三：为正式版 Firefox 签名安装
+#### 方式四：自行通过 AMO 为新版本签名
 
 正式版 Firefox 要求扩展经过 Mozilla 签名。签名命令和 AMO（Add-ons Mozilla）凭据配置见[开发、测试与发布](development.md#为正式版-firefox-签名)。
 
