@@ -48,7 +48,7 @@ async function copyTree(src, dest) {
 async function createSourceArchive() {
   const stageDir = await fs.mkdtemp(path.join(os.tmpdir(), 'emao-amo-source-'));
   try {
-    for (const rel of ['package.json', 'package-lock.json', 'lib/paths.mjs', 'scripts/build.mjs']) {
+    for (const rel of ['LICENSE', 'package.json', 'package-lock.json', 'lib/paths.mjs', 'scripts/build.mjs']) {
       const target = path.join(stageDir, rel);
       await fs.mkdir(path.dirname(target), { recursive: true });
       await fs.copyFile(path.join(ROOT, rel), target);
@@ -90,7 +90,7 @@ No data is collected or transmitted to any remote server (\`data_collection_perm
     await fs.writeFile(path.join(stageDir, 'AMO_BUILD.md'), buildNotes, 'utf8');
     await fs.mkdir(distDir, { recursive: true });
     await fs.rm(sourceZipPath, { force: true });
-    run('tar', ['-a', '-cf', sourceZipPath, '-C', stageDir, 'AMO_BUILD.md', 'package.json', 'package-lock.json', 'lib', 'scripts', 'adapters']);
+    run('tar', ['-a', '-cf', sourceZipPath, '-C', stageDir, 'AMO_BUILD.md', 'LICENSE', 'package.json', 'package-lock.json', 'lib', 'scripts', 'adapters']);
   } finally {
     await fs.rm(stageDir, { recursive: true, force: true });
   }

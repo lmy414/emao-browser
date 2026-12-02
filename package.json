@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "author": "Mirror (Emao Studio)",
+  "license": "MIT",
   "description": "Local multi-engine browser automation bridge and standard MCP server for Chromium, Firefox, and Camoufox",
   "homepage": "https://github.com/lmy414/emao-browser#readme",
   "repository": {

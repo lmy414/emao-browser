@@ -3,6 +3,7 @@ node_modules/
 dist/
 /adapters/camoufox/extension/
 /adapters/firefox/extension/
+/adapters/chromium/extension/LICENSE
 **/.state/
 **/.profiles/
 **/__pycache__/

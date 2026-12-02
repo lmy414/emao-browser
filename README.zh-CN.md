@@ -127,3 +127,7 @@ node bin/emao-browser.mjs call '{"action":"browsers"}'
 | [扩展界面与视觉规范](docs/ui-design-spec.md) | 工具栏弹窗尺寸、亮暗双主题变量、8 项默认设置和虚拟指针加减速曲线 |
 | [开发、测试与发布](docs/development.md) | 目录结构、构建与校验、三端真实浏览器回归测试、打包签名和常见问题排查 |
 | [第三方组件说明](THIRD_PARTY_NOTICES.md) | 运行时、构建与测试依赖的许可信息 |
+
+## 许可证
+
+Emao Browser 采用 [MIT 许可证](LICENSE)。

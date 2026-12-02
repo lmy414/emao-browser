@@ -15,6 +15,7 @@ const sharedAssets = ['panel.html', 'panel.css'];
 
 await fs.mkdir(path.join(chromium, 'vendor'), { recursive: true });
 for (const file of sharedAssets) await fs.copyFile(path.join(shared, file), path.join(chromium, file));
+await fs.copyFile(path.join(ROOT, 'LICENSE'), path.join(chromium, 'LICENSE'));
 await fs.copyFile(path.join(gecko, 'icon.svg'), path.join(chromium, 'icon.svg'));
 await build({ ...browserBundle, entryPoints: [path.join(shared, 'panel.js')], format: 'iife', outfile: path.join(chromium, 'panel.js') });
 
@@ -38,7 +39,7 @@ for (const [target, { title, description }] of Object.entries(variants)) {
   for (const file of ['background.js', 'browser-tools.js', 'icon.svg']) {
     await fs.copyFile(path.join(gecko, file), path.join(output, file));
   }
-  for (const file of [...sharedAssets, 'panel.js', 'page-tools.js', 'overlay.js', 'vendor/accessibility.js', 'vendor/dom-accessibility-api-LICENSE.md']) {
+  for (const file of [...sharedAssets, 'LICENSE', 'panel.js', 'page-tools.js', 'overlay.js', 'vendor/accessibility.js', 'vendor/dom-accessibility-api-LICENSE.md']) {
     await fs.copyFile(path.join(chromium, file), path.join(output, file));
   }
   const targetManifest = { ...manifest, version: metadata.version, name: title, description,

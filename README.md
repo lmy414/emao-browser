@@ -127,3 +127,7 @@ Both the CLI and MCP server accept `--state-dir <dir>` or `EMAO_BROWSER_STATE_DI
 | [UI & Visual Design Spec](docs/en/ui-design-spec.md) | 408 px popup layout, light/dark tokens, 8 configurable settings, and synchronized pointer easing curves |
 | [Development & Release](docs/en/development.md) | Repository layout, build & lint commands, real-browser regression tests, packaging, AMO signing, and troubleshooting |
 | [Third-Party Notices](THIRD_PARTY_NOTICES.md) | Runtime, build, and test dependency licenses |
+
+## License
+
+Emao Browser is available under the [MIT License](LICENSE).
