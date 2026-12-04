@@ -1,10 +1,9 @@
 import { pageSnapshot, pageAct, pageSetFiles, pageDropFiles, pageRef } from './page.js';
-let paused=false,operationSignal;
 const PAUSED_ERROR='网页操作已被用户暂停，请等待用户恢复。';
-export function setSignal(signal){operationSignal=signal;}
-export function isPaused(){return paused;}
-export async function setPaused(value){paused=!!value;globalThis.emaoBrowserStateChanged?.();await chrome.storage.local.set({paused});if(paused)await detachAll();}
-chrome.storage.local.get({paused:false}).then(s=>paused=s.paused);
+const debuggerController = globalThis.chrome && createDebuggerController(chrome, {
+  onStateChanged: () => globalThis.emaoBrowserStateChanged?.(),
+});
+const { cdp, detachAll, getSignal, isPaused, setPaused, setSignal } = debuggerController ?? {};
 function tabFor(params){if(!params.tab)throw Error('EXPLICIT_TARGET_REQUIRED');return chrome.tabs.get(params.tab);}
 // ---------- 动作 ----------
 
@@ -15,9 +14,9 @@ function withTimeout(promise, ms) {
   return Promise.race([promise, limit]).finally(() => clearTimeout(timer));
 }
 
-async function stuckError(tabId, what, ms) {
-  const t = await chrome.tabs.get(tabId).catch(() => null);
-  const w = t ? await chrome.windows.get(t.windowId).catch(() => null) : null;
+async function stuckError(api, attached, tabId, what, ms) {
+  const t = await api.tabs.get(tabId).catch(() => null);
+  const w = t ? await api.windows.get(t.windowId).catch(() => null) : null;
   const facts = t
     ? [`status=${t.status}`, `active=${t.active}`, `discarded=${t.discarded}`, ...('frozen' in t ? [`frozen=${t.frozen}`] : []), `debugger=${attached.has(tabId)}`]
     : ['标签页已不存在'];
@@ -26,40 +25,119 @@ async function stuckError(tabId, what, ms) {
 }
 
 async function exec(tabId, func, args = [], world = 'ISOLATED', ms = 10000) {
-  operationSignal?.throwIfAborted(); if(paused)throw Error(PAUSED_ERROR);
+  getSignal()?.throwIfAborted(); if(isPaused())throw Error(PAUSED_ERROR);
   const out = await withTimeout(chrome.scripting.executeScript({ target: { tabId }, func, args, world }), ms);
-  if (out === STUCK) throw await stuckError(tabId, '脚本注入', ms);
+  if (out === STUCK) throw await debuggerController.stuckError(tabId, '脚本注入', ms);
   const [res] = out;
   if (res?.result?.error) throw new Error(res.result.error);
   return res?.result;
 }
 
-// chrome.debugger：用于真实鼠标点击、按键、截图和设置文件。挂上后 Edge 顶部会显示调试提示条。
-// 第一次需要时挂上，之后一直保持。
-const attached = new Set();
-async function cdp(tabId, method, params = {}, ms = 10000) {
-  operationSignal?.throwIfAborted(); if(paused)throw Error(PAUSED_ERROR);
-  if (!attached.has(tabId)) {
-    try { await chrome.debugger.attach({ tabId }, '1.3'); } catch (e) { if (!/already attached/i.test(String(e))) throw e; }
-    attached.add(tabId);
-  }
-  const out = await withTimeout(chrome.debugger.sendCommand({ tabId }, method, params), ms);
-  if (out === STUCK) throw await stuckError(tabId, method, ms);
-  return out;
-}
-// 用户点掉调试提示条，等同于暂停：不再自动挂回去。
-chrome.debugger.onDetach.addListener((src, reason) => {
-  attached.delete(src.tabId);
-  if (reason === 'canceled_by_user' && !paused) setPaused(true);
-});
-chrome.tabs.onRemoved.addListener((id) => attached.delete(id));
+export function createDebuggerController(api, { onStateChanged } = {}) {
+  let paused = false, pauseSet = false, operationSignal;
+  let transition, latestPause;
+  const attached = new Set(), attaching = new Map();
+  let startup = api.storage.local.get({ paused: false }).then(state => {
+    if (!pauseSet) paused = state.paused;
+  }, () => {}).finally(() => { startup = undefined; });
 
-async function detachAll() {
-  // 后台重启后 attached 会丢失，所以再查一遍浏览器里所有被调试的标签页。不是本扩展挂的会报错，忽略。
-  const targets = await chrome.debugger.getTargets().catch(() => []);
-  const ids = new Set([...attached, ...targets.filter((t) => t.attached && t.tabId).map((t) => t.tabId)]);
-  for (const tabId of ids) { try { await chrome.debugger.detach({ tabId }); } catch { /* 不是本扩展挂的，或已断开 */ } }
-  attached.clear();
+  function enqueueTransition(run) {
+    const task = (transition ?? Promise.resolve()).then(run);
+    const clear = () => { if (transition === settled) transition = undefined; };
+    const settled = task.then(clear, clear);
+    transition = settled;
+    return task;
+  }
+
+  async function detachTargets() {
+    await Promise.allSettled(attaching.values());
+    // 后台重启后 attached 会丢失，所以再查一遍浏览器里所有被调试的标签页。
+    const targets = await api.debugger.getTargets().catch(() => []);
+    const ids = new Set([...attached, ...targets.filter(t => t.attached && t.tabId).map(t => t.tabId)]);
+    for (const tabId of ids) { try { await api.debugger.detach({ tabId }); } catch { /* 不是本扩展挂的，或已断开 */ } }
+    attached.clear();
+  }
+
+  async function setPaused(value) {
+    const next = !!value;
+    paused = next;
+    pauseSet = true;
+    const task = enqueueTransition(async () => {
+      try { await api.storage.local.set({ paused: next }); }
+      finally { if (next) await detachTargets(); }
+    });
+    if (next) latestPause = transition;
+    onStateChanged?.();
+    return task;
+  }
+
+  function attach(tabId) {
+    let task = attaching.get(tabId);
+    if (!task) {
+      task = api.debugger.attach({ tabId }, '1.3').catch(error => {
+        if (!/already attached/i.test(String(error))) throw error;
+      }).then(() => { attached.add(tabId); }).finally(() => { attaching.delete(tabId); });
+      attaching.set(tabId, task);
+    }
+    return task;
+  }
+
+  // chrome.debugger：用于真实鼠标点击、按键、截图和设置文件。第一次需要时挂上，之后一直保持。
+  async function cdp(tabId, method, params = {}, ms = 10000) {
+    const signal = operationSignal;
+    if (startup && !pauseSet) await startup;
+    let retry = true;
+    for (;;) {
+      signal?.throwIfAborted();
+      if (paused) throw Error(PAUSED_ERROR);
+      if (transition) { await transition; continue; }
+
+      const cached = attached.has(tabId);
+      if (!cached) {
+        const pause = latestPause;
+        await attach(tabId);
+        if (latestPause !== pause) {
+          await latestPause;
+          throw Error(PAUSED_ERROR);
+        }
+        signal?.throwIfAborted();
+        if (transition) continue;
+      }
+
+      let out;
+      try { out = await withTimeout(api.debugger.sendCommand({ tabId }, method, params), ms); }
+      catch (error) {
+        if (/detached while handling command/i.test(String(error))) {
+          attached.delete(tabId);
+          throw error;
+        }
+        if (!/not attached/i.test(String(error))) throw error;
+        attached.delete(tabId);
+        if (!cached || !retry) throw error;
+        retry = false;
+        continue;
+      }
+      if (out === STUCK) throw await stuckError(api, attached, tabId, method, ms);
+      return out;
+    }
+  }
+
+  // 用户点掉调试提示条，等同于暂停：不再自动挂回去。
+  api.debugger.onDetach.addListener((src, reason) => {
+    attached.delete(src.tabId);
+    if (reason === 'canceled_by_user' && !paused) return setPaused(true).catch(() => {});
+  });
+  api.tabs.onRemoved.addListener(id => attached.delete(id));
+
+  return {
+    cdp, setPaused,
+    detachAll: () => enqueueTransition(detachTargets),
+    isPaused: () => paused,
+    attachedTabs: () => [...attached],
+    setSignal: signal => { operationSignal = signal; },
+    getSignal: () => operationSignal,
+    stuckError: (tabId, what, ms) => stuckError(api, attached, tabId, what, ms),
+  };
 }
 
 async function mouseClick(tabId, x, y, { button = 'left', count = 1 } = {}) {
@@ -83,10 +161,10 @@ async function pressKey(tabId, combo) {
 
 async function run(action, params, { onDragStart, downloadPoint } = {}) {
   // 这三个不是网页操作，暂停时也可用
-  if (action === 'status') return { paused, attachedTabs: [...attached], version: chrome.runtime.getManifest().version };
-  if (action === 'setPaused') { await setPaused(params.paused); return { paused }; }
+  if (action === 'status') return { paused: isPaused(), attachedTabs: debuggerController.attachedTabs(), version: chrome.runtime.getManifest().version };
+  if (action === 'setPaused') { await setPaused(params.paused); return { paused: isPaused() }; }
   if (action === 'reload_extension') { setTimeout(() => chrome.runtime.reload(), 100); return { reloading: true }; }
-  if (paused) throw new Error(PAUSED_ERROR);
+  if (isPaused()) throw new Error(PAUSED_ERROR);
   // selector：用 CSS 选择器代替 ref（脚本用它定位，不必先 snapshot）。index 选第几个，负数从后数。
   if (params.selector && !params.ref && action !== 'snapshot') {
     const t = await tabFor(params);
@@ -242,7 +320,7 @@ async function run(action, params, { onDragStart, downloadPoint } = {}) {
 
 function waitDownload(id, timeout) {
   return new Promise((resolve, reject) => {
-    const signal=operationSignal;
+    const signal=getSignal();
     const clean=()=>{clearTimeout(timer);chrome.downloads.onChanged.removeListener(fn);signal?.removeEventListener('abort',abort);};
     const abort=()=>{clean();reject(new Error('下载等待已取消；浏览器可能继续下载，请先核对下载记录。'));};
     const timer = setTimeout(() => { clean(); reject(new Error('下载超时')); }, timeout);
@@ -258,4 +336,4 @@ function waitDownload(id, timeout) {
   });
 }
 
-export { run, exec, cdp, mouseClick, pressKey, detachAll };
+export { run, exec, cdp, mouseClick, pressKey, detachAll, setSignal, setPaused, isPaused };
