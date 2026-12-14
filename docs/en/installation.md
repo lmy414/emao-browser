@@ -58,7 +58,7 @@ Re-running `install-native.ps1` without `-Firefox` or `-Python` preserves existi
 4. The manifest includes a fixed public key so the extension ID matches the `allowed_origins` registered by `install-native.ps1`.
 5. After pulling updates and running `npm run build`, click **Reload** on Emao Browser in the extensions list.
 
-Click the **E.** toolbar icon to open the popup; **Connected** confirms the bridge is ready.
+Click the **E.** toolbar icon to open the sidebar. Open Settings and check the version and connection in the diagnostics section.
 
 ### Firefox
 
@@ -66,7 +66,7 @@ The Gecko extension ID is `browser@emaostudio.dev`. When Firefox Multi-Account C
 
 #### Option 1: Install the Mozilla-Signed XPI on Release Firefox (Recommended)
 
-1. Download `emao-browser-firefox-<version>-signed.xpi` from [GitHub Releases](https://github.com/lmy414/emao-browser/releases/latest).
+1. Download `emao-browser-firefox-<version>-signed.xpi` from [GitHub Releases](https://github.com/lmy414/emao-browser/releases). If the latest release is unsigned, use a temporary install or an earlier signed build.
 2. Open `about:addons` in Firefox, click the gear icon, and select **Install Add-on From File** (or drag the `.xpi` file into Firefox).
 
 #### Option 2: Temporary Loading (Local Development)

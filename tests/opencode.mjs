@@ -56,7 +56,10 @@ try {
     enabled_providers: ['emao'], model: 'emao/emao-test', small_model: 'emao/emao-test', autoupdate: false,
     provider: { emao: { npm: '@ai-sdk/openai-compatible', name: 'Local fixture',
       options: { baseURL: `http://127.0.0.1:${model.address().port}/v1`, apiKey: 'local-fixture' },
-      models: { 'emao-test': { name: 'Local test', tool_call: true, limit: { context: 65536, output: 4096 } } } } },
+      models: { 'emao-test': { name: 'Local test', tool_call: true, reasoning: true,
+        variants: { low: { reasoningEffort: 'low' }, high: { reasoningEffort: 'high' } }, limit: { context: 65536, output: 4096 } },
+        alternate: { name: 'Alternate', tool_call: true, reasoning: true,
+          variants: { low: { reasoningEffort: 'low' }, medium: { reasoningEffort: 'medium' } }, limit: { context: 32000, output: 2000 } } } } },
   };
   const env = { HOME: dir, USERPROFILE: dir, XDG_DATA_HOME: dir, XDG_CONFIG_HOME: dir, XDG_CACHE_HOME: dir,
     XDG_STATE_HOME: dir, OPENCODE_TEST_HOME: dir, OPENCODE_CONFIG_DIR: path.join(dir, 'config'),
@@ -70,7 +73,9 @@ try {
   await once(adapter, 'message');
   sidebar = agentChannel(async () => broker);
   const events = [];
+  const options = [];
   sidebar.subscribe(e => {
+    if (e.update?.sessionUpdate === 'config_option_update') options.push(e.update.configOptions);
     if (e.update?.content?.text) events.push(e.update.content.text);
     if (e.type === 'permission') void sidebar.request('permission', { sessionId: e.sessionId, requestId: e.requestId, outcome: { outcome: 'cancelled' } });
   });
@@ -96,6 +101,14 @@ try {
   assert.ok(events.join('').includes('second-reply'));
   assert.equal(events.filter(x => x === 'first-question-42').length, 1);
   console.log('PASS local ACP follow-up saw the first turn and the sidebar received its answer');
+  for (const [configId, value] of [['effort', 'high'], ['model', 'emao/alternate'], ['mode', 'plan']]) {
+    await timed(local.setConfigOption({ sessionId, configId, value }));
+    assert.equal(options.at(-1).find(o => o.id === configId).currentValue, value);
+  }
+  const effort = options.at(-1).find(o => o.category === 'thought_level');
+  assert.equal(effort.currentValue, 'default');
+  assert.deepEqual(effort.options.map(o => o.value).sort(), ['default', 'low', 'medium']);
+  console.log('PASS OpenCode model, effort and mode changes reached the other client with refreshed options');
 } finally {
   await local?.close();
   sidebar?.close();

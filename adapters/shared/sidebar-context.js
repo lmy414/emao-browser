@@ -28,6 +28,7 @@ export function createContext({ getPages }) {
   }
 
   function syncEntry(entry, page) {
+    if (entry.url !== page.url) entry.changed = true;
     entry.id = page.id;
     entry.title = page.title ?? '';
     entry.url = page.url ?? '';

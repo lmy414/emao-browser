@@ -1,8 +1,8 @@
 {
   "manifest_version": 2,
   "name": "Emao Browser",
-  "version": "0.2.0",
-  "description": "连接本机 Emao Browser 服务并执行浏览器操作。",
+  "version": "0.3.0",
+  "description": "在原生侧栏中使用 Agent，连接本机 Emao Browser 服务执行浏览器操作。",
   "browser_specific_settings": {
     "gecko": {
       "id": "browser@emaostudio.dev",
@@ -20,6 +20,7 @@
     "nativeMessaging",
     "webNavigation",
     "downloads",
+    "menus",
     "<all_urls>"
   ],
   "background": {
@@ -38,9 +39,12 @@
     "open_at_install": false
   },
   "browser_action": {
-    "default_title": "Emao Browser",
-    "default_icon": "icon.svg",
-    "default_popup": "panel.html"
+    "default_title": "Emao Browser — 打开 Agent 侧栏",
+    "default_icon": "icon.svg"
+  },
+  "options_ui": {
+    "page": "options.html",
+    "open_in_tab": true
   },
   "icons": {
     "16": "icon.svg",

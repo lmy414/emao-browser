@@ -11,14 +11,20 @@ const shared = path.join(ROOT, 'adapters/shared');
 const browserBundle = { bundle: true, platform: 'browser', absWorkingDir: ROOT };
 const metadata = require('../package.json');
 const manifest = require('../adapters/gecko/extension/manifest.json');
-const sharedAssets = ['panel.html', 'panel.css', 'sidebar.html', 'sidebar.css'];
+const sharedAssets = ['panel.html', 'panel.css', 'sidebar.html', 'sidebar.css', 'sidebar-markdown.css',
+  'sidebar-transcript.css', 'sidebar-attachments.css', 'options.html', 'options.css'];
+const licenses = ['marked', 'highlight.js'];
 
 await fs.mkdir(path.join(chromium, 'vendor'), { recursive: true });
 for (const file of sharedAssets) await fs.copyFile(path.join(shared, file), path.join(chromium, file));
 await fs.copyFile(path.join(ROOT, 'LICENSE'), path.join(chromium, 'LICENSE'));
 await fs.copyFile(path.join(gecko, 'icon.svg'), path.join(chromium, 'icon.svg'));
-await build({ ...browserBundle, entryPoints: [path.join(shared, 'panel.js')], format: 'iife', outfile: path.join(chromium, 'panel.js') });
-await build({ ...browserBundle, entryPoints: [path.join(shared, 'sidebar.js')], format: 'iife', outfile: path.join(chromium, 'sidebar.js') });
+for (const name of ['panel.js', 'sidebar.js', 'options.js']) {
+  await build({ ...browserBundle, entryPoints: [path.join(shared, name)], format: 'iife', outfile: path.join(chromium, name) });
+}
+for (const name of licenses) {
+  await fs.copyFile(path.join(ROOT, 'node_modules', name, 'LICENSE'), path.join(chromium, `vendor/${name}-LICENSE.txt`));
+}
 
 await build({ ...browserBundle, entryPoints: [require.resolve('dom-accessibility-api')], format: 'iife',
   globalName: 'EmaoA11y', outfile: path.join(chromium, 'vendor/accessibility.js'), legalComments: 'inline' });
@@ -40,7 +46,8 @@ for (const [target, { title, description }] of Object.entries(variants)) {
   for (const file of ['background.js', 'browser-tools.js', 'icon.svg']) {
     await fs.copyFile(path.join(gecko, file), path.join(output, file));
   }
-  for (const file of [...sharedAssets, 'LICENSE', 'panel.js', 'sidebar.js', 'page-tools.js', 'overlay.js', 'vendor/accessibility.js', 'vendor/dom-accessibility-api-LICENSE.md']) {
+  for (const file of [...sharedAssets, 'LICENSE', 'panel.js', 'options.js', 'sidebar.js', 'page-tools.js', 'overlay.js',
+    'vendor/accessibility.js', 'vendor/dom-accessibility-api-LICENSE.md', ...licenses.map(name => `vendor/${name}-LICENSE.txt`)]) {
     await fs.copyFile(path.join(chromium, file), path.join(output, file));
   }
   const targetManifest = { ...manifest, version: metadata.version, name: title, description,

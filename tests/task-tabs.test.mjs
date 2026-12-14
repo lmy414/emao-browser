@@ -62,6 +62,24 @@ function manager(f, options = {}) {
 
 const task = (sessionId, taskId) => ({ sessionId, ...(taskId === undefined ? {} : { taskId }) });
 
+test('live reuse and reclaim preferences still protect retained pages', async () => {
+  const f = fixture(), a = task('policy');
+  f.api.storage.local = { get: async () => ({ reuseTaskPage: false, taskIdleMinutes: 30 }) };
+  f.api.storage.onChanged = event();
+  const m = manager(f);
+  const kept = await own(f, m, a);
+  await m.keep(a, kept.id);
+  const work = await own(f, m, a);
+  assert.equal((await m.plan({ ...a, action: 'open' })).mode, 'create');
+  f.api.storage.onChanged.emit({ reuseTaskPage: { newValue: true } }, 'local');
+  assert.equal((await m.plan({ ...a, action: 'open' })).tabId, work.id);
+  f.advance(16 * 60_000);
+  assert.equal((await m.cleanup({}, true)).closed, 0);
+  f.api.storage.onChanged.emit({ taskIdleMinutes: { newValue: 15 } }, 'local');
+  assert.equal((await m.cleanup({}, true)).closed, 1);
+  assert.deepEqual(f.removed, [work.id]);
+});
+
 async function own(f, m, a, values = {}) {
   const tab = await f.api.tabs.create(values);
   await m.claim(tab.id, a);

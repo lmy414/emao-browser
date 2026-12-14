@@ -60,7 +60,7 @@ npm run build
 4. 扩展清单内置固定公钥，加载后会得到固定的扩展 ID，与 `install-native.ps1` 写入的 `allowed_origins` 自动匹配。
 5. 后续拉取更新并重新执行 `npm run build` 后，在扩展列表页点击 Emao Browser 的刷新按钮即可生效。
 
-点击工具栏的 **E.** 图标打开面板，状态显示“已连接”即表示接入成功。
+单击工具栏的 **E.** 图标打开侧栏。点击右上角的设置按钮，在“连接与诊断”中核对连接状态和版本。
 
 ### Firefox
 
@@ -68,7 +68,7 @@ Firefox 扩展 ID 为 `browser@emaostudio.dev`。开启 Firefox 容器（Multi-A
 
 #### 方式一：正式版 Firefox 直接安装官方签名 XPI（推荐）
 
-1. 前往 [GitHub Releases](https://github.com/lmy414/emao-browser/releases/latest) 下载经 Mozilla AMO 签名的 `emao-browser-firefox-<版本>-signed.xpi`。
+1. 前往 [GitHub Releases](https://github.com/lmy414/emao-browser/releases) 下载经 Mozilla AMO 签名的 `emao-browser-firefox-<版本>-signed.xpi`。如果最新版本只提供未签名包，请按下节临时加载，或选择之前的签名版本。
 2. 在 Firefox 打开 `about:addons`，点击右上角齿轮图标，选择“从文件安装附加组件”并选中该文件（或直接将 `.xpi` 文件拖入 Firefox 窗口）。
 
 #### 方式二：临时加载（本地开发调试）

@@ -1,0 +1,514 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Emao Browser 设置</title>
+  <script src="options.js"></script>
+  <link rel="stylesheet" href="options.css">
+</head>
+<body>
+  <header class="topbar">
+    <img class="brand" src="icon.svg" width="28" height="28" alt="">
+    <div class="topbar-text">
+      <h1 lang="en">Emao Browser</h1>
+      <p id="meta" class="meta">设置</p>
+    </div>
+    <div id="status" class="status" data-state="loading" role="status"><span class="status-dot" aria-hidden="true"></span><span id="statusText">读取中</span></div>
+    <button id="openAgent" class="icon-button" type="button" title="打开 Agent 侧栏" aria-label="打开 Agent 侧栏">
+      <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M14 4v16M6 9h5M6 13h3"/></svg>
+    </button>
+    <button id="theme" class="icon-button theme" type="button" aria-label="切换主题">
+      <svg class="sun" aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19m0-14-1.4 1.4M6.4 17.6 5 19"/></svg>
+      <svg class="moon" aria-hidden="true" viewBox="0 0 24 24"><path d="M20.5 14.5A8.7 8.7 0 0 1 9.5 3.5a8.7 8.7 0 1 0 11 11Z"/></svg>
+    </button>
+  </header>
+
+  <div class="layout">
+    <nav class="sidenav" aria-label="设置分区">
+      <div id="tablist" class="tablist" role="tablist" aria-orientation="vertical">
+        <button class="tab" type="button" role="tab" id="tab-agents" data-section="agents" aria-controls="panel-agents" aria-selected="true">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="5" y="8" width="14" height="10" rx="3"/><path d="M12 4v4M9.5 13h.01M14.5 13h.01M3 12h2M19 12h2"/></svg>
+          <span>Agent 管理</span>
+        </button>
+        <button class="tab" type="button" role="tab" id="tab-models" data-section="models" aria-controls="panel-models" aria-selected="false" tabindex="-1">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 7h7m4 0h5M4 17h3m4 0h9"/><circle cx="13" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>
+          <span>模型和默认值</span>
+        </button>
+        <button class="tab" type="button" role="tab" id="tab-automation" data-section="automation" aria-controls="panel-automation" aria-selected="false" tabindex="-1">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 4l12 6.5-5.2 1.6L10.6 17z"/><path d="M14.5 15.5l4 4"/></svg>
+          <span>浏览器自动化</span>
+        </button>
+        <button class="tab" type="button" role="tab" id="tab-tools" data-section="tools" aria-controls="panel-tools" aria-selected="false" tabindex="-1">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3.5l7 2.5v5.5c0 4-3 7-7 9-4-2-7-5-7-9V6z"/><path d="m9 12 2 2 4-4"/></svg>
+          <span>工具与审批</span>
+        </button>
+        <button class="tab" type="button" role="tab" id="tab-appearance" data-section="appearance" aria-controls="panel-appearance" aria-selected="false" tabindex="-1">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 6.5A2.5 2.5 0 0 1 6.5 4h11A2.5 2.5 0 0 1 20 6.5v7a2.5 2.5 0 0 1-2.5 2.5H11l-4.5 3.5V16A2.5 2.5 0 0 1 4 13.5z"/></svg>
+          <span>对话与外观</span>
+        </button>
+        <button class="tab" type="button" role="tab" id="tab-connection" data-section="connection" aria-controls="panel-connection" aria-selected="false" tabindex="-1">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M10.5 13.5a4 4 0 0 0 5.7 0l2.6-2.6a4 4 0 1 0-5.7-5.7l-1 1"/><path d="M13.5 10.5a4 4 0 0 0-5.7 0l-2.6 2.6a4 4 0 1 0 5.7 5.7l1-1"/></svg>
+          <span>连接与诊断</span>
+        </button>
+      </div>
+    </nav>
+
+    <main class="content">
+      <!-- Agent 管理 -->
+      <section class="panel" id="panel-agents" role="tabpanel" aria-labelledby="tab-agents">
+        <header class="panel-head">
+          <h2>Agent 管理</h2>
+          <p>管理本机接入的 ACP Agent，并选择新对话默认使用的 Agent。管理命令只在你点击执行时运行。</p>
+        </header>
+
+        <section class="card">
+          <div class="card-head">
+            <h3>已接入的 Agent</h3>
+            <button id="refreshAgents" class="button small" type="button">
+              <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 5v5h-5M4 19v-5h5m11-4a8 8 0 0 0-13.7-4L4 8m0 6a8 8 0 0 0 13.7 4l2.3-2"/></svg>
+              刷新
+            </button>
+          </div>
+          <p id="agentDefaultHint" class="notice" hidden></p>
+          <ul id="agentList" class="list"></ul>
+          <p id="agentMessage" class="message" role="status" hidden></p>
+        </section>
+
+        <section class="card">
+          <div class="card-head"><h3>添加本地 Agent</h3></div>
+          <div class="form">
+            <label class="field">
+              <span>Agent ID</span>
+              <input id="addId" class="input mono" type="text" autocomplete="off" spellcheck="false" placeholder="例如 my-agent" aria-describedby="addIdHint">
+            </label>
+            <p id="addIdHint" class="hint">只允许字母、数字、点、下划线和短横线，最长 64 个字符。</p>
+            <label class="field">
+              <span>可执行文件</span>
+              <input id="addCommand" class="input mono" type="text" autocomplete="off" spellcheck="false" placeholder="绝对路径，或 PATH 中的命令">
+            </label>
+            <label class="field">
+              <span>参数（可选，每行一个）</span>
+              <textarea id="addArgs" class="input mono" rows="2" spellcheck="false" placeholder="--acp"></textarea>
+            </label>
+            <div class="command-box">
+              <span class="command-label">将执行</span>
+              <code id="addPreview" class="command">emao-browser agents add &lt;id&gt; &lt;可执行文件&gt;</code>
+            </div>
+            <p id="addMessage" class="message" role="status" hidden></p>
+            <div class="actions">
+              <button id="addAgent" class="button primary" type="button">添加</button>
+            </div>
+          </div>
+        </section>
+
+        <section class="card">
+          <div class="card-head"><h3>ACP 注册表</h3></div>
+          <form id="registryForm" class="search">
+            <label class="visually-hidden" for="registryQuery">搜索 ACP 注册表</label>
+            <input id="registryQuery" class="input" type="search" autocomplete="off" placeholder="按名称、ID 或包名搜索">
+            <button id="registrySearch" class="button" type="submit">查询</button>
+          </form>
+          <p id="registryState" class="hint">从官方 ACP 注册表查找可接入的 Agent。查询会访问网络。</p>
+          <ul id="registryList" class="list"></ul>
+          <p id="registryMessage" class="message" role="status" hidden></p>
+        </section>
+      </section>
+
+      <!-- 模型和默认值 -->
+      <section class="panel" id="panel-models" role="tabpanel" aria-labelledby="tab-models" hidden>
+        <header class="panel-head">
+          <h2>模型和默认值</h2>
+          <p>为新对话设置起始的模型、思考等级和模式。建立会话时按 Agent 当时提供的选项应用；已有对话保持自己的选择。</p>
+        </header>
+
+        <section class="card">
+          <div class="card-head">
+            <h3>新对话默认值</h3>
+            <button id="defaultsReset" class="button small" type="button" disabled>全部跟随 Agent</button>
+          </div>
+          <p id="defaultsNotice" class="notice" hidden>尚未获取该 Agent 的模型列表。在侧栏与它建立一次会话后，这里会出现可选的模型、思考等级和模式；已保存的默认值仍然有效。</p>
+          <p id="defaultsWarning" class="notice" hidden>有已保存的值不在当前列表中，新对话会因此报错。请改为可用值，或改为跟随 Agent。</p>
+          <div class="rows">
+            <div class="row">
+              <label class="row-text" for="defaultsAgent">
+                <span class="row-title">Agent</span>
+                <span id="defaultsAgentSub" class="row-sub">为哪个 Agent 设置默认值</span>
+              </label>
+              <span class="select">
+                <select id="defaultsAgent"></select>
+                <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
+              </span>
+            </div>
+            <div class="row">
+              <label class="row-text" for="defaultModel">
+                <span class="row-title">模型</span>
+                <span id="defaultModelSub" class="row-sub"></span>
+              </label>
+              <span class="select">
+                <select id="defaultModel"></select>
+                <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
+              </span>
+            </div>
+            <div class="row">
+              <label class="row-text" for="defaultThought">
+                <span class="row-title">思考等级</span>
+                <span id="defaultThoughtSub" class="row-sub"></span>
+              </label>
+              <span class="select">
+                <select id="defaultThought"></select>
+                <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
+              </span>
+            </div>
+            <div class="row">
+              <label class="row-text" for="defaultMode">
+                <span class="row-title">模式</span>
+                <span id="defaultModeSub" class="row-sub"></span>
+              </label>
+              <span class="select">
+                <select id="defaultMode"></select>
+                <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
+              </span>
+            </div>
+          </div>
+          <p id="defaultsSummary" class="hint"></p>
+        </section>
+      </section>
+
+      <!-- 浏览器自动化 -->
+      <section class="panel" id="panel-automation" role="tabpanel" aria-labelledby="tab-automation" hidden>
+        <header class="panel-head">
+          <h2>浏览器自动化</h2>
+          <p>控制 Agent 能否操作网页，以及操作时的标签分组与反馈。</p>
+        </header>
+
+        <section class="card">
+          <div class="card-head">
+            <h3>网页操作</h3>
+            <span id="automationState" class="badge" data-state="loading">读取中</span>
+          </div>
+          <p class="hint"><span id="automationHintText">暂停后，所有 Agent 的网页操作立即停止，直到你恢复。</span> <button id="toConnection" class="link-button" type="button" hidden>前往连接与诊断</button></p>
+          <p id="lastError" class="error" role="status" hidden></p>
+          <div class="actions">
+            <button id="pause" class="button primary" type="button" disabled>暂停网页操作</button>
+          </div>
+        </section>
+
+        <fieldset id="automationSettings" class="card" disabled>
+          <div class="card-head"><h3>任务页</h3></div>
+          <div class="rows">
+            <label class="row" for="reuseTaskPage">
+              <span class="row-text"><span class="row-title">优先复用任务页</span>
+                <span class="row-sub">关闭后优先新开工作页，每个任务最多使用 3 个工作页。</span></span>
+              <span class="switch"><input id="reuseTaskPage" type="checkbox" role="switch"><span class="switch-track" aria-hidden="true"></span></span>
+            </label>
+            <label class="row" for="taskIdleMinutes">
+              <span class="row-text"><span class="row-title">临时页回收时间</span>
+                <span class="row-sub">只回收空闲临时页。运行中、等待确认和已接管的任务保留页面。</span></span>
+              <span class="select compact">
+                <select id="taskIdleMinutes">
+                  <option value="5">5 分钟</option><option value="15" selected>15 分钟</option>
+                  <option value="30">30 分钟</option><option value="60">60 分钟</option>
+                </select>
+                <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
+              </span>
+            </label>
+          </div>
+          <div class="card-head sub"><h3>标签分组</h3></div>
+          <div class="rows">
+            <label class="row" for="autoGroup">
+              <span class="row-text">
+                <span class="row-title">自动标签分组</span>
+                <span class="row-sub">把 Agent 操作的页面归入同一个标签组。</span>
+              </span>
+              <span class="switch"><input id="autoGroup" type="checkbox" role="switch"><span class="switch-track" aria-hidden="true"></span></span>
+            </label>
+            <div class="row">
+              <label class="row-text" for="groupPrefix">
+                <span class="row-title">分组名称前缀</span>
+                <span class="row-sub">最多 12 个字符，留空时使用 AI。</span>
+              </label>
+              <input id="groupPrefix" class="input prefix mono" type="text" autocomplete="off" spellcheck="false">
+            </div>
+            <div id="groupColor" class="colors" role="radiogroup" aria-labelledby="colorLabel">
+              <span id="colorLabel" class="row-title">分组配色</span>
+              <label class="auto-color"><input type="radio" name="groupColor" value="auto" checked><span>自动轮换</span></label>
+              <div class="palette">
+                <label title="青色"><input type="radio" name="groupColor" value="cyan" aria-label="青色"><span></span></label>
+                <label title="蓝色"><input type="radio" name="groupColor" value="blue" aria-label="蓝色"><span></span></label>
+                <label title="紫色"><input type="radio" name="groupColor" value="purple" aria-label="紫色"><span></span></label>
+                <label title="橙色"><input type="radio" name="groupColor" value="orange" aria-label="橙色"><span></span></label>
+                <label title="绿色"><input type="radio" name="groupColor" value="green" aria-label="绿色"><span></span></label>
+                <label title="粉色"><input type="radio" name="groupColor" value="pink" aria-label="粉色"><span></span></label>
+                <label title="黄色"><input type="radio" name="groupColor" value="yellow" aria-label="黄色"><span></span></label>
+                <label title="红色"><input type="radio" name="groupColor" value="red" aria-label="红色"><span></span></label>
+                <label title="灰色"><input type="radio" name="groupColor" value="grey" aria-label="灰色"><span></span></label>
+              </div>
+            </div>
+            <div class="row">
+              <span id="newTabLabel" class="row-text">
+                <span class="row-title">新标签页默认打开方式</span>
+                <span class="row-sub">Agent 打开新页面时放在前台还是后台。</span>
+              </span>
+              <div class="segments" style="--size:2" role="radiogroup" aria-labelledby="newTabLabel">
+                <span class="segment-pill" aria-hidden="true"></span>
+                <label><input type="radio" name="defaultNewTabFront" value="false" checked><span>后台</span></label>
+                <label><input type="radio" name="defaultNewTabFront" value="true"><span>前台</span></label>
+              </div>
+            </div>
+          </div>
+
+          <div class="card-head sub"><h3>操作反馈</h3></div>
+          <div class="rows">
+            <label class="row" for="overlay">
+              <span class="row-text">
+                <span class="row-title">虚拟鼠标与操作轨迹</span>
+                <span class="row-sub">在页面上显示 Agent 的指针位置和移动过程。</span>
+              </span>
+              <span class="switch"><input id="overlay" type="checkbox" role="switch"><span class="switch-track" aria-hidden="true"></span></span>
+            </label>
+            <label class="row" for="hideOverlayOnScreenshot">
+              <span class="row-text">
+                <span class="row-title">截图时隐藏覆层</span>
+                <span class="row-sub">Agent 截图时不包含虚拟鼠标和状态条。</span>
+              </span>
+              <span class="switch"><input id="hideOverlayOnScreenshot" type="checkbox" role="switch"><span class="switch-track" aria-hidden="true"></span></span>
+            </label>
+            <label class="row" for="showPresenceBar">
+              <span class="row-text">
+                <span class="row-title">页面操作状态条</span>
+                <span class="row-sub">在页面上方提示 Agent 正在操作。</span>
+              </span>
+              <span class="switch"><input id="showPresenceBar" type="checkbox" role="switch"><span class="switch-track" aria-hidden="true"></span></span>
+            </label>
+            <div class="row">
+              <span id="motionLabel" class="row-text">
+                <span class="row-title">指针动效风格</span>
+                <span class="row-sub">虚拟鼠标移动时的动画效果。</span>
+              </span>
+              <div class="segments" style="--size:3" role="radiogroup" aria-labelledby="motionLabel">
+                <span class="segment-pill" aria-hidden="true"></span>
+                <label><input type="radio" name="pointerMotion" value="smooth" checked><span>流畅</span></label>
+                <label><input type="radio" name="pointerMotion" value="snappy"><span>敏捷</span></label>
+                <label><input type="radio" name="pointerMotion" value="off"><span>无动画</span></label>
+              </div>
+            </div>
+          </div>
+
+          <div class="reset-row">
+            <button id="reset" class="button" type="button">恢复默认设置</button>
+            <span id="resetFeedback" class="feedback" role="status"></span>
+          </div>
+        </fieldset>
+      </section>
+
+      <!-- 工具与审批 -->
+      <section class="panel" id="panel-tools" role="tabpanel" aria-labelledby="tab-tools" hidden>
+        <header class="panel-head">
+          <h2>工具与审批</h2>
+          <p>工具步骤如何显示，以及 Agent 请求执行操作时的确认方式。</p>
+        </header>
+
+        <section class="card">
+          <div class="card-head"><h3>工具步骤显示</h3></div>
+          <div class="rows">
+            <div class="row">
+              <span id="toolDisplayLabel" class="row-text">
+                <span class="row-title">对话中的工具步骤</span>
+                <span class="row-sub">自动：完成后收起，失败或需要确认时保留。</span>
+              </span>
+              <div class="segments" style="--size:3" role="radiogroup" aria-labelledby="toolDisplayLabel">
+                <span class="segment-pill" aria-hidden="true"></span>
+                <label><input type="radio" name="emaoToolDisplay" value="auto" checked><span>自动</span></label>
+                <label><input type="radio" name="emaoToolDisplay" value="expanded"><span>展开</span></label>
+                <label><input type="radio" name="emaoToolDisplay" value="collapsed"><span>收起</span></label>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="card">
+          <div class="card-head"><h3>审批</h3></div>
+          <p class="hint">审批方式由 Agent 的配置决定。Agent 请求执行操作时，会在对话中该步骤旁显示具体操作和可选项，由你逐次确认。这里没有可以更改的全局开关。</p>
+        </section>
+
+        <section class="card">
+          <div class="card-head">
+            <h3>浏览器工具能力</h3>
+            <span class="secondary">由当前浏览器决定</span>
+          </div>
+          <ul id="featureList" class="features"></ul>
+          <details id="toolList" hidden>
+            <summary>查看可调用的浏览器操作</summary>
+            <p class="hint">emao_browser 支持下列操作。实际执行权限沿用 Agent 的配置。</p>
+            <code id="toolNames" class="command"></code>
+          </details>
+        </section>
+      </section>
+
+      <!-- 对话与外观 -->
+      <section class="panel" id="panel-appearance" role="tabpanel" aria-labelledby="tab-appearance" hidden>
+        <header class="panel-head">
+          <h2>对话与外观</h2>
+          <p>新对话的网页分享，以及侧栏的显示方式。</p>
+        </header>
+
+        <section class="card">
+          <div class="card-head"><h3>对话</h3></div>
+          <div class="rows">
+            <label class="row" for="sharePage">
+              <span class="row-text">
+                <span class="row-title">新对话默认分享当前网页</span>
+                <span class="row-sub">关闭后，新对话不会自动附带当前网页；仍可在侧栏手动添加页面。</span>
+              </span>
+              <span class="switch"><input id="sharePage" type="checkbox" role="switch" checked><span class="switch-track" aria-hidden="true"></span></span>
+            </label>
+          </div>
+        </section>
+
+        <section class="card">
+          <div class="card-head"><h3>外观</h3></div>
+          <div class="rows">
+            <div class="row">
+              <span id="themeLabel" class="row-text">
+                <span class="row-title">界面主题</span>
+                <span class="row-sub">同时作用于侧栏、弹出面板和本页面。</span>
+              </span>
+              <div id="themeSegments" class="segments" style="--size:3" role="radiogroup" aria-labelledby="themeLabel">
+                <span class="segment-pill" aria-hidden="true"></span>
+                <label><input type="radio" name="emaoTheme" value="system" checked><span>自动</span></label>
+                <label><input type="radio" name="emaoTheme" value="light"><span>浅色</span></label>
+                <label><input type="radio" name="emaoTheme" value="dark"><span>深色</span></label>
+              </div>
+            </div>
+            <div class="row">
+              <span id="fontLabel" class="row-text">
+                <span class="row-title">对话字号</span>
+                <span class="row-sub">侧栏对话文字的大小。</span>
+              </span>
+              <div class="segments" style="--size:7;--segment-width:40px" role="radiogroup" aria-labelledby="fontLabel">
+                <span class="segment-pill" aria-hidden="true"></span>
+                <label><input type="radio" name="emaoFontSize" value="default" checked><span>默认</span></label>
+                <label><input type="radio" name="emaoFontSize" value="13"><span>13</span></label>
+                <label><input type="radio" name="emaoFontSize" value="14"><span>14</span></label>
+                <label><input type="radio" name="emaoFontSize" value="15"><span>15</span></label>
+                <label><input type="radio" name="emaoFontSize" value="16"><span>16</span></label>
+                <label><input type="radio" name="emaoFontSize" value="17"><span>17</span></label>
+                <label><input type="radio" name="emaoFontSize" value="18"><span>18</span></label>
+              </div>
+            </div>
+            <div class="row">
+              <span id="densityLabel" class="row-text">
+                <span class="row-title">对话密度</span>
+                <span class="row-sub">消息之间的间距。</span>
+              </span>
+              <div class="segments" style="--size:2" role="radiogroup" aria-labelledby="densityLabel">
+                <span class="segment-pill" aria-hidden="true"></span>
+                <label><input type="radio" name="emaoDensity" value="normal" checked><span>标准</span></label>
+                <label><input type="radio" name="emaoDensity" value="compact"><span>紧凑</span></label>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="card">
+          <div class="card-head">
+            <h3>预览</h3>
+            <span class="secondary">示意，实际以侧栏为准</span>
+          </div>
+          <div id="preview" class="preview" data-density="normal">
+            <div class="pv-user"><span class="pv-bubble">总结这个页面的要点</span></div>
+            <div class="pv-agent">
+              <details id="previewTool" class="pv-tool">
+                <summary>
+                  <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></svg>
+                  <span>已完成 2 步 · 读取 1 个网页</span>
+                  <span class="sp"></span>
+                  <span>6 秒</span>
+                  <svg class="chevron" aria-hidden="true" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
+                </summary>
+                <div class="pv-detail">读取网页　页面正文<br>整理要点　按重要性排序</div>
+              </details>
+              <p>这个页面介绍了产品的核心功能，并给出三步上手流程。</p>
+            </div>
+          </div>
+          <p id="previewCaption" class="preview-caption"></p>
+        </section>
+      </section>
+
+      <!-- 连接与诊断 -->
+      <section class="panel" id="panel-connection" role="tabpanel" aria-labelledby="tab-connection" hidden>
+        <header class="panel-head">
+          <h2>连接与诊断</h2>
+          <p>浏览器与本机 Emao Browser 服务的连接状态。</p>
+        </header>
+
+        <section class="card">
+          <div class="card-head">
+            <h3>本机连接</h3>
+            <span id="connState" class="badge" data-state="loading">读取中</span>
+          </div>
+          <dl class="facts">
+            <div>
+              <dt>浏览器 ID</dt>
+              <dd>
+                <code id="browserId">—</code>
+                <button id="copy" class="icon-button small" type="button" aria-label="复制浏览器 ID" title="复制浏览器 ID" disabled>
+                  <svg class="copy-icon" aria-hidden="true" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 5V4a1 1 0 0 0-1-1H5a2 2 0 0 0-2 2v10a1 1 0 0 0 1 1h1"/></svg>
+                  <svg class="success-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></svg>
+                </button>
+              </dd>
+            </div>
+            <div><dt>浏览器</dt><dd id="connBrowser">—</dd></div>
+            <div><dt>扩展版本</dt><dd id="connVersion">—</dd></div>
+            <div id="identitiesRow" hidden><dt>已连接身份</dt><dd id="identities">0</dd></div>
+            <div><dt>网页操作</dt><dd id="connPaused">—</dd></div>
+          </dl>
+          <p id="connError" class="error" role="status" hidden></p>
+          <div class="actions">
+            <button id="connect" class="button" type="button">
+              <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 5v5h-5M4 19v-5h5m11-4a8 8 0 0 0-13.7-4L4 8m0 6a8 8 0 0 0 13.7 4l2.3-2"/></svg>
+              重新连接
+            </button>
+          </div>
+        </section>
+
+        <section class="card">
+          <div class="card-head">
+            <h3>诊断</h3>
+            <button id="copyDiagnostics" class="button small" type="button">复制诊断信息</button>
+          </div>
+          <pre id="diagnostics" class="diagnostics" tabindex="0" aria-label="诊断信息"></pre>
+          <p class="hint">诊断信息不包含登录凭据。</p>
+        </section>
+      </section>
+    </main>
+  </div>
+
+  <dialog id="confirmDialog" aria-labelledby="confirmTitle" aria-describedby="confirmDescription">
+    <h2 id="confirmTitle">确认执行</h2>
+    <p id="confirmDescription"></p>
+    <div class="command-box">
+      <span class="command-label">将执行</span>
+      <code id="confirmCommand" class="command"></code>
+    </div>
+    <p id="confirmNote" class="hint" hidden></p>
+    <form method="dialog" class="actions">
+      <button class="button" value="cancel" autofocus>取消</button>
+      <button id="confirmRun" class="button primary" value="run">执行</button>
+    </form>
+  </dialog>
+
+  <dialog id="resetDialog" aria-labelledby="resetTitle" aria-describedby="resetDescription">
+    <h2 id="resetTitle">恢复默认设置？</h2>
+    <p id="resetDescription">将 10 项浏览器自动化设置还原为当前浏览器的推荐值。</p>
+    <form method="dialog" class="actions">
+      <button class="button" value="cancel" autofocus>取消</button>
+      <button id="confirmReset" class="button primary" value="reset">确认恢复</button>
+    </form>
+  </dialog>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+</body>
+</html>

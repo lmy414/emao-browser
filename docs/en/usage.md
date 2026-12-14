@@ -42,7 +42,13 @@ node bin/emao-browser.mjs acp opencode
 
 Registry installation records a pinned npx command in `~/.emaostudio/browser/agents.json`. The first launch downloads the package. Use `agents add` for other distributions. Sign in through your agent first.
 
-Open the sidebar from the popup. Choose an agent and working directory. Selected tabs stay attached when you switch tabs. Use `@` to change the selection. Sending a message shares each selected page's title, URL and up to 12,000 characters of visible text or selected text. Your agent may forward content to its model provider.
+Click the extension icon to open the sidebar. Open Settings to register a local command, browse the ACP Registry or test the agent connection. A successful handshake does not verify model authentication. Sign in through the agent if needed.
+
+Choose the model, reasoning effort and mode below the composer. The first explicit connection loads available choices. Emao hides drafts until the first prompt, though the agent may record them earlier. Changes to the model keep the conversation and can reset the effort level. Switching agents or directories creates a new conversation with an optional copy of the previous questions and answers. Search, rename, pin and archive conversations in History. These labels are local to Emao.
+
+Use `@` to change the selected tabs and click their titles for a preview. Sending a message reads each selected page's title, URL and up to 12,000 characters of visible text or selected text. The plus button adds text files, images and screenshots. Image input requires agent support. Your agent may forward content to its model provider.
+
+Expand tool steps to inspect arguments and results. You can copy Markdown replies or individual code blocks. Queue one follow-up while a turn runs. Closing the sidebar discards unsent drafts and queued text. Stop cancels the current turn. Taking over a task suspends its browser actions. Right-click the extension icon to pause all automation in this browser.
 
 Configure your local ACP client to launch `node` with the absolute path to `bin/emao-browser.mjs`, `acp` and the agent ID. Use the same working directory and select the same conversation in both clients. Append a session ID from `sessions` to attach clients that only support creating a session. Closing the sidebar leaves the agent running. Pending approvals can be handled from either entry point.
 
@@ -133,13 +139,15 @@ By default, a snapshot returns up to 150 controls and 8,000 text characters (`li
 
 ## Tab Grouping & Visual Overlay
 
-### Extension Popup Settings
+### Browser Automation Settings
 
-Click the **E.** icon in the browser toolbar to adjust 8 live defaults (saved immediately to `storage.local`):
+Open Settings from the sidebar, then choose Browser Automation. The extension saves these defaults in `storage.local`.
 
 | Setting | Description | Default |
 | --- | --- | --- |
 | Auto tab grouping | Group new tabs and first-interacted ungrouped tabs into a session group | On |
+| Prefer reusing task pages | Turn off to open fresh working pages up to the three-page task limit | On |
+| Idle cleanup | Reclaim abandoned temporary pages after 5, 15, 30 or 60 idle minutes | 15 minutes |
 | Default new tab mode | Open new tabs in the background or foreground | Background |
 | Virtual pointer & trail | Render the pointer, motion trail, and target highlight on active tabs | On (Chromium / Firefox), Off (Camoufox) |
 | Hide overlay on screenshot | Temporarily hide the overlay while taking screenshots | On |
@@ -150,7 +158,7 @@ Click the **E.** icon in the browser toolbar to adjust 8 live defaults (saved im
 
 ### Per-Call Overrides
 
-Any single tool call can override the popup defaults:
+Any single tool call can override the automation defaults.
 
 - `front: true | false` — override tab foreground/background placement for `new_page` / `open`.
 - `autoGroup: true | false` — override automatic tab grouping for this call.
@@ -161,7 +169,7 @@ Any single tool call can override the popup defaults:
 
 When a visible tab has both overlay and pointer motion enabled, interactive actions wait for the virtual pointer to reach the target along its eased Bezier curve, then dispatch the real action on arrival. Background tabs and `prefers-reduced-motion: reduce` skip waiting immediately.
 
-Clicking **Pause** on the floating presence bar or in the toolbar popup cancels pending work, stops pointer flight, and blocks further web actions until you resume in the popup.
+Clicking **Pause** on the floating presence bar or in Settings cancels pending work, stops pointer movement and blocks further web actions until you resume in Settings or the extension context menu.
 
 ## Spend Confirmation Guard
 

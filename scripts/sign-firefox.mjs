@@ -75,18 +75,19 @@ The built Firefox extension matches:
 ## Bundled Files
 \`scripts/build.mjs\` uses \`esbuild\` (without minification) to bundle:
 - \`adapters/shared/panel.js\` -> \`panel.js\`
-- \`adapters/shared/sidebar.js\` (including \`lib/agent-channel.mjs\`) -> \`sidebar.js\`
+- \`adapters/shared/options.js\` -> \`options.js\`
+- \`adapters/shared/sidebar.js\` (including \`lib/agent-channel.mjs\`, Marked and Highlight.js) -> \`sidebar.js\`
 - \`adapters/shared/page-tools.js\` -> \`page-tools.js\`
 - \`adapters/shared/overlay.js\` -> \`overlay.js\`
 - \`adapters/shared/extension-tools.js\` -> \`extension-tools.js\`
 - \`node_modules/dom-accessibility-api\` -> \`vendor/accessibility.js\`
 
-All other files (\`background.js\`, \`browser-tools.js\`, \`icon.svg\`, \`panel.html\`, \`panel.css\`, \`sidebar.html\`, \`sidebar.css\`) are copied verbatim from \`adapters/gecko/extension/\` and \`adapters/shared/\`.
+Background scripts, icons, HTML and CSS are copied from \`adapters/gecko/extension/\` and \`adapters/shared/\`. Third-party licenses are included in vendor/.
 
 ## Architecture & Privacy Note for Reviewers
 This extension is a local-only bridge for the Emao Browser companion host (\`com.emaostudio.browser\`).
 It only discovers and connects to a user-started localhost broker on \`127.0.0.1\` using a per-session random bearer token.
-The optional side panel sends user prompts and selected page text to that local broker only when the user sends a message. The user's chosen local ACP agent can use a remote model according to its configuration. Emao has no hosted service or analytics.
+The side panel sends prompts, selected page text and attachments to the local broker when the user sends a message. The selected ACP agent may use a remote model. Settings uses native messaging for local agent management, including user-initiated queries to the official ACP Registry. Emao has no hosted service or analytics.
 `;
     await fs.writeFile(path.join(stageDir, 'AMO_BUILD.md'), buildNotes, 'utf8');
     await fs.mkdir(distDir, { recursive: true });

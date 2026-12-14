@@ -49,8 +49,9 @@ export async function verifyTaskTabs({ call, url, userPageId }) {
 
 export async function verifySidebar({ context, worker, page, second, stateDir, runDir, endpoint }) {
   const agentId = 'fixture';
-  await fs.writeFile(path.join(stateDir, 'agents.json'), JSON.stringify({ agents: [{ id: agentId, name: 'Fixture', cwd: stateDir,
-    command: process.execPath, args: [path.join(ROOT, 'tests/fixtures/session-agent.mjs')] }] }));
+  const fixture = { cwd: stateDir, command: process.execPath, args: [path.join(ROOT, 'tests/fixtures/session-agent.mjs')] };
+  await fs.writeFile(path.join(stateDir, 'agents.json'), JSON.stringify({ agents: [
+    { ...fixture, id: agentId, name: 'Fixture' }, { ...fixture, id: 'second', name: 'Other agent' }] }));
   const errors = [];
   const sidebar = await context.newPage();
   const peer = agentChannel(async () => endpoint);
@@ -68,12 +69,35 @@ export async function verifySidebar({ context, worker, page, second, stateDir, r
     assert.equal(await sidebar.locator('#banner').textContent(), '');
     assert.equal(await sidebar.locator('#shared .chip-text').textContent(), 'Article A');
     assert.equal(await sidebar.locator('#agentButton .label').textContent(), 'Fixture');
+    assert.equal(await worker.evaluate(() => chrome.runtime.getManifest().action.default_popup), undefined);
     for (const mode of ['light', 'dark']) {
       await sidebar.emulateMedia({ colorScheme: mode });
       await sidebar.screenshot({ path: path.join(runDir, `sidebar-${mode}.png`) });
       assert.ok(await sidebar.evaluate(() => document.documentElement.scrollWidth <= innerWidth &&
         document.getElementById('send').getBoundingClientRect().right <= innerWidth));
     }
+    await sidebar.locator('.chip-text').click();
+    await sidebar.locator('#preview[open]').waitFor();
+    assert.ok(!(await sidebar.locator('#previewText').innerText()).includes('PRIVATE_SECRET'));
+    await sidebar.locator('#preview button').click();
+    await sidebar.locator('#configButton').click();
+    assert.equal((await peer.request('sessions', { agentId, localOnly: true })).sessions.length, 0);
+    await sidebar.getByRole('button', { name: '连接并读取' }).click();
+    await sidebar.locator('#sheet input[type=search]').fill('alternate');
+    await sidebar.locator('#sheet .favorite').click();
+    assert.equal((await peer.request('sessions', { agentId, localOnly: true })).sessions.length, 0);
+    await sidebar.locator('#effortButton').click();
+    await sidebar.locator('#sheet .row-button').filter({ hasText: '高' }).click();
+    await sidebar.locator('#effortButton').filter({ hasText: '高' }).waitFor();
+    await sidebar.locator('#configButton').click();
+    await sidebar.locator('#sheet .row-button').filter({ hasText: 'alternate' }).click();
+    await sidebar.locator('#effortButton').filter({ hasText: '默认' }).waitFor();
+    await sidebar.locator('#effortButton').click();
+    assert.equal(await sidebar.locator('#sheet .row-button').filter({ hasText: '高' }).count(), 0);
+    await sidebar.locator('#sheet .row-button').filter({ hasText: '中' }).click();
+    await sidebar.locator('#modeButton').click();
+    await sidebar.locator('#sheet .row-button').filter({ hasText: '计划' }).click();
+    await sidebar.locator('#modeButton').filter({ hasText: '计划' }).waitFor();
     await second.bringToFront();
     const send = async text => {
       await sidebar.locator('#input').fill(text);
@@ -92,6 +116,9 @@ export async function verifySidebar({ context, worker, page, second, stateDir, r
     assert.equal(sessions.length, 1);
     const { sessionId, cwd } = sessions[0];
     await peer.request('join', { sessionId, cwd, agentId });
+    const changed = await peer.request('config', { sessionId, configId: 'mode', value: 'build' });
+    assert.equal(changed.configOptions[1].currentValue, 'medium');
+    await sidebar.locator('#modeButton').filter({ hasText: '执行' }).waitFor();
     await peer.request('prompt', { sessionId, prompt: [{ type: 'text', text: 'local' }] });
     await sidebar.getByText('reply 5: local (1 blocks)', { exact: true }).waitFor();
     await send('permission');
@@ -102,6 +129,97 @@ export async function verifySidebar({ context, worker, page, second, stateDir, r
     await sidebar.getByText('Reject', { exact: true }).click();
     await sidebar.getByText('choice: deny', { exact: true }).waitFor();
     assert.equal(await sidebar.getByText('permission', { exact: true }).count(), 1);
+    await send('render');
+    await sidebar.locator('.md table td').first().waitFor();
+    await sidebar.locator('#send:not(.is-running)').waitFor();
+    assert.ok(await sidebar.locator('.md li ul').count());
+    assert.ok(await sidebar.locator('.md input[type=checkbox]:checked').count());
+    assert.ok(await sidebar.locator('.md del').count());
+    assert.equal(await sidebar.locator('.md a[href^="javascript:"], .md img[src=x]').count(), 0);
+    assert.match(await sidebar.locator('.tx-steps-title').innerText(), /读取网页/);
+    assert.equal(await sidebar.locator('.tx-steps-box').evaluate(node => node.open), false);
+    await sidebar.evaluate(() => chrome.storage.local.set({ emaoToolDisplay: 'expanded' }));
+    await sidebar.locator('.tx-step-head').click();
+    await sidebar.locator('.tx-step-body').filter({ hasText: 'fixture-receipt' }).waitFor();
+    await sidebar.evaluate(() => chrome.storage.local.set({ emaoFontSize: 18 }));
+    await sidebar.waitForFunction(() => getComputedStyle(document.querySelector('.md')).fontSize === '18px');
+    assert.ok(await sidebar.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await sidebar.evaluate(() => chrome.storage.local.set({ emaoFontSize: 14 }));
+    await sidebar.screenshot({ path: path.join(runDir, 'sidebar-rich.png') });
+    await send('long');
+    await sidebar.getByText('END_OF_ANSWER', { exact: true }).waitFor();
+    assert.equal(await sidebar.getByText('BEGIN_OF_ANSWER', { exact: true }).count(), 1);
+    await sidebar.locator('input[type=file]').setInputFiles({ name: 'fixture.md', mimeType: 'text/markdown', buffer: Buffer.from('hello') });
+    await sidebar.locator('#attachments').filter({ hasText: 'fixture.md' }).waitFor();
+    await send('attachment');
+    await sidebar.getByText(/attachment \(4 blocks\)/).waitFor();
+    await second.bringToFront();
+    await sidebar.locator('#attach').click();
+    await sidebar.getByRole('menuitem', { name: '截取当前网页' }).click();
+    await sidebar.locator('#attachments .attach-thumb img').waitFor();
+    await send('image');
+    await sidebar.getByText(/image \(4 blocks\)/).waitFor();
+    await send('permission');
+    const pendingReject = sidebar.getByRole('button', { name: 'Reject', exact: true });
+    await pendingReject.waitFor();
+    await send('queued');
+    await sidebar.getByText('撤回排队消息').waitFor();
+    await pendingReject.click();
+    await sidebar.getByText(/queued \(3 blocks\)/).waitFor();
+    assert.equal(await sidebar.getByText('queued', { exact: true }).count(), 1);
+    await sidebar.locator('#agentButton').click();
+    await sidebar.locator('#sheet .check-line input').check();
+    await sidebar.locator('#sheet .row-button').filter({ hasText: 'Other agent' }).click();
+    await sidebar.locator('#carried').waitFor();
+    await sidebar.locator('#viewContext').click();
+    assert.match(await sidebar.locator('#previewText').textContent(), /END_OF_ANSWER/);
+    assert.doesNotMatch(await sidebar.locator('#previewText').textContent(), /fixture-receipt/);
+    await sidebar.locator('#preview button').click();
+    await sidebar.locator('#dropContext').click();
+    assert.equal(await sidebar.locator('#messages').textContent(), '');
+    assert.equal(await sidebar.locator('#agentButton .label').textContent(), 'Other agent');
+    const optionsReady = context.waitForEvent('page', { timeout: 6000 });
+    await sidebar.locator('#settings').click();
+    const options = await optionsReady;
+    try {
+      options.on('pageerror', e => errors.push(e.message));
+      await options.locator('#tab-appearance').click({ timeout: 6000 });
+      assert.equal(await options.getByRole('tab').count(), 6);
+      await options.locator('#sharePage').uncheck();
+      await options.waitForFunction(async () => (await chrome.storage.local.get('emaoSharePage')).emaoSharePage === false);
+      await options.screenshot({ path: path.join(runDir, 'settings-appearance.png') });
+      await options.locator('#tab-automation').click();
+      await options.locator('#pause:enabled').waitFor();
+      await options.locator('#taskIdleMinutes').selectOption('30');
+      await options.waitForFunction(async () => (await chrome.runtime.sendMessage({type:'status'})).settings.taskIdleMinutes === 30);
+      await options.locator('#taskIdleMinutes').selectOption('15');
+      await options.locator('#tab-tools').click();
+      await options.locator('#toolList summary').click();
+      assert.match(await options.locator('#toolNames').innerText(), /snapshot/);
+      await options.locator('#tab-agents').click();
+      await options.waitForFunction(() => !document.querySelector('#agentList').textContent.includes('正在读取'));
+      const fixtureRow = options.locator('#agentList .item').filter({ has: options.getByText('Fixture', { exact: true }) });
+      // Browser environments without a native host can still use the test broker via storage.
+      if (await fixtureRow.count()) {
+        await fixtureRow.getByRole('button', { name: '测试连接' }).click();
+        await fixtureRow.getByText('ACP 连接成功').waitFor({ timeout: 8000 });
+        await fixtureRow.getByRole('button', { name: '设为默认' }).click();
+        await options.locator('#tab-models').click();
+        await options.locator('#defaultsAgent').selectOption('fixture');
+        await options.locator('#defaultModel').selectOption({ label: 'Fixture / alternate' }, { timeout: 6000 });
+        await options.waitForFunction(async () => (await chrome.storage.local.get('emaoDefaults')).emaoDefaults?.fixture?.model === 'alternate');
+        await options.locator('#tab-agents').click();
+        console.log('PASS native Agent connection test and saved model default');
+      }
+      await options.screenshot({ path: path.join(runDir, 'settings-agents.png') });
+    } finally { await options.close(); }
+    await sidebar.locator('#newChat').click();
+    await sidebar.locator('#shared').waitFor({ state: 'hidden' });
+    if (await worker.evaluate(async () => (await chrome.storage.local.get('emaoDefaults')).emaoDefaults?.fixture?.model)) {
+      await send('configured');
+      await sidebar.getByText(/configured \(1 blocks\)/).waitFor();
+      assert.equal(await sidebar.locator('#configButton .label').textContent(), 'alternate');
+    }
     assert.deepEqual(errors, []);
   } catch (e) {
     console.error('Sidebar diagnostics', errors, (await sidebar.locator('body').innerText()).slice(0, 500));

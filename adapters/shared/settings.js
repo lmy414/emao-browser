@@ -9,6 +9,8 @@ const defaults = {
   groupColor: 'auto',
   pointerMotion: 'smooth',
   showPresenceBar: true,
+  reuseTaskPage: true,
+  taskIdleMinutes: 15,
 };
 
 export function defaultSettings(adapter) {
@@ -23,6 +25,8 @@ export function normalizeSetting(key, value, fallback = defaults[key]) {
       return value === 'auto' || groupColors.includes(value) ? value : fallback;
     case 'pointerMotion':
       return ['smooth', 'snappy', 'off'].includes(value) ? value : fallback;
+    case 'taskIdleMinutes':
+      return [5, 15, 30, 60].includes(value) ? value : fallback;
     default:
       return typeof value === 'boolean' ? value : fallback;
   }

@@ -350,6 +350,24 @@ try {
   `, panelUrl.slice(0,panelUrl.lastIndexOf('/')+1)), []);
   pass('Firefox panel applies all settings, resets defaults and renders without CSP errors');
 
+  const optionsUrl = await firefox.chrome(`
+    const url = WebExtensionPolicy.getByID('browser@emaostudio.dev').getURL('options.html') + '#automation';
+    gBrowser.selectedTab = gBrowser.addTab(url, { triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal() });
+    return url;
+  `);
+  await firefox.selectTab(optionsUrl);
+  await until(() => firefox.content("return document.documentElement.hasAttribute('data-ready') && !document.querySelector('#pause').disabled;"), 'the settings page');
+  assert.deepEqual(await firefox.content(`
+    document.querySelector('#tab-automation').click();
+    return [document.querySelectorAll('[role=tab]').length, document.querySelector('#panel-automation').hidden,
+      document.querySelector('#reuseTaskPage').checked, document.querySelector('#taskIdleMinutes').value];
+  `), [6, false, true, '15']);
+  await firefox.content("document.querySelector('#reuseTaskPage').click();");
+  await until(async () => (await call('status')).settings.reuseTaskPage === false, 'task reuse preference');
+  await firefox.content("document.querySelector('#reuseTaskPage').click();");
+  await until(async () => (await call('status')).settings.reuseTaskPage === true, 'restored task reuse');
+  pass('Firefox standalone settings page updates the task tab preference');
+
   await verifyMcpPage({ stateDir, browserId: main.id, pageId: page.pageId });
   assert.equal(await evaluate("document.querySelector('#result').value"), 'Emao Browser MCP');
   const spend = { selector: '#generate', costSummary: '0 for this local fixture', sessionId: 'spend-test' };

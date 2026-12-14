@@ -6,6 +6,7 @@
 - `@modelcontextprotocol/sdk`: Official Model Context Protocol server and stdio transport (MIT).
 - `zod`: Schema definition and input validation for MCP tools (MIT).
 - `ws`: Local WebSocket server and client for the broker (MIT).
+- `marked` (MIT) and `highlight.js` (BSD-3-Clause): Markdown parsing and code highlighting in the sidebar. The extensions include both licenses in `vendor/`.
 - `dom-accessibility-api`: Accessible name and description computation (MIT). Built browser extensions bundle its output together with its original license file.
 
 ## Build & Test Dependencies

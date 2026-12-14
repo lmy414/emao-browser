@@ -5,6 +5,7 @@ import { createSettingsStore, defaultSettings, settingsChanged } from '../adapte
 const expected = {
   autoGroup: true, defaultNewTabFront: false, overlay: true, hideOverlayOnScreenshot: true,
   groupPrefix: 'AI', groupColor: 'auto', pointerMotion: 'smooth', showPresenceBar: true,
+  reuseTaskPage: true, taskIdleMinutes: 15,
 };
 
 function fixture(stored = {}) {

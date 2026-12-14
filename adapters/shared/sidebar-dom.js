@@ -1,5 +1,35 @@
-// Safe DOM helpers, inline vector icons and a minimal Markdown renderer.
-// Nothing here touches innerHTML: every string becomes a text node.
+// Safe DOM helpers, inline vector icons and the sidebar Markdown renderer.
+// Markdown is lexed by marked, then built from safe DOM nodes. Raw HTML is shown
+// as text, links/images are protocol-checked and no string is ever evaluated.
+
+import { Lexer } from 'marked';
+import hljs from 'highlight.js/lib/core';
+import bash from 'highlight.js/lib/languages/bash';
+import c from 'highlight.js/lib/languages/c';
+import cpp from 'highlight.js/lib/languages/cpp';
+import csharp from 'highlight.js/lib/languages/csharp';
+import css from 'highlight.js/lib/languages/css';
+import diff from 'highlight.js/lib/languages/diff';
+import dockerfile from 'highlight.js/lib/languages/dockerfile';
+import go from 'highlight.js/lib/languages/go';
+import ini from 'highlight.js/lib/languages/ini';
+import java from 'highlight.js/lib/languages/java';
+import javascript from 'highlight.js/lib/languages/javascript';
+import json from 'highlight.js/lib/languages/json';
+import kotlin from 'highlight.js/lib/languages/kotlin';
+import lua from 'highlight.js/lib/languages/lua';
+import markdown from 'highlight.js/lib/languages/markdown';
+import php from 'highlight.js/lib/languages/php';
+import powershell from 'highlight.js/lib/languages/powershell';
+import python from 'highlight.js/lib/languages/python';
+import ruby from 'highlight.js/lib/languages/ruby';
+import rust from 'highlight.js/lib/languages/rust';
+import scss from 'highlight.js/lib/languages/scss';
+import sql from 'highlight.js/lib/languages/sql';
+import swift from 'highlight.js/lib/languages/swift';
+import typescript from 'highlight.js/lib/languages/typescript';
+import xml from 'highlight.js/lib/languages/xml';
+import yaml from 'highlight.js/lib/languages/yaml';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const BOOLEAN_PROPS = new Set(['disabled', 'hidden', 'checked', 'selected', 'readOnly', 'multiple', 'open']);
@@ -40,6 +70,7 @@ const ICONS = {
   read: [['path', { d: 'M4.5 6.5h6a2 2 0 0 1 2 2v10a1.5 1.5 0 0 0-1.5-1.5h-6z' }], ['path', { d: 'M19.5 6.5h-6a2 2 0 0 0-2 2v10a1.5 1.5 0 0 1 1.5-1.5h6z' }]],
   mode: [['path', { d: 'M4 7h9m4 0h3M4 17h3m4 0h9' }], ['circle', { cx: 11, cy: 7, r: 2 }], ['circle', { cx: 15, cy: 17, r: 2 }]],
   image: [['rect', { x: 4, y: 5, width: 16, height: 14, rx: 2.5 }], ['path', { d: 'm6 16 4-4 3 3 2-2 3 3' }], ['circle', { cx: 9, cy: 10, r: 1.2 }]],
+  copy: [['rect', { x: 9, y: 9, width: 10.5, height: 10.5, rx: 2.5 }], ['path', { d: 'M15 6.5v-1A1.5 1.5 0 0 0 13.5 4h-8A1.5 1.5 0 0 0 4 5.5v8A1.5 1.5 0 0 0 5.5 15h1' }]],
 };
 
 function appendChildren(node, children) {
@@ -119,167 +150,536 @@ export function formatTime(value) {
   return `${year}${date.getMonth() + 1} 月 ${date.getDate()} 日 ${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
-// Readable text for one ACP ContentBlock; images and audio become a short label.
-export function blockText(block) {
-  if (!block || typeof block !== 'object') return '';
-  switch (block.type) {
-    case 'text': return typeof block.text === 'string' ? block.text : '';
-    case 'resource_link': return [block.name, block.uri].filter(Boolean).join(' ');
-    case 'resource': {
-      const resource = block.resource;
-      if (!resource) return '';
-      return typeof resource.text === 'string' ? resource.text : String(resource.uri ?? '');
-    }
-    case 'image': return '[图片]';
-    case 'audio': return '[音频]';
-    default: return '';
-  }
+const MARKED_OPTIONS = { gfm: true, breaks: true };
+const MAX_HIGHLIGHT_LENGTH = 50000;
+const HIGHLIGHT_CACHE_SIZE = 32;
+const SAFE_DATA_IMAGE = /^data:image\/(?:png|jpe?g|gif|webp);base64,[a-z0-9+/=\s]+$/i;
+const SAFE_CLASS = /^[a-z][a-z0-9_-]{0,40}$/i;
+const ALIGNMENTS = new Set(['left', 'center', 'right']);
+const LANGUAGE_LABELS = new Map([
+  ['javascript', 'JavaScript'], ['js', 'JavaScript'], ['jsx', 'JavaScript'],
+  ['typescript', 'TypeScript'], ['ts', 'TypeScript'], ['tsx', 'TypeScript'],
+  ['xml', 'XML'], ['html', 'HTML'], ['svg', 'SVG'], ['vue', 'Vue'],
+  ['css', 'CSS'], ['scss', 'SCSS'], ['json', 'JSON'], ['jsonc', 'JSON'],
+  ['bash', 'Bash'], ['sh', 'Bash'], ['shell', 'Bash'], ['zsh', 'Bash'],
+  ['powershell', 'PowerShell'], ['ps1', 'PowerShell'],
+  ['python', 'Python'], ['py', 'Python'], ['markdown', 'Markdown'], ['md', 'Markdown'],
+  ['yaml', 'YAML'], ['yml', 'YAML'], ['sql', 'SQL'], ['java', 'Java'],
+  ['c', 'C'], ['cpp', 'C++'], ['c++', 'C++'], ['csharp', 'C#'], ['cs', 'C#'],
+  ['go', 'Go'], ['rust', 'Rust'], ['diff', 'Diff'], ['dockerfile', 'Dockerfile'],
+  ['ini', 'INI'], ['toml', 'TOML'], ['php', 'PHP'], ['ruby', 'Ruby'], ['rb', 'Ruby'],
+  ['swift', 'Swift'], ['kotlin', 'Kotlin'], ['lua', 'Lua'],
+  ['text', '文本'], ['plaintext', '文本'], ['plain', '文本'], ['txt', '文本'],
+]);
+
+const highlightCache = new Map();
+const renderStates = new WeakMap();
+const copyTimers = new WeakMap();
+
+for (const [name, grammar] of Object.entries({
+  bash, c, cpp, csharp, css, diff, dockerfile, go, ini, java, javascript, json,
+  kotlin, lua, markdown, php, powershell, python, ruby, rust, scss, sql, swift,
+  typescript, xml, yaml,
+})) hljs.registerLanguage(name, grammar);
+hljs.registerAliases(['shell'], { languageName: 'bash' });
+hljs.registerAliases(['vue'], { languageName: 'xml' });
+
+function normalizeLanguage(value) {
+  let language = String(value ?? '').trim();
+  if (!language) return '';
+  if (language.startsWith('{') && language.endsWith('}')) language = language.slice(1, -1).replace(/^\./, '');
+  else language = language.split(/\s+/)[0];
+  language = language.toLowerCase();
+  return /^[a-z0-9_+#.-]{1,32}$/.test(language) ? language : '';
 }
 
-export function isAttachment(block) {
-  return !!block && typeof block === 'object' && ['resource', 'resource_link', 'image', 'audio'].includes(block.type);
+function languageLabel(value) {
+  const language = normalizeLanguage(value);
+  if (!language) return '代码';
+  return LANGUAGE_LABELS.get(language) ?? language;
 }
 
-// Page context is sent to the model only. Such a block must never be shown as the user's words.
-export function isAssistantOnly(block) {
-  const audience = block?.annotations?.audience;
-  return Array.isArray(audience) && audience.length > 0 && !audience.includes('user');
+function tokensOf(token) {
+  if (Array.isArray(token?.tokens) && token.tokens.length) return token.tokens;
+  const text = String(token?.text ?? token?.raw ?? '');
+  return text ? [{ type: 'text', text }] : [];
 }
 
-// Order-independent fingerprint used to recognise an update that a replay already delivered.
-export function stableKey(value) {
-  const text = stableText(value, 0);
-  return `${text.length}:${fnv(text)}:${djb2(text)}`;
+function containsImage(tokens) {
+  return (tokens ?? []).some(token => token?.type === 'image'
+    || (Array.isArray(token?.tokens) && containsImage(token.tokens)));
 }
 
-function stableText(value, depth) {
-  if (value === null || value === undefined) return 'null';
-  const type = typeof value;
-  if (type === 'string') {
-    return value.length > 4096 ? `${value.slice(0, 2048)}\u0000${value.slice(-2048)}\u0000${value.length}` : value;
-  }
-  if (type === 'number' || type === 'boolean') return String(value);
-  if (depth > 8) return '…';
-  if (Array.isArray(value)) return `[${value.map(item => stableText(item, depth + 1)).join(',')}]`;
-  return `{${Object.keys(value).sort().map(key => `${key}:${stableText(value[key], depth + 1)}`).join(',')}}`;
+function absoluteUrl(value) {
+  let text = String(value ?? '').trim();
+  if (!text) return null;
+  if (text.startsWith('//')) text = `https:${text}`;
+  if (!/^[a-z][a-z0-9+.-]*:/i.test(text)) return null;
+  try { return new URL(text); } catch { return null; }
 }
 
-function fnv(text) {
-  let value = 0x811c9dc5;
-  for (let index = 0; index < text.length; index++) value = Math.imul(value ^ text.charCodeAt(index), 0x01000193) >>> 0;
-  return value.toString(36);
+function safeLinkUrl(value) {
+  const url = absoluteUrl(value);
+  if (!url) return null;
+  if (url.protocol === 'http:' || url.protocol === 'https:' || url.protocol === 'mailto:') return url.href;
+  return null;
 }
 
-function djb2(text) {
-  let value = 5381;
-  for (let index = 0; index < text.length; index++) value = (Math.imul(value, 33) + text.charCodeAt(index)) >>> 0;
-  return value.toString(36);
+function safeImageUrl(value) {
+  const text = String(value ?? '').trim();
+  if (SAFE_DATA_IMAGE.test(text)) return text;
+  const url = absoluteUrl(text);
+  if (!url) return null;
+  return url.protocol === 'http:' || url.protocol === 'https:' ? url.href : null;
 }
 
-const FENCE = /^\s*(```+|~~~+)\s*([\w.+-]*)\s*$/;
-const HEADING = /^(#{1,6})\s+(.*)$/;
-const BULLET = /^\s*[-*+]\s+/;
-const ORDERED = /^\s*\d+[.)]\s+/;
-const QUOTE = /^\s*>\s?/;
-const RULE = /^\s*(?:---|\*\*\*|___)\s*$/;
-const INLINE = /(`+)([^`]+?)\1|\*\*([^*\n]+)\*\*|__([^_\n]+)__|\*([^*\n]+)\*|_([^_\n]+)_|\[([^\]]+)\]\(([^)\s]+)\)|(https?:\/\/[^\s<>()]+)/g;
-
-function isBlockStart(line) {
-  return FENCE.test(line) || HEADING.test(line) || BULLET.test(line) || ORDERED.test(line) || QUOTE.test(line) || RULE.test(line);
+function taskCheckbox(checked) {
+  return h('input', {
+    class: 'md-check', type: 'checkbox', checked: Boolean(checked), disabled: true,
+    tabindex: -1, 'aria-label': checked ? '已完成' : '未完成',
+  });
 }
 
-function safeLink(label, url) {
-  try {
-    const parsed = new URL(url);
-    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
-    return h('a', { href: parsed.href, target: '_blank', rel: 'noopener noreferrer' }, label);
-  } catch { return null; }
-}
-
-function appendInline(parent, text) {
-  const source = String(text ?? '');
-  let last = 0;
-  for (const match of source.matchAll(INLINE)) {
-    if (match.index > last) parent.append(source.slice(last, match.index));
-    last = match.index + match[0].length;
-    if (match[2] !== undefined) parent.append(h('code', { class: 'md-code' }, match[2]));
-    else if (match[3] !== undefined || match[4] !== undefined) parent.append(h('strong', {}, match[3] ?? match[4]));
-    else if (match[5] !== undefined || match[6] !== undefined) parent.append(h('em', {}, match[5] ?? match[6]));
-    else if (match[7] !== undefined) parent.append(safeLink(match[7], match[8]) ?? match[0]);
-    else if (match[9] !== undefined) {
-      const trimmed = match[9].replace(/[.,;:!?]+$/, '');
-      parent.append(safeLink(trimmed, trimmed) ?? match[9]);
-    }
-  }
-  if (last < source.length) parent.append(source.slice(last));
-}
-
-function markdownNodes(text) {
-  const nodes = [];
-  const lines = String(text ?? '').replace(/\r\n?/g, '\n').split('\n');
-  let index = 0;
-  while (index < lines.length) {
-    const line = lines[index];
-    if (!line.trim()) { index++; continue; }
-    const fence = line.match(FENCE);
-    if (fence) {
-      const closing = new RegExp(`^\\s*${fence[1][0]}{3,}\\s*$`);
-      const body = [];
-      index++;
-      while (index < lines.length && !closing.test(lines[index])) body.push(lines[index++]);
-      index++;
-      const code = h('code', {}, body.join('\n'));
-      const pre = h('pre', { class: 'code' }, code);
-      if (fence[2]) pre.dataset.lang = fence[2];
-      nodes.push(pre);
-      continue;
-    }
-    const heading = line.match(HEADING);
-    if (heading) {
-      const node = h(`h${Math.min(heading[1].length + 2, 6)}`, { class: 'md-heading' });
-      appendInline(node, heading[2]);
-      nodes.push(node);
-      index++;
-      continue;
-    }
-    if (RULE.test(line)) { nodes.push(h('hr')); index++; continue; }
-    if (BULLET.test(line) || ORDERED.test(line)) {
-      const ordered = ORDERED.test(line);
-      const list = h(ordered ? 'ol' : 'ul', { class: 'md-list' });
-      while (index < lines.length && (BULLET.test(lines[index]) || ORDERED.test(lines[index]))) {
-        const item = h('li');
-        appendInline(item, lines[index].replace(ordered ? ORDERED : BULLET, ''));
-        list.append(item);
-        index++;
+function inlineNode(token) {
+  if (!token || typeof token !== 'object') return null;
+  switch (token.type) {
+    case 'text': {
+      if (Array.isArray(token.tokens) && token.tokens.length) {
+        const span = h('span', { class: 'md-inline' });
+        appendInlineTokens(span, token.tokens);
+        return span;
       }
-      nodes.push(list);
-      continue;
+      return token.text ?? token.raw ?? '';
     }
-    if (QUOTE.test(line)) {
-      const quote = h('blockquote');
-      const body = [];
-      while (index < lines.length && QUOTE.test(lines[index])) body.push(lines[index++].replace(QUOTE, ''));
-      appendInline(quote, body.join('\n'));
-      nodes.push(quote);
-      continue;
-    }
-    const paragraph = h('p');
-    let first = true;
-    while (index < lines.length && lines[index].trim() && !isBlockStart(lines[index])) {
-      if (!first) paragraph.append(h('br'));
-      appendInline(paragraph, lines[index]);
-      first = false;
-      index++;
-    }
-    nodes.push(paragraph);
+    case 'escape': return token.text ?? token.raw ?? '';
+    case 'br': return h('br');
+    case 'strong': return inlineContainer('strong', token);
+    case 'em': return inlineContainer('em', token);
+    case 'del': return inlineContainer('del', token);
+    case 'codespan': return h('code', { class: 'md-code md-inline-code' }, token.text ?? '');
+    case 'link': return linkNode(token);
+    case 'image': return imageNode(token);
+    case 'html': return token.text ?? token.raw ?? '';
+    case 'checkbox': return taskCheckbox(token.checked);
+    case 'space': return ' ';
+    default:
+      if (Array.isArray(token.tokens) && token.tokens.length) {
+        const span = h('span', { class: 'md-inline' });
+        appendInlineTokens(span, token.tokens);
+        return span;
+      }
+      return token.text ?? token.raw ?? '';
   }
-  return nodes;
 }
 
-// Replaces the target with a safe rendering of `text`. Long text keeps its tail so a
-// streaming message never grows an unbounded DOM.
+function inlineContainer(tag, token) {
+  const node = h(tag);
+  const tokens = tokensOf(token);
+  if (tokens.length) appendInlineTokens(node, tokens);
+  else node.textContent = String(token.text ?? token.raw ?? '');
+  return node;
+}
+
+function appendInlineTokens(parent, tokens) {
+  for (const token of tokens ?? []) {
+    const node = inlineNode(token);
+    if (node === null || node === undefined || node === '') continue;
+    parent.append(node);
+  }
+}
+
+function linkNode(token) {
+  const href = safeLinkUrl(token.href);
+  const media = containsImage(token.tokens);
+  if (!href) {
+    const blocked = h('span', { class: 'md-link-blocked', title: '链接地址已屏蔽' });
+    appendInlineTokens(blocked, tokensOf(token));
+    return blocked;
+  }
+  if (media) {
+    const wrapper = h('span', { class: 'md-link-media', title: href });
+    appendInlineTokens(wrapper, token.tokens);
+    return wrapper;
+  }
+  const external = !href.startsWith('mailto:');
+  const anchor = h('a', {
+    class: 'md-link', href, title: token.title || null, rel: 'noopener noreferrer',
+    referrerpolicy: 'no-referrer', target: external ? '_blank' : null,
+  });
+  appendInlineTokens(anchor, tokensOf(token));
+  return anchor;
+}
+
+function imageNode(token) {
+  const alt = clampText(String(token.text ?? '').trim() || '图片', 80);
+  const src = safeImageUrl(token.href);
+  if (!src) {
+    return h('span', { class: 'md-image-blocked', title: '图片地址已屏蔽' },
+      icon('image'), h('span', {}, alt));
+  }
+  const button = h('button', {
+    type: 'button', class: 'md-image-card', title: token.title || `加载图片：${alt}`,
+    'aria-label': `点击加载图片：${alt}`,
+  }, icon('image'), h('span', { class: 'md-image-label' }, alt),
+  h('span', { class: 'md-image-host' }, hostOf(src)),
+  h('span', { class: 'md-image-action' }, '点击加载'));
+  button.addEventListener('click', () => loadImage(button, src, alt, token.title));
+  return button;
+}
+
+function loadImage(button, src, alt, title) {
+  if (button.dataset.loading === 'true') return;
+  button.dataset.loading = 'true';
+  button.disabled = true;
+  const action = button.querySelector('.md-image-action');
+  if (action) action.textContent = '加载中…';
+  const image = document.createElement('img');
+  image.className = 'md-image';
+  image.alt = alt;
+  if (title) image.title = String(title);
+  image.referrerPolicy = 'no-referrer';
+  image.decoding = 'async';
+  image.loading = 'eager';
+  image.addEventListener('load', () => {
+    const figure = h('span', { class: 'md-image-figure' }, image);
+    if (title) figure.append(h('span', { class: 'md-image-caption' }, String(title)));
+    button.replaceWith(figure);
+  });
+  image.addEventListener('error', () => {
+    button.dataset.loading = 'false';
+    button.disabled = false;
+    if (!button.isConnected) return;
+    if (action) action.textContent = '加载失败，重试';
+    button.setAttribute('aria-label', `重新加载图片：${alt}`);
+  });
+  image.src = src;
+}
+
+function highlightFragment(source, language) {
+  const key = `${language}\u0000${source}`;
+  const cached = highlightCache.get(key);
+  if (cached) return cached.cloneNode(true);
+  let html;
+  try {
+    html = hljs.highlight(source, { language, ignoreIllegals: true }).value;
+  } catch { return null; }
+  const fragment = parseHighlightHtml(html);
+  if (highlightCache.size >= HIGHLIGHT_CACHE_SIZE) {
+    const oldest = highlightCache.keys().next().value;
+    if (oldest !== undefined) highlightCache.delete(oldest);
+  }
+  highlightCache.set(key, fragment);
+  return fragment.cloneNode(true);
+}
+
+// highlight.js only emits text, entities and nested <span class="hljs-*"> tags.
+// Parsing that tiny, fixed grammar by hand keeps untrusted HTML out of the DOM.
+function parseHighlightHtml(html) {
+  const fragment = document.createDocumentFragment();
+  const stack = [fragment];
+  const tokenizer = /<span class="([^"]*)">|<\/span>|&(?:#x?[0-9a-f]+|[a-z]+);/gi;
+  let last = 0;
+  for (const match of html.matchAll(tokenizer)) {
+    const parent = stack[stack.length - 1];
+    if (match.index > last) parent.append(decodeEntities(html.slice(last, match.index)));
+    last = match.index + match[0].length;
+    if (match[0] === '</span>') {
+      if (stack.length > 1) stack.pop();
+      continue;
+    }
+    if (match[1] !== undefined) {
+      const span = document.createElement('span');
+      for (const name of match[1].split(/\s+/)) if (SAFE_CLASS.test(name)) span.classList.add(name);
+      parent.append(span);
+      stack.push(span);
+      continue;
+    }
+    parent.append(decodeEntities(match[0]));
+  }
+  if (last < html.length) stack[stack.length - 1].append(decodeEntities(html.slice(last)));
+  return fragment;
+}
+
+function decodeEntities(text) {
+  return text.replace(/&(#x?[0-9a-f]+|[a-z]+);/gi, (match, body) => {
+    if (body[0] === '#') {
+      const hex = body[1] === 'x' || body[1] === 'X';
+      const code = Number.parseInt(body.slice(hex ? 2 : 1), hex ? 16 : 10);
+      if (!Number.isFinite(code)) return match;
+      try { return String.fromCodePoint(code); } catch { return match; }
+    }
+    const named = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: '\u00a0' };
+    return named[body.toLowerCase()] ?? match;
+  });
+}
+
+function codeNode(token) {
+  const language = normalizeLanguage(token.lang);
+  const label = languageLabel(language);
+  const source = String(token.text ?? '');
+  const known = language && hljs.getLanguage(language);
+  const code = h('code', { class: known ? `md-codeblock language-${language}` : 'md-codeblock' });
+  const highlighted = known && source.length <= MAX_HIGHLIGHT_LENGTH ? highlightFragment(source, language) : null;
+  if (highlighted) code.append(highlighted);
+  else code.textContent = source;
+  const pre = h('pre', { class: 'md-pre', tabindex: 0, dataset: { lang: label } }, code);
+  const copy = h('button', {
+    type: 'button', class: 'md-copy', 'aria-label': '复制代码', title: '复制代码',
+  }, icon('copy'), h('span', { class: 'md-copy-text' }, '复制'));
+  copy.addEventListener('click', () => {
+    copyText(source).then(() => flashCopy(copy, true)).catch(() => flashCopy(copy, false));
+  });
+  return h('div', {
+    class: 'md-code-block', role: 'group', 'aria-label': `代码块，${label}`,
+    dataset: { lang: label },
+  }, h('div', { class: 'md-code-head' },
+    h('span', { class: 'md-code-lang' }, label), copy), pre);
+}
+
+function flashCopy(button, ok) {
+  clearTimeout(copyTimers.get(button));
+  button.dataset.copied = ok ? 'true' : 'failed';
+  button.setAttribute('aria-label', ok ? '已复制代码' : '复制失败');
+  button.replaceChildren(icon(ok ? 'check' : 'copy'),
+    h('span', { class: 'md-copy-text' }, ok ? '已复制' : '复制失败'));
+  copyTimers.set(button, setTimeout(() => {
+    copyTimers.delete(button);
+    if (!button.isConnected) return;
+    delete button.dataset.copied;
+    button.setAttribute('aria-label', '复制代码');
+    button.replaceChildren(icon('copy'), h('span', { class: 'md-copy-text' }, '复制'));
+  }, ok ? 1500 : 2200));
+}
+
+async function copyText(text) {
+  try {
+    if (globalThis.navigator?.clipboard?.writeText) {
+      await globalThis.navigator.clipboard.writeText(text);
+      return;
+    }
+  } catch { /* The selection fallback below still works without clipboard permission. */ }
+  const area = document.createElement('textarea');
+  area.value = text;
+  area.setAttribute('readonly', '');
+  area.setAttribute('aria-hidden', 'true');
+  area.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:1px;opacity:0;pointer-events:none;';
+  if (!document.body) throw new Error('无法复制');
+  document.body.append(area);
+  let copied = false;
+  try {
+    area.select();
+    area.setSelectionRange(0, area.value.length);
+    copied = document.execCommand?.('copy') === true;
+  } finally {
+    area.remove();
+  }
+  if (!copied) throw new Error('无法复制');
+}
+
+function headingNode(token) {
+  const depth = Math.min(Math.max(Number(token.depth) || 1, 1) + 2, 6);
+  const node = h(`h${depth}`, { class: 'md-heading' });
+  appendInlineTokens(node, tokensOf(token));
+  return node;
+}
+
+function tableCellNode(cell, header) {
+  const classes = ['md-cell'];
+  if (ALIGNMENTS.has(cell?.align)) classes.push(`md-align-${cell.align}`);
+  const node = h(header ? 'th' : 'td', { class: classes.join(' '), scope: header ? 'col' : null });
+  appendInlineTokens(node, tokensOf(cell ?? {}));
+  return node;
+}
+
+function tableNode(token) {
+  const scroll = h('div', {
+    class: 'md-table-scroll', tabindex: 0, role: 'region', 'aria-label': '表格，可横向滚动',
+  });
+  const table = h('table', { class: 'md-table' });
+  const head = h('thead');
+  const headRow = h('tr');
+  for (const cell of token.header ?? []) headRow.append(tableCellNode(cell, true));
+  head.append(headRow);
+  table.append(head);
+  const body = h('tbody');
+  for (const row of token.rows ?? []) {
+    const rowNode = h('tr');
+    for (const cell of row ?? []) rowNode.append(tableCellNode(cell, false));
+    body.append(rowNode);
+  }
+  if (body.childElementCount) table.append(body);
+  scroll.append(table);
+  return scroll;
+}
+
+function listNode(token) {
+  const list = h(token.ordered ? 'ol' : 'ul', { class: 'md-list' });
+  if (token.ordered) {
+    const start = Number(token.start);
+    if (Number.isInteger(start) && start > 1) list.start = start;
+  }
+  if ((token.items ?? []).some(item => item.task)) list.classList.add('md-task-list');
+  for (const item of token.items ?? []) {
+    const li = h('li', { class: item.task ? 'md-item md-task' : 'md-item' });
+    if (item.task) {
+      const body = h('div', { class: 'md-task-body' });
+      if (!leadingCheckbox(item.tokens)) body.append(taskCheckbox(item.checked));
+      appendItemContent(body, item);
+      li.append(body);
+    } else {
+      appendItemContent(li, item);
+    }
+    list.append(li);
+  }
+  return list;
+}
+
+// The checkbox belongs to the first block of a task item; nested task lists keep
+// their own boxes and must not hide the parent's checkbox.
+function leadingCheckbox(tokens) {
+  for (const token of tokens ?? []) {
+    if (!token || token.type === 'space') continue;
+    if (token.type === 'checkbox') return true;
+    if (token.type === 'paragraph' || token.type === 'text') return (token.tokens ?? []).some(child => child?.type === 'checkbox');
+    return false;
+  }
+  return false;
+}
+
+function appendItemContent(container, item) {
+  for (const token of item.tokens ?? []) {
+    if (!token || token.type === 'space' || token.type === 'def') continue;
+    if (!item.loose && (token.type === 'text' || token.type === 'paragraph')) {
+      appendInlineTokens(container, tokensOf(token));
+      continue;
+    }
+    const node = blockNode(token);
+    if (node) container.append(node);
+  }
+}
+
+function blockNode(token) {
+  switch (token?.type) {
+    case 'paragraph': {
+      const node = h('p', { class: 'md-p' });
+      appendInlineTokens(node, tokensOf(token));
+      return node;
+    }
+    case 'heading': return headingNode(token);
+    case 'blockquote': {
+      const node = h('blockquote', { class: 'md-quote' });
+      appendBlocks(node, token.tokens);
+      return node;
+    }
+    case 'list': return listNode(token);
+    case 'table': return tableNode(token);
+    case 'code': return codeNode(token);
+    case 'hr': return h('hr', { class: 'md-hr' });
+    case 'html': return h('div', { class: 'md-html' }, token.text ?? token.raw ?? '');
+    case 'text': {
+      const node = h('p', { class: 'md-p' });
+      appendInlineTokens(node, tokensOf(token));
+      return node;
+    }
+    case 'checkbox': return h('p', { class: 'md-p' }, taskCheckbox(token.checked));
+    default: {
+      if (Array.isArray(token?.tokens) && token.tokens.length) {
+        const node = h('div', { class: 'md-block' });
+        appendBlocks(node, token.tokens);
+        return node;
+      }
+      const raw = String(token?.text ?? token?.raw ?? '');
+      return raw ? h('div', { class: 'md-html' }, raw) : null;
+    }
+  }
+}
+
+function appendBlocks(parent, tokens) {
+  for (const token of tokens ?? []) {
+    if (!token || token.type === 'space' || token.type === 'def') continue;
+    const node = blockNode(token);
+    if (node) parent.append(node);
+  }
+}
+
+function replaceChildren(target, nodes) {
+  const fragment = document.createDocumentFragment();
+  for (const node of nodes) fragment.append(node);
+  target.replaceChildren(fragment);
+}
+
+function commit(target, nodes, previous) {
+  const oldNodes = previous?.nodes ?? [];
+  const current = Array.from(target.childNodes);
+  const intact = !!previous && current.length === oldNodes.length
+    && current.every((node, index) => node === oldNodes[index]);
+  if (!intact) {
+    replaceChildren(target, nodes);
+    return;
+  }
+  let keep = 0;
+  while (keep < nodes.length && nodes[keep] === oldNodes[keep]) keep++;
+  if (keep === nodes.length && keep === oldNodes.length) return;
+  const tail = nodes.slice(keep);
+  if (tail.some(node => node.parentNode === target)) {
+    replaceChildren(target, nodes);
+    return;
+  }
+  for (let index = oldNodes.length - 1; index >= keep; index--) oldNodes[index].remove();
+  for (const node of tail) target.append(node);
+}
+
+// Renders Markdown as safe DOM nodes. Already-rendered blocks are kept between
+// streaming updates, so only the last (growing) block is rebuilt on each frame.
 export function renderMarkdown(target, text) {
+  if (!target) return;
   const source = String(text ?? '');
-  const visible = source.length > 20000 ? `…${source.slice(-20000)}` : source;
-  target.replaceChildren(...markdownNodes(visible));
+  const previous = renderStates.get(target);
+  if (previous && previous.text === source) {
+    const current = Array.from(target.childNodes);
+    if (current.length === previous.nodes.length
+      && current.every((node, index) => node === previous.nodes[index])) return;
+  }
+
+  let tokens;
+  try {
+    tokens = Lexer.lex(source, MARKED_OPTIONS);
+  } catch {
+    const node = h('div', { class: 'md-plain' }, source);
+    target.replaceChildren(node);
+    renderStates.set(target, {
+      text: source, entries: [{ type: 'plain', raw: source, node }], nodes: [node],
+    });
+    return;
+  }
+
+  const significant = tokens.filter(token => token?.type !== 'space');
+  const previousEntries = previous?.entries ?? [];
+  const previousNodes = previous?.nodes ?? [];
+  let reuse = !!previous && target.childNodes.length === previousNodes.length
+    && Array.from(target.childNodes).every((node, index) => node === previousNodes[index]);
+  const entries = [];
+  for (let index = 0; index < significant.length; index++) {
+    const token = significant[index];
+    const active = index === significant.length - 1;
+    const cached = previousEntries[index];
+    let node = null;
+    if (reuse && !active && cached?.type === token.type && cached.raw === token.raw) {
+      node = cached.node;
+    } else {
+      reuse = false;
+      try { node = blockNode(token); } catch {
+        const raw = String(token.raw ?? token.text ?? '');
+        node = raw ? h('div', { class: 'md-html' }, raw) : null;
+      }
+    }
+    entries.push({ type: token.type, raw: token.raw, node });
+  }
+  const nodes = entries.map(entry => entry.node).filter(Boolean);
+  try {
+    commit(target, nodes, previous);
+  } catch {
+    replaceChildren(target, nodes);
+  }
+  renderStates.set(target, { text: source, entries, nodes });
 }

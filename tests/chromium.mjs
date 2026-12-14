@@ -109,41 +109,13 @@ try{
    check('panel_document_ignores_narrow_initial_viewport',true);
    await panel.setViewportSize({width:1280,height:900});
 
-   await worker.evaluate(()=>chrome.action.openPopup());
-   const popupLayout=()=>panel.evaluate(()=>{
-     const popup=chrome.extension.getViews({type:'popup'})[0];
-     const doc=popup?.document;
-     const root=doc?.documentElement;
-     if (!root?.hasAttribute('data-ready')) return null;
-     const engine=doc.querySelector('#browserName'), label=doc.querySelector('#newTabLabel');
-     if (engine.hidden) return null;
-     const textFits=element=>element.clientWidth>0&&element.scrollWidth<=element.clientWidth;
-     const drawer=doc.querySelector('.drawer-clip');
-     const text=doc.createRange();
-     text.selectNodeContents(label);
-     return {
-       viewportWidth:popup.innerWidth,rootWidth:root.offsetWidth,bodyWidth:doc.body.offsetWidth,
-       titleFits:textFits(doc.querySelector('h1')),engineFits:textFits(engine),engineName:engine.textContent,
-       labelFits:textFits(label)&&text.getClientRects().length===1,
-       horizontalOverflow:root.scrollWidth>root.clientWidth||doc.body.scrollWidth>doc.body.clientWidth,
-       drawerHeight:drawer.clientHeight,drawerOverflow:drawer.scrollWidth>drawer.clientWidth,
-     };
-   });
-   try {
-     const closed=await until(async()=>{const layout=await popupLayout();return layout?.viewportWidth>=400&&layout;});
-     assert.equal(closed.rootWidth,408);
-     assert.equal(closed.bodyWidth,408);
-     assert.equal(closed.engineName,connection.browserName);
-     assert.ok(closed.titleFits&&closed.engineFits&&closed.labelFits,JSON.stringify(closed));
-     assert.equal(closed.horizontalOverflow,false);
-     assert.equal(closed.drawerHeight,0);
-     await panel.evaluate(()=>chrome.extension.getViews({type:'popup'})[0].document.querySelector('#advancedToggle').click());
-     const expanded=await until(async()=>{const layout=await popupLayout();return layout?.drawerHeight>0&&layout;});
-     assert.ok(!expanded.horizontalOverflow&&!expanded.drawerOverflow,JSON.stringify(expanded));
-     check('native_toolbar_popup_fits_title_engine_settings_and_expanded_drawer',true);
-   } finally {
-     await panel.evaluate(()=>chrome.extension.getViews({type:'popup'})[0]?.close());
-   }
+   const entry=await worker.evaluate(async()=>({
+     popup:await chrome.action.getPopup({}), sidebar:(await chrome.sidePanel.getOptions({})).path,
+     toolbar:chrome.action.onClicked.hasListeners(), shortcuts:chrome.contextMenus.onClicked.hasListeners(),
+     settings:chrome.runtime.getManifest().options_ui.page,
+   }));
+   assert.deepEqual(entry,{popup:'',sidebar:'sidebar.html',toolbar:true,shortcuts:true,settings:'options.html'});
+   check('toolbar_opens_sidebar_with_shortcuts_and_independent_options',true);
 
    const theme=panel.locator('#theme'), panelTheme=()=>panel.locator('#panelTheme input:checked').inputValue();
    const effectiveTheme=()=>panel.locator('html').getAttribute('data-theme');

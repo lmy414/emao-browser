@@ -9,6 +9,7 @@ import path from 'node:path';
 import { ROOT } from '../lib/paths.mjs';
 import { createBroker } from '../lib/broker.mjs';
 import { agentChannel } from '../lib/agent-channel.mjs';
+import { manageAgents } from '../lib/manage-agents.mjs';
 
 const prompt = text => [{ type: 'text', text }];
 async function setup(t) {
@@ -67,6 +68,26 @@ test('shared ACP conversation serializes turns, settles one decision and restore
   assert.equal(list.sessions[0].sessionId, sessionId);
   const loaded = await c.request('join', { ...session, replay: true });
   assert.deepEqual(loaded.history.map(e => e.update.content.text), expected);
+});
+
+test('settings test launches no conversation, drafts stay private and history survives a restart', async t => {
+  const { open, config, restart } = await setup(t);
+  const { agents } = await manageAgents({ operation: 'list' }, config.cwd);
+  assert.equal(agents.find(a => a.id === config.agentId).removable, true);
+  assert.ok(!JSON.stringify(agents).includes('never-send-this'));
+  const tested = await manageAgents({ operation: 'test', id: config.agentId }, config.cwd);
+  assert.equal(tested.capabilities.promptCapabilities.image, true);
+  const a = open(), b = open();
+  const { sessionId } = await a.request('new', { ...config, draft: true });
+  assert.equal((await b.request('sessions', config)).sessions.length, 0);
+  await a.request('config', { sessionId, configId: 'effort', value: 'high' });
+  await a.request('prompt', { sessionId, prompt: prompt('original') });
+  await a.request('detach', { sessionId });
+  await assert.rejects(a.request('prompt', { sessionId, prompt: prompt('stray') }), /先连接/);
+  await b.request('organize', { sessionId, alias: 'New name', pinned: true, archived: true });
+  await restart();
+  const { sessions } = await open().request('sessions', { ...config, localOnly: true });
+  assert.deepEqual(sessions.map(s => [s.title, s.pinned, s.archived]), [['New name', true, true]]);
 });
 
 test('external stdio client joins a sidebar conversation through the actual ACP proxy', { timeout: 20000 }, async t => {

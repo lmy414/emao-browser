@@ -9,7 +9,8 @@ const settingsStore = createSettingsStore(chrome, adapter);
 // Chromium exposes a single identity, so every page belongs to the same scope.
 const taskTabs = createTaskTabs(chrome, { close: tabId => groups.close(tabId) });
 const features = { tabGroups: groups.supported, overlay: true, taskTabs: true };
-let socket, connecting = false, lastError = '', browserId, queue = Promise.resolve(), activeSignal;
+const menuIds = { settings: 'emao-settings', pause: 'emao-pause', reconnect: 'emao-reconnect' };
+let socket, connecting = false, lastError = '', actionError = '', actionErrorTimer, browserId, queue = Promise.resolve(), activeSignal;
 export const capabilities = ['status','list_pages','new_page','open','navigate','focus','close_page','reload','snapshot','find','screenshot','click','fill','type','insert_text','clear','clipboard_read','clipboard_write','select','check','upload','hover','press','scroll','wheel','drag','wait','evaluate','handle_dialog','download','download_url','task_end','task_keep','task_pause','task_touch','task_cleanup'];
 const pageId = id => `${epoch}:t${id}`;
 async function state() {
@@ -17,11 +18,67 @@ async function state() {
   const tabs = (await chrome.tabs.query({})).filter(t => !t.url?.startsWith(chrome.runtime.getURL('')));
   return { ...metadata, online: true, paused: isPaused(), identity: 'default', settings: await settingsStore.read(), features, pages: tabs.map(t => { const task = taskTabs.describe(t); return { id: pageId(t.id), tabId: t.id, windowId: t.windowId, title: t.title, url: t.url, revision: revisions.get(t.id) || 0, ...(task && { task }) }; }), activePageId: tabs.find(t => t.active)?.id ? pageId(tabs.find(t => t.active).id) : null };
 }
+function actionTitle() {
+  const detail = actionError || lastError;
+  if (detail) return `Emao Browser：${Array.from(detail).slice(0, 160).join('')}`;
+  if (isPaused()) return 'Emao Browser — 网页操作已暂停';
+  return 'Emao Browser — 打开 Agent 侧栏';
+}
 function badge() {
-  chrome.action.setBadgeText({ text: isPaused() ? '停' : socket?.readyState === 1 ? '' : '!' });
-  chrome.action.setBadgeBackgroundColor({ color: '#6e7781' });
+  const online = socket?.readyState === 1;
+  chrome.action.setBadgeText({ text: isPaused() ? '停' : online && !actionError ? '' : '!' });
+  chrome.action.setBadgeBackgroundColor({ color: isPaused() ? '#6e7781' : actionError || !online ? '#cf222e' : '#6e7781' });
+  chrome.action.setTitle({ title: actionTitle() });
+}
+function reportError(message) {
+  actionError = String(message || '操作失败');
+  clearTimeout(actionErrorTimer);
+  actionErrorTimer = setTimeout(() => { actionError = ''; badge(); }, 8000);
+  console.warn('Emao Browser：' + actionError);
+  badge();
+}
+function syncMenus(value = isPaused()) {
+  chrome.contextMenus.update(menuIds.pause, { title: value ? '恢复此浏览器的网页操作' : '暂停此浏览器的网页操作' }, () => void chrome.runtime.lastError);
+}
+function createMenus() {
+  chrome.contextMenus.removeAll(() => {
+    void chrome.runtime.lastError;
+    const items = [
+      { id: menuIds.settings, title: '设置', contexts: ['action'] },
+      { id: 'emao-sep', type: 'separator', contexts: ['action'] },
+      { id: menuIds.pause, title: isPaused() ? '恢复此浏览器的网页操作' : '暂停此浏览器的网页操作', contexts: ['action'] },
+      { id: menuIds.reconnect, title: '重新连接', contexts: ['action'] },
+    ];
+    for (const item of items) chrome.contextMenus.create(item, () => void chrome.runtime.lastError);
+    chrome.storage.local.get({ paused: false }).then(({ paused }) => syncMenus(paused), () => {});
+  });
+}
+function openAgentSidebar(tab) {
+  try {
+    if (!chrome.sidePanel?.open) throw Error('当前浏览器不支持原生侧栏，请更新到新版 Chrome 或 Edge。');
+    if (!Number.isInteger(tab?.windowId)) throw Error('无法确定当前浏览器窗口。');
+    actionError = '';
+    const opening = chrome.sidePanel.open({ windowId: tab.windowId });
+    if (opening?.catch) opening.catch(error => reportError(`无法打开 Agent 侧栏：${error.message}`));
+    badge();
+  } catch (error) { reportError(`无法打开 Agent 侧栏：${error.message}`); }
+}
+async function openOptions() {
+  try { await chrome.runtime.openOptionsPage(); actionError = ''; badge(); }
+  catch (error) { reportError(`无法打开设置：${error.message}`); }
+}
+async function togglePaused() {
+  try { await setPaused(!isPaused()); syncMenus(); badge(); }
+  catch (error) { reportError(`切换暂停失败：${error.message}`); }
+}
+function reconnect() { socket?.close(); setTimeout(connect, 100); }
+function reconnectFromMenu() {
+  actionError = '';
+  badge();
+  reconnect();
 }
 globalThis.emaoBrowserStateChanged = () => {
+  syncMenus();
   badge();
   if (isPaused()) {
     for (const c of running.values()) c.abort();
@@ -62,6 +119,15 @@ async function connect() {
 chrome.alarms.create('emao-browser-keepalive', { periodInMinutes: 0.5 });
 chrome.alarms.onAlarm.addListener(() => { if (socket?.readyState === 1) socket.send(JSON.stringify({ type: 'ping' })); else connect(); });
 chrome.runtime.onStartup.addListener(connect);
+chrome.runtime.onStartup.addListener(createMenus);
+chrome.runtime.onInstalled.addListener(createMenus);
+chrome.action.onClicked.addListener(openAgentSidebar);
+chrome.contextMenus.onClicked.addListener(info => {
+  if (info.menuItemId === menuIds.settings) void openOptions();
+  else if (info.menuItemId === menuIds.pause) void togglePaused();
+  else if (info.menuItemId === menuIds.reconnect) reconnectFromMenu();
+});
+chrome.storage.local.get({ paused: false }).then(({ paused }) => syncMenus(paused), () => {});
 // The sidebar asks which browser it runs in. Only extension pages may ask.
 async function sidebarIdentity(m) {
   const stored = await chrome.storage.local.get('browserId');
@@ -84,10 +150,10 @@ chrome.runtime.onMessage.addListener((m, sender, reply) => {
   }
   let task = settingsStore.handleMessage(m, sender);
   if (m?.type === 'status') task = settingsStore.read().then(settings => ({
-    ...metadata, connected: socket?.readyState === 1, paused: isPaused(), browserId, lastError, settings, features,
+    ...metadata, connected: socket?.readyState === 1, paused: isPaused(), browserId, lastError, settings, features, capabilities,
   }));
-  if (m?.type === 'setPaused') task = setPaused(m.paused).then(() => ({ ok: true }));
-  if (m?.type === 'reconnect') { socket?.close(); setTimeout(connect, 100); reply({ ok: true }); }
+  if (m?.type === 'setPaused') task = setPaused(m.paused).then(() => { syncMenus(); badge(); return { ok: true }; });
+  if (m?.type === 'reconnect') { reconnect(); reply({ ok: true }); }
   if (task) { task.then(reply, error => reply({ error: error.message })); return true; }
 });
 chrome.storage.onChanged.addListener((changes, area) => {

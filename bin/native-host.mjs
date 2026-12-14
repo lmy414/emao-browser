@@ -13,6 +13,10 @@ process.stdin.on('data', async chunk => {
     try {
       const m = JSON.parse(data.toString('utf8'));
       if (m.action === 'endpoint' || m.action === 'connect') result = { ok: true, ...await ensureBroker() };
+      else if (m.action === 'manage_agents') {
+        const { manageAgents } = await import('../lib/manage-agents.mjs');
+        result = await manageAgents(m);
+      }
       else if (m.action === 'runtime') result = controller ? { ok: true, ...JSON.parse(await fs.readFile(controller, 'utf8')) } : { ok: false, legacy: true };
       else if (['clipboard_read','clipboard_write'].includes(m.action)) {
         const read = m.action === 'clipboard_read';

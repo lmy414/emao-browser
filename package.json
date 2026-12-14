@@ -1,6 +1,6 @@
 {
   "name": "@emaostudio/browser",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
   "author": "Mirror (Emao Studio)",
@@ -68,6 +68,8 @@
     "@agentclientprotocol/sdk": "2.15.0",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "dom-accessibility-api": "0.7.1",
+    "highlight.js": "11.12.0",
+    "marked": "18.4.1",
     "ws": "8.22.0",
     "zod": "^4.6.7"
   },

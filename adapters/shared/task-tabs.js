@@ -1,3 +1,5 @@
+import { normalizeSetting } from './settings.js';
+
 // Task scoped tab ownership, reuse and reclaim shared by every engine adapter.
 //
 // A tab is owned by a task only when the agent created it, or when a popup's
@@ -21,8 +23,19 @@ export function createTaskTabs(api, { now = () => Date.now(), idleMs = idleTimeo
   const session = api.storage?.session, tabs = new Map(), tasks = new Map(), joining = new Set();
   const opening = new Map();
   const remove = close ?? (tabId => api.tabs.remove(tabId));
+  let reuse = true, reclaimAfter = idleMs;
+  const refreshPolicy = settings => {
+    reuse = normalizeSetting('reuseTaskPage', settings.reuseTaskPage);
+    reclaimAfter = normalizeSetting('taskIdleMinutes', settings.taskIdleMinutes, idleMs / 60000) * 60000;
+  };
+  api.storage?.onChanged?.addListener((changes, area) => {
+    if (area !== 'local') return;
+    if (changes.reuseTaskPage) reuse = normalizeSetting('reuseTaskPage', changes.reuseTaskPage.newValue);
+    if (changes.taskIdleMinutes) reclaimAfter = normalizeSetting('taskIdleMinutes', changes.taskIdleMinutes.newValue) * 60000;
+  });
 
   let queue = (async () => {
+    if (api.storage?.local) refreshPolicy(await api.storage.local.get(['reuseTaskPage', 'taskIdleMinutes']).catch(() => ({})));
     const saved = (await session?.get(storageKey))?.[storageKey];
     for (const record of saved?.tabs ?? []) if (Number.isInteger(record?.tabId)) tabs.set(record.tabId, { ...record });
     for (const task of saved?.tasks ?? []) if (task?.key) tasks.set(task.key, { ...task });
@@ -107,7 +120,7 @@ export function createTaskTabs(api, { now = () => Date.now(), idleMs = idleTimeo
         const entries = await pagesOf(task);
         const available = entries.filter(({ record }) => !record.keep && !record.takenOver);
         const main = available.find(({ record }) => record.main) ?? available.at(-1);
-        const forceNew = a?.action === 'new_page' || a?.newTab === true;
+        const forceNew = a?.action === 'new_page' || a?.newTab === true || (!reuse && a.newTab === undefined);
         if (!forceNew && main) return { mode: 'reuse', tabId: main.record.tabId, reused: true };
         if (!forceNew && a?.action === 'open' && a.newTab === false) return { mode: 'navigate' };
         if (entries.length < maxPages) return { mode: 'create', reused: false };
@@ -205,7 +218,7 @@ export function createTaskTabs(api, { now = () => Date.now(), idleMs = idleTimeo
       let closed = 0, kept = 0, tasksCleaned = 0;
       for (const task of targets) {
         if (task.identity !== identity) continue;
-        if (idleOnly && now() - (task.lastActivity ?? 0) < idleMs) continue;
+        if (idleOnly && now() - (task.lastActivity ?? 0) < reclaimAfter) continue;
         const entries = await pagesOf(task);
         const result = await reclaim(entries, task);
         closed += result.closed; kept += result.kept; tasksCleaned++;

@@ -1,25 +1,46 @@
 // Transcript model: turns ACP session updates into a compact, de-duplicated message list.
-import { h, icon, renderMarkdown, blockText, clampText, isAttachment, isAssistantOnly, stableKey } from './sidebar-dom.js';
+// Tool calls become grouped steps, and an Emao Browser call hidden inside an execute tool is
+// read as its own action, target, result, duration and files.
+import { h, icon, renderMarkdown } from './sidebar-dom.js';
+import {
+  clamp, blockText, isAttachment, isAssistantOnly, stableKey, safeJson, firstLine,
+  formatDuration, pickDuration, pickSpan, describeParams, parseCall, actionLabel, actionIcon,
+  readResult, pickTarget, summarizeResult, collectFiles, fileFromLink,
+} from './sidebar-transcript-tools.js';
 
 const STATUS_TEXT = { pending: '等待中', in_progress: '执行中', completed: '已完成', failed: '失败' };
+const TERMINAL = new Set(['completed', 'failed']);
 const TOOL_ICON = {
   read: 'read', edit: 'edit', delete: 'trash', move: 'move', search: 'search',
   execute: 'terminal', think: 'sparkle', fetch: 'link', switch_mode: 'mode', other: 'other',
 };
 const PLAN_MARK = { completed: '✓', in_progress: '•', pending: '○' };
+const ATTACHMENT_TYPES = {
+  page: '网页', webpage: '网页', web: '网页', url: '网页', link: '网页', image: '图片',
+  photo: '图片', screenshot: '截图', file: '文件', resource: '文件', resource_link: '链接',
+  audio: '音频', text: '文本', selection: '选区', context: '上下文', pdf: 'PDF',
+};
+const EXTRA_ICONS = { copy: 'M9 8h11v13H9zM4 16V3h11' };
+const SVG_NS = 'http://www.w3.org/2000/svg';
+const OUTPUT_PAGE = 20000;
+const INLINE_OUTPUT = 360;
 const requestFrame = globalThis.requestAnimationFrame ?? (callback => setTimeout(callback, 16));
 
-export function createTranscript({ list, scroller, empty, onPermission, onMeta }) {
+export function createTranscript({ list, scroller, empty, onPermission, onMeta, onEdit, onRetry, getToolDisplay }) {
   const items = [];
   const byTool = new Map();
   const byMessage = new Map();
   const permissions = new Map();
+  const awaiting = new Map(); // toolCallId -> permission requestId
+  const groups = new Set();
   const dirty = new Set();
   let replayBank = new Map();
   let openItem = null;
   let pendingUser = null;
+  let currentGroup = null;
   let frame = 0;
   let stick = true;
+  let replaying = false;
 
   scroller.addEventListener('scroll', () => { stick = isNearBottom(); });
 
@@ -49,14 +70,32 @@ export function createTranscript({ list, scroller, empty, onPermission, onMeta }
   }
 
   function closeStream() {
-    if (openItem) openItem.sealed = true;
+    if (openItem) {
+      openItem.sealed = true;
+      if (openItem.kind === 'agent') openItem.node.classList.remove('is-streaming');
+    }
     openItem = null;
   }
 
+  // Consecutive tool calls and the thoughts between them share one collapsible group, so a
+  // finished run reads as a single summary line instead of a wall of steps.
   function createItem(item) {
-    item.node = h('div', { class: `msg ${item.kind}` });
+    const grouped = item.kind === 'tool' || (item.kind === 'thought' && currentGroup);
+    if (grouped) {
+      const group = currentGroup ?? (currentGroup = createGroup());
+      item.group = group;
+      group.steps.push(item);
+      item.stepNode = h('li', { class: `tx-step tx-step-${item.kind}` });
+      group.listNode.append(item.stepNode);
+      item.node = group.node;
+      item.host = item.stepNode;
+    } else {
+      currentGroup = null;
+      item.node = h('div', { class: `tx-item tx-${item.kind}` });
+      item.host = item.node;
+      list.append(item.node);
+    }
     items.push(item);
-    list.append(item.node);
     patch(item);
     syncEmpty();
     keepBottom();
@@ -69,6 +108,191 @@ export function createTranscript({ list, scroller, empty, onPermission, onMeta }
     if (!Number.isInteger(offset) || offset < 1 || offset > items.length) return null;
     const node = items[offset - 1]?.node;
     return node?.isConnected ? node : null;
+  }
+
+  // --- small builders -----------------------------------------------------
+
+  function thinIcon(name, className) {
+    const path = EXTRA_ICONS[name];
+    if (!path) return icon(name, className);
+    const svg = document.createElementNS(SVG_NS, 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('aria-hidden', 'true');
+    if (className) svg.setAttribute('class', className);
+    const shape = document.createElementNS(SVG_NS, 'path');
+    shape.setAttribute('d', path);
+    svg.append(shape);
+    return svg;
+  }
+
+  function actionButton(iconName, label, onClick, className = '') {
+    const labelNode = h('span', { class: 'tx-action-label' }, label);
+    const button = h('button', {
+      type: 'button', class: `tx-action${className ? ` ${className}` : ''}`, title: label, 'aria-label': label,
+    }, thinIcon(iconName), labelNode);
+    button.labelNode = labelNode;
+    button.labelText = label;
+    button.addEventListener('click', () => onClick(button));
+    return button;
+  }
+
+  function feedback(button, label) {
+    if (!button?.labelNode) return;
+    button.labelNode.textContent = label;
+    button.classList.add('is-done');
+    clearTimeout(button.feedbackTimer);
+    button.feedbackTimer = setTimeout(() => {
+      button.labelNode.textContent = button.labelText;
+      button.classList.remove('is-done');
+    }, 1200);
+  }
+
+  function legacyCopy(text) {
+    const area = h('textarea', { class: 'tx-copy-buffer', readonly: true, 'aria-hidden': 'true' });
+    area.value = text;
+    list.append(area);
+    area.select();
+    let done = false;
+    try { done = document.execCommand('copy'); } catch { done = false; }
+    area.remove();
+    return done;
+  }
+
+  // Copies the source text, not the rendered nodes, so Markdown stays intact.
+  async function copyText(text, button) {
+    const value = String(text ?? '');
+    let done = false;
+    try {
+      if (globalThis.navigator?.clipboard?.writeText) {
+        await globalThis.navigator.clipboard.writeText(value);
+        done = true;
+      }
+    } catch { done = false; }
+    if (!done) done = legacyCopy(value);
+    feedback(button, done ? '已复制' : '复制失败');
+  }
+
+  function lineNode(iconName, text) {
+    return h('div', { class: 'tx-line' }, icon(iconName), h('span', {}, text));
+  }
+
+  function imageNode(media) {
+    if (/^https?:/i.test(media.src)) {
+      return h('a', { href: media.src, target: '_blank', rel: 'noopener noreferrer' }, '查看远程图片');
+    }
+    return h('img', { class: 'tx-image', src: media.src, alt: media.alt ?? '图片', loading: 'lazy' });
+  }
+
+  function readMedia(block) {
+    if (!block || typeof block !== 'object' || block.type !== 'image') return null;
+    const key = stableKey(block);
+    const data = typeof block.data === 'string' ? block.data : '';
+    const mime = typeof block.mimeType === 'string' ? block.mimeType.toLowerCase() : '';
+    if (data && data.length < 6_000_000 && /^image\/(png|jpeg|webp|gif)$/.test(mime) && /^[A-Za-z0-9+/=\s]+$/.test(data)) {
+      return { src: `data:${mime};base64,${data.replace(/\s+/g, '')}`, key };
+    }
+    const uri = typeof block.uri === 'string' ? block.uri : '';
+    return /^https?:\/\//i.test(uri) ? { src: uri, key } : null;
+  }
+
+  function fileNode(file) {
+    const label = file.name || file.path;
+    const link = file.href
+      ? h('a', { href: file.href, target: '_blank', rel: 'noopener noreferrer', title: file.path }, label)
+      : h('span', { class: 'tx-file-name', title: file.path }, label);
+    const local = file.path && !/^https?:\/\//i.test(file.path);
+    return h('div', { class: 'tx-file' }, icon(file.image ? 'image' : 'page'), link,
+      local ? actionButton('copy', '复制路径', button => copyText(file.path, button), 'tx-action-icon') : null);
+  }
+
+  function diffNode(entry) {
+    const oldLines = String(entry.oldText ?? '').split('\n').length;
+    const newLines = String(entry.newText ?? '').split('\n').length;
+    return h('div', { class: 'tx-diff' },
+      lineNode('edit', `${entry.path ?? ''}（原 ${oldLines} 行 → 新 ${newLines} 行）`),
+      h('pre', { class: 'tx-code' }, h('code', {}, clamp(entry.newText ?? '', 1200))));
+  }
+
+  // A long value stays one line until it is opened, and keeps its open state across patches.
+  function moreNode(label, preview, text, ui, key) {
+    const full = String(text ?? '');
+    const code = h('code', {}, full.slice(0, OUTPUT_PAGE));
+    const details = h('details', { class: 'tx-more', open: ui[key] ? true : undefined },
+      h('summary', { class: 'tx-more-head' }, icon('down', 'tx-chevron'),
+        h('span', { class: 'tx-more-label' }, label),
+        h('span', { class: 'tx-more-preview' }, preview),
+        h('span', { class: 'tx-more-count' }, `${full.length} 字`)),
+      h('pre', { class: 'tx-code' }, code));
+    if (full.length > OUTPUT_PAGE) {
+      let shown = OUTPUT_PAGE;
+      const more = actionButton('down', '继续查看', () => {
+        code.append(full.slice(shown, shown + OUTPUT_PAGE));
+        shown += OUTPUT_PAGE;
+        if (shown >= full.length) more.remove();
+      });
+      details.append(more, actionButton('copy', '复制完整内容', button => copyText(full, button)));
+    }
+    details.addEventListener('toggle', () => { ui[key] = details.open; });
+    return details;
+  }
+
+  function outputNode(text, ui) {
+    const full = String(text ?? '');
+    if (full.length <= INLINE_OUTPUT) return h('pre', { class: 'tx-code' }, h('code', {}, full));
+    return moreNode('输出', clamp(firstLine(full), 80), full, ui, 'output');
+  }
+
+  function typeLabel(type) {
+    return ATTACHMENT_TYPES[type.toLowerCase()] ?? type;
+  }
+
+  // Attachments are summarised, never inlined: the user only needs to know what was sent.
+  function attachmentSummary(item) {
+    const listed = item.attachments ?? [];
+    if (listed.length) {
+      const parts = listed.slice(0, 3).map(entry => (entry.type ? `${entry.name}（${typeLabel(entry.type)}）` : entry.name));
+      if (listed.length > 3) parts.push(`等 ${listed.length} 项`);
+      return `附带 ${listed.length} 项：${parts.join('、')}`;
+    }
+    const counted = item.attachmentBlocks ?? 0;
+    if (!counted) return '';
+    return item.kind === 'user' ? `附带 ${counted} 项网页内容` : `包含 ${counted} 项附件`;
+  }
+
+  function readAttachments(block) {
+    const source = block?._meta?.attachments;
+    if (!Array.isArray(source)) return null;
+    const found = [];
+    for (const entry of source) {
+      if (!entry || typeof entry !== 'object') continue;
+      const name = typeof entry.name === 'string' ? entry.name.trim() : '';
+      const type = typeof entry.type === 'string' ? entry.type.trim() : '';
+      const url = typeof entry.url === 'string' ? entry.url.trim() : '';
+      if (!name && !type && !url) continue;
+      found.push({ name: name || '附件', type, url });
+    }
+    return found.length ? found : null;
+  }
+
+  function mergeAttachments(current, incoming) {
+    const merged = [...(current ?? [])];
+    const seen = new Set(merged.map(entry => `${entry.name}|${entry.type}|${entry.url}`));
+    for (const entry of incoming) {
+      const key = `${entry.name}|${entry.type}|${entry.url}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      merged.push(entry);
+    }
+    return merged;
+  }
+
+  function questionFor(item) {
+    const index = items.indexOf(item);
+    for (let cursor = index - 1; cursor >= 0; cursor--) {
+      const other = items[cursor];
+      if (other.kind === 'user' && other.text.trim()) return other.text;
+    }
+    return '';
   }
 
   // --- rendering -----------------------------------------------------------
@@ -88,107 +312,280 @@ export function createTranscript({ list, scroller, empty, onPermission, onMeta }
 
   function patchUser(item) {
     if (!item.bubble) {
-      item.textNode = h('div', { class: 'text' });
-      item.attachNode = h('div', { class: 'attach', hidden: true });
-      item.bubble = h('div', { class: 'bubble' }, item.textNode, item.attachNode);
-      item.node.append(item.bubble);
+      item.textNode = h('div', { class: 'tx-user-text' });
+      item.attachNode = h('div', { class: 'tx-attach', hidden: true });
+      item.bubble = h('div', { class: 'tx-bubble' }, item.textNode, item.attachNode);
+      item.actionsNode = h('div', { class: 'tx-actions' });
+      item.node.append(item.bubble, item.actionsNode);
     }
-    item.node.classList.toggle('pending', !!item.pending);
+    item.node.classList.toggle('is-pending', !!item.pending);
     item.textNode.textContent = item.text;
-    item.attachNode.hidden = !item.attachments;
-    item.attachNode.textContent = item.attachments ? `附带 ${item.attachments} 项网页内容` : '';
+    const summary = attachmentSummary(item);
+    item.attachNode.hidden = !summary;
+    item.attachNode.textContent = summary;
+    const nodes = [];
+    if (item.text) nodes.push(actionButton('copy', '复制', button => copyText(item.text, button)));
+    if (typeof onEdit === 'function' && item.text && !item.pending) {
+      nodes.push(actionButton('edit', '编辑', () => { onEdit(item.text); }));
+    }
+    item.actionsNode.replaceChildren(...nodes);
   }
 
   function patchAgent(item) {
-    if (!item.body) item.node.append((item.body = h('div', { class: 'md' })));
+    if (!item.body) {
+      item.body = h('div', { class: 'md' });
+      item.mediaNode = h('div', { class: 'tx-media', hidden: true });
+      item.attachNode = h('div', { class: 'tx-attach', hidden: true });
+      item.actionsNode = h('div', { class: 'tx-actions' });
+      item.node.append(item.body, item.mediaNode, item.attachNode, item.actionsNode);
+    }
     renderMarkdown(item.body, item.text);
-    item.node.classList.toggle('streaming', openItem === item);
+    item.node.classList.toggle('is-streaming', openItem === item);
+    const media = item.media ?? [];
+    item.mediaNode.hidden = !media.length && !item.files?.length;
+    item.mediaNode.replaceChildren(...media.map(imageNode), ...(item.files ?? []).map(fileNode));
+    const summary = attachmentSummary(item);
+    item.attachNode.hidden = !summary;
+    item.attachNode.textContent = summary;
+    const nodes = [];
+    if (item.text) nodes.push(actionButton('copy', '复制', button => copyText(item.text, button)));
+    if (typeof onRetry === 'function' && item.text) {
+      const question = questionFor(item);
+      if (question) nodes.push(actionButton('refresh', '重新生成', () => { onRetry(question); }));
+    }
+    item.actionsNode.replaceChildren(...nodes);
   }
 
   function patchThought(item) {
     if (!item.details) {
-      item.label = h('span', { class: 'thought-label' });
+      item.label = h('span', { class: 'tx-thought-label' });
       item.body = h('div', { class: 'md' });
-      item.details = h('details', { class: 'thought-box' },
-        h('summary', {}, icon('sparkle'), item.label, icon('down', 'chevron')), item.body);
-      item.node.append(item.details);
+      item.details = h('details', { class: 'tx-thought-box' },
+        h('summary', { class: 'tx-thought-head' }, icon('sparkle'), item.label, icon('down', 'tx-chevron')),
+        item.body);
+      item.host.append(item.details);
     }
     const lastLine = item.text.trim().split('\n').pop() ?? '';
-    item.label.textContent = lastLine ? `思考：${clampText(lastLine, 40)}` : '思考中';
+    item.label.textContent = lastLine ? `思考：${clamp(lastLine, 40)}` : '思考中';
     renderMarkdown(item.body, item.text);
   }
 
-  function patchTool(item) {
-    if (!item.details) {
-      item.titleNode = h('span', { class: 'tool-title' });
-      item.statusNode = h('span', { class: 'tool-status' });
-      item.body = h('div', { class: 'tool-body' });
-      item.details = h('details', { class: 'tool-box' },
-        h('summary', {}, h('span', { class: 'dot', 'aria-hidden': 'true' }), h('span', { class: 'tool-icon' }),
-          item.titleNode, item.statusNode, icon('down', 'chevron')),
-        item.body);
-      item.node.append(item.details);
-    }
-    item.node.dataset.status = item.status;
-    item.details.querySelector('.tool-icon').replaceChildren(icon(TOOL_ICON[item.toolKind] ?? 'other'));
-    item.titleNode.textContent = item.title || '工具调用';
-    item.statusNode.textContent = STATUS_TEXT[item.status] ?? '';
-    renderToolBody(item.body, item);
+  function createGroup() {
+    const group = { steps: [], manual: null, applied: false };
+    group.dotNode = h('span', { class: 'tx-dot', 'aria-hidden': 'true' });
+    group.titleNode = h('span', { class: 'tx-steps-title' });
+    group.metaNode = h('span', { class: 'tx-steps-meta' });
+    group.listNode = h('ol', { class: 'tx-step-list' });
+    group.details = h('details', { class: 'tx-steps-box' },
+      h('summary', { class: 'tx-steps-head' }, group.dotNode, group.titleNode, group.metaNode, icon('down', 'tx-chevron')),
+      h('div', { class: 'tx-steps-body' }, group.listNode));
+    group.node = h('div', { class: 'tx-item tx-steps' }, group.details);
+    group.details.addEventListener('toggle', () => {
+      if (group.details.open === group.applied) return; // the transcript set it, not the reader
+      group.manual = group.details.open;
+      group.applied = group.details.open;
+    });
+    groups.add(group);
+    list.append(group.node);
+    return group;
   }
 
-  function renderToolBody(body, item) {
+  function toolDisplay() {
+    let value = null;
+    try { value = typeof getToolDisplay === 'function' ? getToolDisplay() : null; } catch { value = null; }
+    return value === 'expanded' || value === 'collapsed' ? value : 'auto';
+  }
+
+  function groupState(tools) {
+    let running = false;
+    let failed = false;
+    let waiting = false;
+    for (const step of tools) {
+      if (step.awaiting) waiting = true;
+      if (step.status === 'failed') failed = true;
+      if (step.status === 'in_progress' || step.status === 'pending') running = true;
+    }
+    if (waiting) return 'waiting';
+    if (failed) return 'failed';
+    return running ? 'running' : 'done';
+  }
+
+  // A failure or a pending approval always stays open: the reader must see what went wrong
+  // and what still needs an answer, whatever the display setting says.
+  function desiredOpen(group, state) {
+    if (state === 'failed' || state === 'waiting') return true;
+    if (group.manual !== null) return group.manual;
+    const mode = toolDisplay();
+    if (mode === 'expanded') return true;
+    if (mode === 'collapsed') return false;
+    return state === 'running';
+  }
+
+  function stepText(step) {
+    const view = step.view;
+    if (!view) return clamp(step.title || step.name || '工具调用', 48);
+    return clamp(view.target ? `${view.label} ${view.target}` : view.label, 48);
+  }
+
+  function brief(tools) {
+    const counts = new Map();
+    for (const step of tools) {
+      const label = step.view?.label || '工具调用';
+      counts.set(label, (counts.get(label) ?? 0) + 1);
+    }
+    return [...counts.entries()]
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 3)
+      .map(([label, count]) => `${label} ${count} 次`)
+      .join(' · ');
+  }
+
+  function groupTitle(state, tools) {
+    if (!tools.length) return '思考';
+    if (state === 'waiting') return `等待确认 · ${stepText(tools.find(step => step.awaiting))}`;
+    if (state === 'failed') return `${tools.length} 步中有失败 · ${stepText(tools.find(step => step.status === 'failed'))}`;
+    if (state === 'running') {
+      const current = tools.find(step => step.status === 'in_progress' || step.status === 'pending');
+      return `执行中 · 第 ${tools.indexOf(current) + 1} 步 · ${stepText(current)}`;
+    }
+    if (tools.length === 1) return `已完成 · ${stepText(tools[0])}`;
+    return `已完成 ${tools.length} 步 · ${brief(tools)}`;
+  }
+
+  function patchGroup(group) {
+    const tools = group.steps.filter(step => step.kind === 'tool');
+    const state = groupState(tools);
+    group.node.dataset.state = state;
+    group.titleNode.textContent = groupTitle(state, tools);
+    group.titleNode.title = group.titleNode.textContent;
+    const total = tools.reduce((sum, step) => sum + (step.view?.duration ?? 0), 0);
+    group.metaNode.textContent = total > 0 ? formatDuration(total) : '';
+    const open = desiredOpen(group, state);
+    if (group.details.open !== open) group.details.open = open;
+    group.applied = open;
+  }
+
+  function durationOf(item) {
+    if (item.providedDuration !== null) return item.providedDuration;
+    if (item.startedAt === null || item.endedAt === null || item.endedAt === undefined) return null;
+    const elapsed = item.endedAt - item.startedAt;
+    return elapsed >= 50 ? elapsed : null; // a replay or an instant call has no real duration
+  }
+
+  function toolView(item) {
+    const call = parseCall(item.rawInput, { name: item.name, title: item.title });
+    const result = readResult(item.rawOutput);
+    const failed = item.status === 'failed';
+    const action = call?.action ?? null;
+    const label = call
+      ? `${actionLabel(action)}${call.more ? ` 等 ${call.more + 1} 个动作` : ''}`
+      : clamp(item.title || item.name || '工具调用', 60);
+    return {
+      call,
+      result,
+      label,
+      iconName: call ? actionIcon(action) : (TOOL_ICON[item.toolKind] ?? 'other'),
+      target: call ? pickTarget(call, result.data) : '',
+      summary: summarizeResult({ action, data: result.data, text: result.text, failed }),
+      paramsText: call ? safeJson(call.params) : (item.rawInput === undefined || item.rawInput === null ? '' : safeJson(item.rawInput)),
+      paramsPreview: call ? describeParams(call.params) : '',
+      duration: durationOf(item),
+    };
+  }
+
+  function createStep(item) {
+    item.iconNode = h('span', { class: 'tx-step-icon' });
+    item.labelNode = h('span', { class: 'tx-step-label' });
+    item.targetNode = h('span', { class: 'tx-step-target' });
+    item.statusNode = h('span', { class: 'tx-step-status' });
+    item.timeNode = h('span', { class: 'tx-step-time' });
+    item.bodyNode = h('div', { class: 'tx-step-body' });
+    item.details = h('details', { class: 'tx-step-box' },
+      h('summary', { class: 'tx-step-head' }, item.iconNode, item.labelNode, item.targetNode,
+        item.statusNode, item.timeNode, icon('down', 'tx-chevron')),
+      item.bodyNode);
+    item.details.addEventListener('toggle', () => { item.ui.step = item.details.open; });
+    item.stepNode.append(item.details);
+  }
+
+  function renderStepBody(item, view) {
     const nodes = [];
-    if (item.name) nodes.push(h('div', { class: 'tool-line' }, icon('other'), item.name));
-    for (const entry of item.content ?? []) nodes.push(...toolContentNodes(entry));
-    for (const location of item.locations ?? []) {
-      nodes.push(h('div', { class: 'tool-line' }, icon('page'), `${location.path ?? ''}${location.line ? `:${location.line}` : ''}`));
+    if (view.summary.text) nodes.push(h('div', { class: `tx-result is-${view.summary.tone}` }, view.summary.text));
+    const files = collectFiles(view.result.data);
+    const texts = [];
+    for (const entry of item.content ?? []) {
+      if (!entry || typeof entry !== 'object') continue;
+      if (entry.type === 'diff') { nodes.push(diffNode(entry)); continue; }
+      if (entry.type === 'terminal') { nodes.push(lineNode('terminal', `终端输出 ${entry.terminalId ?? ''}`)); continue; }
+      if (entry.type === 'session') { nodes.push(lineNode('link', `关联会话 ${entry.sessionId ?? ''}`)); continue; }
+      if (entry.type !== 'content') continue;
+      const block = entry.content;
+      if (block?.type === 'image') {
+        const media = readMedia(block);
+        nodes.push(media ? imageNode(media) : lineNode('image', '图片输出'));
+        continue;
+      }
+      if (block?.type === 'resource_link') {
+        const file = fileFromLink(block);
+        if (file) files.push(file);
+        continue;
+      }
+      const text = blockText(block);
+      if (text) texts.push(text);
     }
-    if (!nodes.length) nodes.push(h('div', { class: 'tool-empty' }, '暂无输出'));
-    body.replaceChildren(...nodes);
+    if (files.length) nodes.push(h('div', { class: 'tx-files' }, ...files.map(fileNode)));
+    const content = texts.join('\n\n');
+    const raw = view.result.data ? safeJson(view.result.data) : view.result.text;
+    const output = content && raw && !content.includes(raw) ? (raw.includes(content) ? raw : `${content}\n\n${raw}`) : (content || raw);
+    if (output && output !== view.summary.text) nodes.push(outputNode(output, item.ui));
+    if (view.paramsText) nodes.push(moreNode('参数', view.paramsPreview, view.paramsText, item.ui, 'params'));
+    if (view.call?.fromSource) nodes.push(moreNode('原始调用', item.title, safeJson(item.rawInput), item.ui, 'input'));
+    if (item.rawOutput != null && typeof item.rawOutput !== 'string' && item.rawOutput !== view.result.data) {
+      nodes.push(moreNode('原始结果', '', safeJson(item.rawOutput), item.ui, 'raw'));
+    }
+    for (const location of item.locations ?? []) {
+      nodes.push(lineNode('page', `${location.path ?? ''}${location.line ? `:${location.line}` : ''}`));
+    }
+    if (!nodes.length) nodes.push(h('div', { class: 'tx-empty' }, '暂无输出'));
+    item.bodyNode.replaceChildren(...nodes);
   }
 
-  function toolContentNodes(entry) {
-    if (!entry || typeof entry !== 'object') return [];
-    if (entry.type === 'diff') {
-      const oldLines = String(entry.oldText ?? '').split('\n').length;
-      const newLines = String(entry.newText ?? '').split('\n').length;
-      return [
-        h('div', { class: 'tool-line' }, icon('edit'), `${entry.path ?? ''}（原 ${oldLines} 行 → 新 ${newLines} 行）`),
-        h('pre', { class: 'code' }, h('code', {}, clampText(entry.newText ?? '', 1200))),
-      ];
-    }
-    if (entry.type === 'terminal') return [h('div', { class: 'tool-line' }, icon('terminal'), `终端输出 ${entry.terminalId ?? ''}`)];
-    if (entry.type === 'session') return [h('div', { class: 'tool-line' }, icon('link'), `关联会话 ${entry.sessionId ?? ''}`)];
-    if (entry.type === 'content') {
-      const block = entry.content;
-      if (block?.type === 'image') return [h('div', { class: 'tool-line' }, icon('image'), '图片输出')];
-      const text = blockText(block);
-      return text ? [h('pre', { class: 'code' }, h('code', {}, clampText(text, 1200)))] : [];
-    }
-    return [];
+  function patchTool(item) {
+    if (!item.details) createStep(item);
+    const view = item.view = toolView(item);
+    item.stepNode.dataset.status = item.status;
+    item.stepNode.classList.toggle('is-awaiting', !!item.awaiting);
+    item.iconNode.replaceChildren(icon(view.iconName));
+    item.labelNode.textContent = view.label;
+    item.targetNode.textContent = view.target;
+    item.labelNode.title = [view.label, view.target].filter(Boolean).join(' · ');
+    item.statusNode.textContent = item.awaiting ? '等待确认' : (STATUS_TEXT[item.status] ?? '');
+    item.timeNode.textContent = view.duration === null ? '' : formatDuration(view.duration);
+    renderStepBody(item, view);
+    patchGroup(item.group);
   }
 
   function patchPlan(item) {
-    if (!item.body) item.node.append((item.body = h('div', { class: 'plan-box' })));
-    const entries = h('ul', { class: 'plan-list' });
+    if (!item.body) item.node.append((item.body = h('div', { class: 'tx-plan' })));
+    const entries = h('ul', { class: 'tx-plan-list' });
     for (const entry of item.entries ?? []) {
       entries.append(h('li', { dataset: { status: entry.status ?? 'pending' } },
-        h('span', { class: 'mark', 'aria-hidden': 'true' }, PLAN_MARK[entry.status] ?? '○'),
+        h('span', { class: 'tx-plan-mark', 'aria-hidden': 'true' }, PLAN_MARK[entry.status] ?? '○'),
         h('span', {}, entry.content ?? '')));
     }
-    item.body.replaceChildren(h('div', { class: 'plan-title' }, icon('tasks'), '执行计划'), entries);
+    item.body.replaceChildren(h('div', { class: 'tx-plan-title' }, icon('tasks'), '执行计划'), entries);
   }
 
   function patchNotice(item) {
     item.node.dataset.severity = item.severity;
-    const nodes = [icon(item.severity === 'info' ? 'info' : 'alert'), h('div', { class: 'notice-text' }, h('strong', {}, item.title))];
-    if (item.description) nodes[1].append(h('p', {}, item.description));
-    item.node.replaceChildren(...nodes);
+    const text = h('div', { class: 'tx-notice-text' }, h('strong', {}, item.title));
+    if (item.description) text.append(h('p', {}, item.description));
+    item.node.replaceChildren(icon(item.severity === 'info' ? 'info' : 'alert'), text);
   }
 
   function patchNote(item) {
     item.node.textContent = item.text;
-    item.node.classList.toggle('error', item.tone === 'error');
+    item.node.classList.toggle('is-error', item.tone === 'error');
   }
 
   // --- update handling -----------------------------------------------------
@@ -198,8 +595,8 @@ export function createTranscript({ list, scroller, empty, onPermission, onMeta }
       case 'user_message_chunk': return userChunk(update);
       case 'agent_message_chunk': return messageChunk('agent', update);
       case 'agent_thought_chunk': return messageChunk('thought', update);
-      case 'tool_call': return toolCall(update);
-      case 'tool_call_update': return toolCallUpdate(update);
+      case 'tool_call': return toolUpdate(update, true);
+      case 'tool_call_update': return toolUpdate(update, false);
       case 'plan': case 'plan_update': return plan(update);
       case 'plan_removed': return planRemoved(update);
       case 'notice': return notice(update);
@@ -214,19 +611,26 @@ export function createTranscript({ list, scroller, empty, onPermission, onMeta }
   }
 
   function messageChunk(kind, update) {
-    const text = blockText(update.content);
-    if (!text) return;
+    const block = update.content;
+    const media = kind === 'agent' ? readMedia(block) : null;
+    const file = kind === 'agent' && block?.type === 'resource_link' ? fileFromLink(block) : null;
+    const counted = kind === 'agent' && !media && !file && isAttachment(block) ? 1 : 0;
+    const text = media || file || counted ? '' : blockText(block);
+    if (!text && !media && !file && !counted) return;
     const id = update.messageId ?? null;
     let item = id ? byMessage.get(`${kind}:${id}`) : null;
     if (!item && !id && openItem?.kind === kind) item = openItem;
     if (!item) {
-      item = { kind, text: '', messageId: id, sealed: false };
+      item = { kind, text: '', messageId: id, sealed: false, media: [], attachmentBlocks: 0 };
       createItem(item);
       if (id) byMessage.set(`${kind}:${id}`, item);
-    } else if (item.sealed && (item.text === text || item.text.startsWith(text))) {
+    } else if (item.sealed && text && (item.text === text || item.text.startsWith(text))) {
       return; // A replay re-sent a message that is already rendered in full.
     }
-    item.text += text;
+    if (text) item.text += text;
+    if (media && !item.media.some(entry => entry.key === media.key)) item.media.push(media);
+    if (file && !item.files?.some(f => f.path === file.path)) (item.files ??= []).push(file);
+    item.attachmentBlocks = (item.attachmentBlocks ?? 0) + counted;
     openItem = item;
     schedule(item);
   }
@@ -235,8 +639,9 @@ export function createTranscript({ list, scroller, empty, onPermission, onMeta }
     const block = update.content;
     const hidden = isAssistantOnly(block);
     const text = hidden ? '' : blockText(block);
-    const attachments = hidden || isAttachment(block) ? 1 : 0;
-    if (!text && !attachments) return;
+    const listed = hidden ? null : readAttachments(block);
+    const counted = hidden || isAttachment(block) ? 1 : 0;
+    if (!text && !listed && !counted) return;
     const id = update.messageId ?? null;
     let item = null;
     let append = text;
@@ -263,44 +668,31 @@ export function createTranscript({ list, scroller, empty, onPermission, onMeta }
       if (!item && !id && openItem?.kind === 'user') item = openItem;
       if (!item && !text && pending && !pending.done) item = pending.item;
       if (!item) {
-        item = { kind: 'user', text: '', attachments: 0, pending: false };
+        item = { kind: 'user', text: '', attachments: null, attachmentBlocks: 0, pending: false };
         createItem(item);
       }
     }
     if (id) byMessage.set(`user:${id}`, item);
-    item.attachments = (item.attachments ?? 0) + attachments;
+    if (listed) item.attachments = mergeAttachments(item.attachments, listed);
+    item.attachmentBlocks = (item.attachmentBlocks ?? 0) + counted;
     item.text += append;
     openItem = item;
     patch(item);
     keepBottom();
   }
 
-  function toolCall(update) {
-    closeStream();
+  function toolUpdate(update, created) {
+    if (created) closeStream(); // A new call ends the message being streamed; its updates do not.
     const id = update.toolCallId;
     if (!id) return;
     let item = byTool.get(id);
     if (!item) {
-      item = { kind: 'tool', toolCallId: id, status: 'pending', content: [], locations: [] };
-      byTool.set(id, item);
-      createItem(item);
-    }
-    item.title = update.title ?? item.title;
-    item.name = update.name ?? item.name;
-    item.toolKind = update.kind ?? item.toolKind;
-    item.status = update.status ?? item.status;
-    if (update.content) item.content = update.content;
-    if (update.locations) item.locations = update.locations;
-    patch(item);
-    keepBottom();
-  }
-
-  function toolCallUpdate(update) {
-    const id = update.toolCallId;
-    if (!id) return;
-    let item = byTool.get(id);
-    if (!item) {
-      item = { kind: 'tool', toolCallId: id, status: 'pending', content: [], locations: [] };
+      item = {
+        kind: 'tool', toolCallId: id, status: 'pending', content: [], locations: [],
+        rawInput: undefined, rawOutput: undefined, meta: null, providedDuration: null,
+        startedAt: replaying ? null : Date.now(), endedAt: undefined, awaiting: false,
+        ui: { step: false, params: false, output: false },
+      };
       byTool.set(id, item);
       createItem(item);
     }
@@ -310,6 +702,13 @@ export function createTranscript({ list, scroller, empty, onPermission, onMeta }
     if (update.status != null) item.status = update.status;
     if (update.content != null) item.content = update.content;
     if (update.locations != null) item.locations = update.locations;
+    if (update.rawInput != null) item.rawInput = update.rawInput;
+    if (update.rawOutput != null) item.rawOutput = update.rawOutput;
+    if (update._meta != null) item.meta = update._meta;
+    const provided = pickDuration(item.rawOutput, item.meta) ?? pickSpan(item.meta);
+    if (provided !== null) item.providedDuration = provided;
+    if (TERMINAL.has(item.status) && item.endedAt === undefined) item.endedAt = replaying ? null : Date.now();
+    if (awaiting.has(id)) item.awaiting = true;
     patch(item);
     keepBottom();
   }
@@ -358,33 +757,45 @@ export function createTranscript({ list, scroller, empty, onPermission, onMeta }
   function addPermission(request, placement = {}) {
     const id = request?.requestId;
     if (!id || permissions.has(id)) return;
-    const entry = { request, resolved: false, choice: null, busy: false, offset: placement.offset ?? items.length };
-    permissions.set(id, entry);
     const toolCall = request.toolCall ?? {};
-    const options = h('div', { class: 'permission-options' });
+    const entry = {
+      request, resolved: false, choice: null, busy: false,
+      offset: placement.offset ?? items.length, toolCallId: toolCall.toolCallId ?? null,
+    };
+    permissions.set(id, entry);
+    if (entry.toolCallId) {
+      awaiting.set(entry.toolCallId, id);
+      const item = byTool.get(entry.toolCallId);
+      if (item && !item.awaiting) { item.awaiting = true; patch(item); }
+    }
+    const call = parseCall(toolCall.rawInput, { name: toolCall.name, title: toolCall.title });
+    const target = call ? pickTarget(call, null) : '';
+    const title = call
+      ? `${actionLabel(call.action)}${target ? ` · ${target}` : ''}`
+      : (toolCall.title || toolCall.name || '工具调用');
+    const options = h('div', { class: 'tx-permission-options' });
+    entry.buttons = [];
     for (const option of request.options ?? []) {
       const button = h('button', {
         type: 'button',
-        class: `option ${String(option.kind ?? '').startsWith('reject') ? 'reject' : 'allow'}`,
+        class: `tx-option ${String(option.kind ?? '').startsWith('reject') ? 'is-reject' : 'is-allow'}`,
       }, option.name ?? option.optionId);
       button.addEventListener('click', () => choose(entry, option));
+      entry.buttons.push(button);
       options.append(button);
     }
     entry.optionsNode = options;
-    entry.resultNode = h('div', { class: 'permission-result', hidden: true });
+    entry.resultNode = h('div', { class: 'tx-permission-result', hidden: true });
     const nodes = [
-      h('div', { class: 'permission-head' }, icon('hand'), h('strong', {}, '需要确认'),
-        h('span', { class: 'permission-tool' }, toolCall.title || toolCall.name || '工具调用')),
+      h('div', { class: 'tx-permission-head' }, icon('hand'), h('strong', {}, '需要确认'),
+        h('span', { class: 'tx-permission-tool' }, title)),
       options,
       entry.resultNode,
     ];
     if (toolCall.rawInput !== undefined && toolCall.rawInput !== null) {
-      let summary = '';
-      try { summary = JSON.stringify(toolCall.rawInput, null, 2); } catch { summary = String(toolCall.rawInput); }
-      nodes.splice(1, 0, h('details', { class: 'permission-input' },
-        h('summary', {}, '查看参数'), h('pre', { class: 'code' }, h('code', {}, clampText(summary, 1200)))));
+      nodes.splice(1, 0, moreNode('查看参数', call ? describeParams(call.params) : '', safeJson(toolCall.rawInput), {}, 'params'));
     }
-    entry.node = h('div', { class: 'msg permission', role: 'group', 'aria-label': '需要确认的操作' }, nodes);
+    entry.node = h('div', { class: 'tx-item tx-permission', role: 'group', 'aria-label': '需要确认的操作' }, nodes);
     const anchor = anchorNode(entry.offset);
     if (anchor) anchor.after(entry.node);
     else list.append(entry.node);
@@ -396,11 +807,12 @@ export function createTranscript({ list, scroller, empty, onPermission, onMeta }
     if (entry.resolved || entry.busy) return;
     entry.busy = true;
     entry.choice = option;
-    for (const button of entry.optionsNode.querySelectorAll('button')) button.disabled = true;
+    for (const button of entry.buttons) button.disabled = true;
     Promise.resolve(onPermission(entry.request.requestId, option)).catch(error => {
+      if (entry.resolved) return;
       entry.busy = false;
       entry.choice = null;
-      for (const button of entry.optionsNode.querySelectorAll('button')) button.disabled = false;
+      for (const button of entry.buttons) button.disabled = false;
       note(`答复失败：${error.message}`, 'error');
     });
   }
@@ -409,12 +821,17 @@ export function createTranscript({ list, scroller, empty, onPermission, onMeta }
     const entry = permissions.get(requestId);
     if (!entry || entry.resolved) return;
     entry.resolved = true;
-    const picked = entry.choice ?? choice ?? null;
+    const picked = choice ?? entry.choice ?? null;
     entry.choice = picked; // Keep the answer so a later replay can show the same outcome.
     entry.optionsNode.hidden = true;
     entry.resultNode.hidden = false;
     entry.resultNode.textContent = picked ? `已答复：${picked.name ?? picked.optionId}` : (fallback ?? '已在其他入口处理');
-    entry.node.classList.add('resolved');
+    entry.node.classList.add('is-resolved');
+    if (entry.toolCallId && awaiting.get(entry.toolCallId) === requestId) {
+      awaiting.delete(entry.toolCallId);
+      const item = byTool.get(entry.toolCallId);
+      if (item?.awaiting) { item.awaiting = false; patch(item); }
+    }
   }
 
   function setPermissions(list_) {
@@ -444,22 +861,30 @@ export function createTranscript({ list, scroller, empty, onPermission, onMeta }
     byTool.clear();
     byMessage.clear();
     permissions.clear();
+    awaiting.clear();
+    groups.clear();
     dirty.clear();
     replayBank = new Map();
     openItem = null;
     pendingUser = null;
+    currentGroup = null;
     list.replaceChildren();
     syncEmpty();
   }
 
   function applyHistory(updates) {
     replayBank = new Map();
-    for (const entry of updates ?? []) {
-      const update = entry?.update ?? entry;
-      if (!update || typeof update !== 'object') continue;
-      const key = stableKey(update);
-      replayBank.set(key, (replayBank.get(key) ?? 0) + 1);
-      render(update);
+    replaying = true;
+    try {
+      for (const entry of updates ?? []) {
+        const update = entry?.update ?? entry;
+        if (!update || typeof update !== 'object') continue;
+        const key = stableKey(update);
+        replayBank.set(key, (replayBank.get(key) ?? 0) + 1);
+        render(update);
+      }
+    } finally {
+      replaying = false;
     }
     closeStream();
     syncEmpty();
@@ -484,7 +909,7 @@ export function createTranscript({ list, scroller, empty, onPermission, onMeta }
   }
 
   function addPendingUser(text) {
-    const item = { kind: 'user', text, attachments: 0, pending: true };
+    const item = { kind: 'user', text, attachments: null, attachmentBlocks: 0, pending: true };
     createItem(item);
     pendingUser = { text, item, accum: '', done: false };
     return item;
@@ -503,7 +928,11 @@ export function createTranscript({ list, scroller, empty, onPermission, onMeta }
 
   function note(text, tone = 'info') {
     closeStream();
-    const node = h('div', { class: `msg note ${tone}`, role: tone === 'error' ? 'alert' : 'status' }, text);
+    currentGroup = null;
+    const node = h('div', {
+      class: `tx-item tx-note${tone === 'error' ? ' is-error' : ''}`,
+      role: tone === 'error' ? 'alert' : 'status',
+    }, text);
     list.append(node);
     syncEmpty();
     keepBottom();
@@ -513,9 +942,28 @@ export function createTranscript({ list, scroller, empty, onPermission, onMeta }
     return list.childElementCount > 0;
   }
 
+  // Only the words exchanged with the Agent: no tools, thoughts, plans or attachments.
+  function contextText() {
+    const parts = [];
+    for (const item of items) {
+      if (item.kind !== 'user' && item.kind !== 'agent') continue;
+      const text = String(item.text ?? '').trim();
+      if (text) parts.push(`${item.kind === 'user' ? '用户' : '助手'}：${text}`);
+    }
+    return parts.join('\n\n');
+  }
+
+  // Re-reads the tool display setting and drops the reader's manual toggles.
+  function refreshTools() {
+    for (const group of groups) {
+      group.manual = null;
+      patchGroup(group);
+    }
+  }
+
   return {
     clear, applyHistory, applyBuffered, applyLive, addPendingUser, confirmPending, seal, note,
     addPermission, resolvePermission, setPermissions, snapshotPermissions, restorePermissions,
-    hasContent, syncEmpty,
+    hasContent, syncEmpty, contextText, refreshTools,
   };
 }

@@ -23,7 +23,7 @@
 
 ---
 
-Open the Agent sidebar from the extension popup, choose a local Agent Client Protocol (ACP) agent, and ask about the current page. Use `@` to add tabs or share only selected text. [Connect a local ACP client](docs/en/usage.md#shared-agent-conversations) to continue the same conversation. The standalone MCP (Model Context Protocol) server also works with clients that only need browser tools.
+Click the extension icon to open the sidebar, choose a local Agent Client Protocol (ACP) agent, and ask about the current page. Use `@` to add tabs or share only selected text. [Connect a local ACP client](docs/en/usage.md#shared-agent-conversations) to continue the same conversation. The standalone MCP (Model Context Protocol) server also works with clients that only need browser tools.
 
 ## Key Features
 
@@ -32,7 +32,8 @@ Open the Agent sidebar from the extension popup, choose a local Agent Client Pro
 - **Automatic tab grouping**: Newly opened tabs and first-interacted ungrouped tabs are grouped into the current session's `AI` group. Pinned tabs and existing user groups stay untouched. Firefox and Camoufox isolate groups per container identity.
 - **Synchronized visual overlay**: On visible tabs with overlay enabled, a virtual pointer glides along an eased Bezier curve to the target before dispatching the click, paired with ripple feedback, a floating presence bar with a Pause button, and automatic hiding during screenshots.
 - **Spend confirmation guard**: Clicking controls matching spend keywords or passing `spend: true` pauses execution and returns a single-use `confirmId` valid for 60 seconds, preventing accidental paid or submit actions.
-- **Toolbar settings popup**: A 408 px popup with one-click light/dark theme toggle and 8 live settings stored in `storage.local` (auto-grouping, default tab placement, overlay visibility, screenshot hiding, group prefix/color, pointer motion style, and presence bar).
+- **Agent controls**. Choose the model, reasoning effort and session mode under the composer. Read Markdown tables and highlighted code, or expand tool steps to inspect arguments and results.
+- **Settings**. Manage agents, defaults, automation, appearance and connection diagnostics from the sidebar settings button. Right-click the extension icon to pause, resume or reconnect.
 
 ## Architecture
 
@@ -126,7 +127,7 @@ Both the CLI and MCP server accept `--state-dir <dir>` or `EMAO_BROWSER_STATE_DI
 | [Installation & Setup](docs/en/installation.md) | Native Messaging registration, Chrome/Edge/Firefox/Camoufox setup, environment variables, and MCP client config |
 | [Usage Guide](docs/en/usage.md) | `emao_browser` workflow, full action reference, semantic snapshots, tab groups, overlay settings, and spend guard |
 | [Local Protocol](docs/en/protocol.md) | Broker HTTP/WebSocket endpoints, Native Messaging handshake, identity isolation, cancellation, and pause rules |
-| [UI & Visual Design Spec](docs/en/ui-design-spec.md) | 408 px popup layout, light/dark tokens, 8 configurable settings, and synchronized pointer easing curves |
+| [UI & Visual Design Spec](docs/en/ui-design-spec.md) | Sidebar, settings, theme tokens and synchronized pointer easing curves |
 | [Development & Release](docs/en/development.md) | Repository layout, build & lint commands, real-browser regression tests, packaging, AMO signing, and troubleshooting |
 | [Third-Party Notices](THIRD_PARTY_NOTICES.md) | Runtime, build, and test dependency licenses |
 

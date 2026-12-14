@@ -2,11 +2,12 @@
 (() => {
   const capabilities=['status','list_pages','open_browser','new_page','open','snapshot','find','screenshot','navigate','focus','close_page','click','fill','type','insert_text','clear','clipboard_read','clipboard_write','select','check','upload','hover','press','scroll','wait','evaluate','reload','task_end','task_keep','task_pause','task_touch','task_cleanup'];
   const connections=new Map(),downloads=[];
+  const menuIds={settings:'emao-settings',pause:'emao-pause',reconnect:'emao-reconnect'};
   const { createSettingsStore, settingsChanged, taskActions } = EmaoExtensionTools;
   const settingsStore = createSettingsStore(browser, EMAO_GECKO_TARGET);
   const metadata = { adapter: EMAO_GECKO_TARGET, browserName: EMAO_GECKO_TARGET === 'camoufox' ? 'Camoufox' : 'Firefox',
     version: browser.runtime.getManifest().version };
-  let runtime, tools, identities=[], rootId, rootName='Firefox', lastError='', paused=false, initializing, refreshing=Promise.resolve();
+  let runtime, tools, identities=[], rootId, rootName='Firefox', lastError='', actionError='', actionErrorTimer, paused=false, initializing, refreshing=Promise.resolve();
   const adapter = () => runtime ? 'camoufox' : 'firefox';
   const connected = () => [...connections.values()].filter(c => c.socket?.readyState === WebSocket.OPEN);
   const browserId = scope => `${adapter()}:${rootId}:${scope.id}`;
@@ -29,16 +30,87 @@
   }
   const displayName = scope => !runtime && scope.id === 'default' ? scope.name : `${rootName} / ${scope.name}`;
   async function state(scope){return {...await tools.state(scope),...metadata,identitiesCount:connected().length,identityName:scope.name,displayName:displayName(scope),paused,capabilities,downloads:downloads.filter(d=>d.identity===scope.id).slice(-20)};}
+  function actionTitle(){
+    const detail=actionError||lastError;
+    if(detail)return `Emao Browser：${Array.from(detail).slice(0,160).join('')}`;
+    if(paused)return 'Emao Browser — 网页操作已暂停';
+    return 'Emao Browser — 打开 Agent 侧栏';
+  }
   async function badge(){
     const online=connected().length > 0;
-    await browser.browserAction.setBadgeText({text:paused?'停':online?'':'!'});
-    await browser.browserAction.setBadgeBackgroundColor({color:paused?'#6e7781':'#cf222e'});
+    const text=paused?'停':actionError?'!':online?'':'!';
+    const color=paused?'#6e7781':actionError||!online?'#cf222e':'#6e7781';
+    try{
+      await browser.browserAction.setBadgeText({text});
+      await browser.browserAction.setBadgeBackgroundColor({color});
+      await browser.browserAction.setTitle({title:actionTitle()});
+    }catch{}
+  }
+  function reportError(message){
+    actionError=String(message||'操作失败');
+    clearTimeout(actionErrorTimer);
+    actionErrorTimer=setTimeout(()=>{actionError='';void badge();},8000);
+    console.warn('Emao Browser：'+actionError);
+    void badge();
+  }
+  function pauseTitle(value=paused){return value?'恢复此浏览器的网页操作':'暂停此浏览器的网页操作';}
+  function syncMenus(value=paused){
+    if(!browser.menus)return;
+    try{const updated=browser.menus.update(menuIds.pause,{title:pauseTitle(value)});if(updated?.catch)updated.catch(()=>{});}catch{}
+  }
+  function createMenus(){
+    if(!browser.menus)return;
+    const items=[
+      {id:menuIds.settings,title:'设置',contexts:['browser_action']},
+      {id:'emao-sep',type:'separator',contexts:['browser_action']},
+      {id:menuIds.pause,title:pauseTitle(),contexts:['browser_action']},
+      {id:menuIds.reconnect,title:'重新连接',contexts:['browser_action']},
+    ];
+    let clearing;
+    try{clearing=browser.menus.removeAll();}catch{return;}
+    Promise.resolve(clearing).catch(()=>{}).then(()=>{
+      for(const item of items){try{browser.menus.create(item,()=>void browser.runtime.lastError);}catch{}}
+      try{const refreshed=browser.menus.refresh?.();if(refreshed?.catch)refreshed.catch(()=>{});}catch{}
+      syncMenus();
+    });
+  }
+  function openAgentSidebar(){
+    try{
+      const action=browser.sidebarAction;
+      if(!action)throw Error('当前浏览器不支持原生侧栏，请更新 Firefox 或 Camoufox。');
+      const opener=action.open?.bind(action)??action.toggle?.bind(action);
+      if(!opener)throw Error('当前浏览器不支持原生侧栏，请更新 Firefox 或 Camoufox。');
+      const opening=opener();
+      actionError='';
+      void badge();
+      if(opening?.catch)opening.catch(error=>reportError(`无法打开 Agent 侧栏：${error.message}`));
+    }catch(error){reportError(`无法打开 Agent 侧栏：${error.message}`);}
+  }
+  async function openOptions(){
+    try{await browser.runtime.openOptionsPage();actionError='';void badge();}
+    catch(error){reportError(`无法打开设置：${error.message}`);}
+  }
+  async function togglePaused(){
+    try{await setPaused(!paused);syncMenus();}
+    catch(error){reportError(`切换暂停失败：${error.message}`);}
+  }
+  function reconnect(){
+    for(const c of connections.values())c.socket?.close();
+    connections.clear();
+    return publish();
+  }
+  async function reconnectFromMenu(){
+    actionError='';
+    void badge();
+    try{await reconnect();}
+    catch(error){reportError(`重新连接失败：${error.message}`);}
   }
   async function setPaused(value,except){
     paused=!!value;
+    syncMenus();
     if(paused){
       for(const connection of connections.values())for(const control of connection.pending.values())if(control!==except)control.abort();
-      void tools.overlay.disableAll().catch(()=>{});
+      void tools?.overlay.disableAll().catch(()=>{});
     }
     await browser.storage.local.set({paused});
     await publish();
@@ -47,7 +119,7 @@
   async function initialize(){
     if(initializing)return initializing;
     initializing=(async()=>{
-      const stored=await browser.storage.local.get({instanceId:null,paused:false,restoredRuntime:null});rootId=stored.instanceId||crypto.randomUUID();paused=stored.paused;
+      const stored=await browser.storage.local.get({instanceId:null,paused:false,restoredRuntime:null});rootId=stored.instanceId||crypto.randomUUID();paused=stored.paused;syncMenus();
       await browser.storage.local.set({instanceId:rootId});
       const local = EMAO_GECKO_TARGET === 'camoufox' ? await nativeMessage({ action: 'runtime' }) : null;
       runtime = local?.ok ? local : undefined;
@@ -137,10 +209,10 @@
       const initializationError = await initialize().then(() => '', error => error.message);
       const live = connected(), scope = live.find(c => c.scope.id === 'default')?.scope ?? live[0]?.scope ?? identities[0];
       return { ...metadata, connected:live.length > 0, identitiesCount:live.length, browserId:scope && browserId(scope),
-        paused, lastError:initializationError || lastError, settings:await settingsStore.read(), features:tools?.features };
+        paused, lastError:initializationError || lastError, settings:await settingsStore.read(), features:tools?.features, capabilities };
     })();
     if(m?.type==='setPaused')return initialize().then(()=>setPaused(m.paused));
-    if(m?.type==='reconnect'){for(const c of connections.values())c.socket?.close();connections.clear();return publish();}
+    if(m?.type==='reconnect')return reconnect();
     return settingsStore.handleMessage(m, sender);
   });
   let timer;const schedule=()=>{clearTimeout(timer);timer=setTimeout(()=>publish().catch(()=>{}),80);};
@@ -149,6 +221,13 @@
   for(const event of[browser.contextualIdentities.onCreated,browser.contextualIdentities.onUpdated,browser.contextualIdentities.onRemoved])event.addListener(refresh);
   browser.downloads.onChanged.addListener(async d=>{if(d.state?.current==='complete'){const[item]=await browser.downloads.search({id:d.id});const scope=identities.find(i=>i.cookieStoreId===item?.cookieStoreId);if(scope){downloads.push({identity:scope.id,path:item.filename});if(downloads.length>100)downloads.shift();schedule();}}});
   let cookieTimer;browser.cookies.onChanged.addListener(()=>{clearTimeout(cookieTimer);cookieTimer=setTimeout(()=>checkpoint().catch(()=>{}),500);});
+  createMenus();
+  if(browser.browserAction?.onClicked)browser.browserAction.onClicked.addListener(openAgentSidebar);
+  if(browser.menus)browser.menus.onClicked.addListener(info=>{
+    if(info.menuItemId===menuIds.settings)void openOptions();
+    else if(info.menuItemId===menuIds.pause)void togglePaused();
+    else if(info.menuItemId===menuIds.reconnect)void reconnectFromMenu();
+  });
   setInterval(()=>{
     for (const c of connections.values()) send(c.socket,{type:'ping'});
     if (runtime) void publish().catch(()=>{});

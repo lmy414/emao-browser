@@ -8,7 +8,9 @@ var defaults = {
   groupPrefix: "AI",
   groupColor: "auto",
   pointerMotion: "smooth",
-  showPresenceBar: true
+  showPresenceBar: true,
+  reuseTaskPage: true,
+  taskIdleMinutes: 15
 };
 function defaultSettings(adapter) {
   return { ...defaults, overlay: adapter !== "camoufox" };
@@ -21,6 +23,8 @@ function normalizeSetting(key, value, fallback = defaults[key]) {
       return value === "auto" || groupColors.includes(value) ? value : fallback;
     case "pointerMotion":
       return ["smooth", "snappy", "off"].includes(value) ? value : fallback;
+    case "taskIdleMinutes":
+      return [5, 15, 30, 60].includes(value) ? value : fallback;
     default:
       return typeof value === "boolean" ? value : fallback;
   }
@@ -202,7 +206,18 @@ function createTaskTabs(api, { now = () => Date.now(), idleMs = idleTimeout, max
   const session = api.storage?.session, tabs = /* @__PURE__ */ new Map(), tasks = /* @__PURE__ */ new Map(), joining = /* @__PURE__ */ new Set();
   const opening = /* @__PURE__ */ new Map();
   const remove = close ?? ((tabId) => api.tabs.remove(tabId));
+  let reuse = true, reclaimAfter = idleMs;
+  const refreshPolicy = (settings) => {
+    reuse = normalizeSetting("reuseTaskPage", settings.reuseTaskPage);
+    reclaimAfter = normalizeSetting("taskIdleMinutes", settings.taskIdleMinutes, idleMs / 6e4) * 6e4;
+  };
+  api.storage?.onChanged?.addListener((changes, area) => {
+    if (area !== "local") return;
+    if (changes.reuseTaskPage) reuse = normalizeSetting("reuseTaskPage", changes.reuseTaskPage.newValue);
+    if (changes.taskIdleMinutes) reclaimAfter = normalizeSetting("taskIdleMinutes", changes.taskIdleMinutes.newValue) * 6e4;
+  });
   let queue = (async () => {
+    if (api.storage?.local) refreshPolicy(await api.storage.local.get(["reuseTaskPage", "taskIdleMinutes"]).catch(() => ({})));
     const saved = (await session?.get(storageKey2))?.[storageKey2];
     for (const record of saved?.tabs ?? []) if (Number.isInteger(record?.tabId)) tabs.set(record.tabId, { ...record });
     for (const task of saved?.tasks ?? []) if (task?.key) tasks.set(task.key, { ...task });
@@ -295,7 +310,7 @@ function createTaskTabs(api, { now = () => Date.now(), idleMs = idleTimeout, max
         const entries = await pagesOf(task);
         const available = entries.filter(({ record }) => !record.keep && !record.takenOver);
         const main = available.find(({ record }) => record.main) ?? available.at(-1);
-        const forceNew = a?.action === "new_page" || a?.newTab === true;
+        const forceNew = a?.action === "new_page" || a?.newTab === true || !reuse && a.newTab === void 0;
         if (!forceNew && main) return { mode: "reuse", tabId: main.record.tabId, reused: true };
         if (!forceNew && a?.action === "open" && a.newTab === false) return { mode: "navigate" };
         if (entries.length < maxPages) return { mode: "create", reused: false };
@@ -398,7 +413,7 @@ function createTaskTabs(api, { now = () => Date.now(), idleMs = idleTimeout, max
       let closed = 0, kept = 0, tasksCleaned = 0;
       for (const task of targets) {
         if (task.identity !== identity) continue;
-        if (idleOnly && now() - (task.lastActivity ?? 0) < idleMs) continue;
+        if (idleOnly && now() - (task.lastActivity ?? 0) < reclaimAfter) continue;
         const entries = await pagesOf(task);
         const result = await reclaim(entries, task);
         closed += result.closed;

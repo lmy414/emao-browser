@@ -27,7 +27,17 @@ The popup follows `prefers-color-scheme` by default. Clicking the top-right sun/
 | `--card-shadow` | `0 1px 2px rgb(16 24 40 / 5%), 0 4px 12px rgb(16 24 40 / 4%)` | `inset 0 1px 0 rgb(255 255 255 / 4.5%), 0 2px 4px #0006, 0 8px 20px #0005` |
 | `--radius-control` / `--radius-card` / `--radius-pill` | `12px` / `18px` / `999px` | Same |
 
-## 2. Popup Layout & 8 Configurable Defaults
+## 2. Sidebar and Settings
+
+The toolbar icon opens the native sidebar. History, new chat and settings are in the header. Selected pages appear above the input. The controls below it show model, reasoning effort and session mode. The footer links to the agent, directory and browser tasks.
+
+Messages default to 14 px, adjustable from 13 to 18 px. Tables and code blocks scroll independently. Tool groups expand during execution and collapse when complete. Failed and pending approval steps stay visible.
+
+Settings opens in a new tab with six sections. Navigation shifts from the left to the top on narrow screens. Browser automation includes task page reuse and idle cleanup preferences.
+
+### Legacy panel
+
+The following layout applies to the compatibility and regression fixture `panel.html`.
 
 Both `html` and `body` lock `width` and `min-width` to **408 px** so browser popup hosts never collapse the layout on narrow initial viewports. All assets are local and compliant with MV3 and MV2 CSP.
 

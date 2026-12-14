@@ -1,0 +1,1122 @@
+(() => {
+  // adapters/shared/agent-options.js
+  function categoryOf(option) {
+    if (option.category) return option.category;
+    const id = String(option.id ?? "");
+    if (/^(effort|reasoning[_-]?(effort|level)?|thought[_-]?level|variant)$/i.test(id)) return "thought_level";
+    if (/^model(Id)?$/i.test(id)) return "model";
+    if (/^(session[_-]?)?mode$/i.test(id)) return "mode";
+    return id;
+  }
+  function choices(option) {
+    if (!option) return [];
+    if (option.type === "boolean") return [{ value: true, name: "\u5F00\u542F" }, { value: false, name: "\u5173\u95ED" }];
+    if (!Array.isArray(option.options)) return [];
+    const seen = /* @__PURE__ */ new Set();
+    return option.options.flatMap((group) => Array.isArray(group?.options) ? group.options.map((o) => ({ ...o, group: group.name })) : [group]).filter((item) => {
+      if (item?.value == null || item.value === "" || seen.has(item.value)) return false;
+      seen.add(item.value);
+      return true;
+    });
+  }
+
+  // adapters/shared/options.js
+  (() => {
+    const api = globalThis.browser ?? globalThis.chrome;
+    const root = document.documentElement;
+    const $ = (id) => document.getElementById(id);
+    const ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
+    const hasApi = Boolean(api?.storage?.local && api?.runtime?.sendMessage);
+    function h(tag, props, ...children) {
+      const node = document.createElement(tag);
+      for (const [key, value] of Object.entries(props ?? {})) {
+        if (value === void 0 || value === null || value === false) continue;
+        if (key === "class") node.className = value;
+        else if (key === "text") node.textContent = value;
+        else if (key === "on") for (const [name, handler] of Object.entries(value)) node.addEventListener(name, handler);
+        else node.setAttribute(key, value === true ? "" : String(value));
+      }
+      for (const child of children.flat()) if (child !== null && child !== void 0 && child !== false) node.append(child);
+      return node;
+    }
+    function icon(paths) {
+      const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      svg.setAttribute("viewBox", "0 0 24 24");
+      svg.setAttribute("aria-hidden", "true");
+      for (const d of paths) {
+        const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+        path.setAttribute("d", d);
+        svg.append(path);
+      }
+      return svg;
+    }
+    const CHECK = ["m5 12 4 4L19 6"];
+    const ALERT = ["M10.3 4 3 17.2A2 2 0 0 0 4.7 20h14.6a2 2 0 0 0 1.7-2.8L13.7 4a2 2 0 0 0-3.4 0z", "M12 9.5v4m0 3h.01"];
+    const setText = (node, text) => {
+      if (node && node.textContent !== text) node.textContent = text;
+    };
+    function showMessage(node, tone, text) {
+      node.dataset.tone = tone;
+      node.textContent = text;
+      node.hidden = false;
+    }
+    function syncSegment(container) {
+      if (!container) return;
+      const inputs = [...container.querySelectorAll('input[type="radio"]')];
+      const index = inputs.findIndex((input) => input.checked);
+      container.style.setProperty("--index", String(index < 0 ? 0 : index));
+      const pill = container.querySelector(".segment-pill");
+      if (pill) pill.hidden = index < 0;
+    }
+    let toastTimer = 0;
+    function toast(text, tone = "ok") {
+      const node = $("toast");
+      if (!node) return;
+      node.textContent = text;
+      node.dataset.tone = tone;
+      node.hidden = false;
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        node.hidden = true;
+      }, tone === "error" ? 4500 : 1800);
+    }
+    const themeKey = "emaoPanelTheme";
+    const systemDark = matchMedia("(prefers-color-scheme: dark)");
+    const themeNames = { light: "\u6D45\u8272", dark: "\u6DF1\u8272" };
+    const readTheme = (value) => value === "light" || value === "dark" ? value : "system";
+    let theme = "system";
+    const effectiveTheme = () => theme === "system" ? systemDark.matches ? "dark" : "light" : theme;
+    function applyTheme(value) {
+      theme = readTheme(value);
+      const mode = effectiveTheme();
+      root.dataset.theme = mode;
+      document.querySelector('meta[name="color-scheme"]')?.setAttribute("content", mode);
+      const button = $("theme");
+      if (button) {
+        const label = `\u5F53\u524D${themeNames[mode]}\uFF0C\u5207\u6362\u81F3${themeNames[mode === "dark" ? "light" : "dark"]}`;
+        button.title = label;
+        button.setAttribute("aria-label", label);
+      }
+      const segments = $("themeSegments");
+      const input = segments?.querySelector(`input[value="${theme}"]`);
+      if (input) input.checked = true;
+      syncSegment(segments);
+    }
+    function cacheTheme() {
+      try {
+        localStorage.setItem(themeKey, theme);
+      } catch {
+      }
+    }
+    try {
+      applyTheme(localStorage.getItem(themeKey));
+    } catch {
+      applyTheme("system");
+    }
+    const themeReady = hasApi ? Promise.resolve(api.storage.local.get(themeKey)).then((saved) => {
+      if (!saved || typeof saved !== "object") return;
+      applyTheme(saved[themeKey]);
+      cacheTheme();
+    }).catch(() => {
+    }) : Promise.resolve();
+    systemDark.addEventListener("change", () => applyTheme(theme));
+    const PREF_KEYS = ["emaoPanelTheme", "emaoDefaultAgent", "emaoDefaults", "emaoCatalogs", "emaoToolDisplay", "emaoFontSize", "emaoDensity", "emaoSharePage"];
+    const DEFAULT_FIELDS = ["model", "thought_level", "mode"];
+    const TOOL_DISPLAY_TEXT = { auto: "\u5B8C\u6210\u540E\u81EA\u52A8\u6536\u8D77", expanded: "\u59CB\u7EC8\u5C55\u5F00", collapsed: "\u59CB\u7EC8\u6536\u8D77" };
+    let storedPrefs = {};
+    const prefs = { defaultAgent: "", defaults: /* @__PURE__ */ Object.create(null), catalogs: /* @__PURE__ */ Object.create(null), fontSize: null, toolDisplay: "auto", density: "normal", sharePage: true };
+    function normalizeMap(value, normalize) {
+      const result = /* @__PURE__ */ Object.create(null);
+      if (!value || typeof value !== "object" || Array.isArray(value)) return result;
+      for (const [key, entry] of Object.entries(value)) {
+        if (!key || !entry || typeof entry !== "object" || Array.isArray(entry)) continue;
+        result[key] = normalize(entry);
+      }
+      return result;
+    }
+    const validDefault = (value) => typeof value === "string" && value !== "" || typeof value === "boolean" || typeof value === "number" && Number.isFinite(value);
+    function normalizeDefaults(value) {
+      return normalizeMap(value, (entry) => Object.fromEntries(
+        DEFAULT_FIELDS.filter((field) => validDefault(entry[field])).map((field) => [field, entry[field]])
+      ));
+    }
+    function normalizeCatalogs(value) {
+      const result = /* @__PURE__ */ Object.create(null);
+      if (!value || typeof value !== "object" || Array.isArray(value)) return result;
+      for (const [key, entry] of Object.entries(value)) if (key && Array.isArray(entry)) result[key] = entry;
+      return result;
+    }
+    function readPrefs(stored) {
+      prefs.defaultAgent = typeof stored.emaoDefaultAgent === "string" ? stored.emaoDefaultAgent : "";
+      prefs.defaults = normalizeDefaults(stored.emaoDefaults);
+      prefs.catalogs = normalizeCatalogs(stored.emaoCatalogs);
+      prefs.fontSize = Number.isInteger(stored.emaoFontSize) && stored.emaoFontSize >= 13 && stored.emaoFontSize <= 18 ? stored.emaoFontSize : null;
+      prefs.toolDisplay = ["auto", "expanded", "collapsed"].includes(stored.emaoToolDisplay) ? stored.emaoToolDisplay : "auto";
+      prefs.density = stored.emaoDensity === "compact" ? "compact" : "normal";
+      prefs.sharePage = typeof stored.emaoSharePage === "boolean" ? stored.emaoSharePage : true;
+    }
+    async function storageGet(keys) {
+      if (!hasApi) return {};
+      const result = await api.storage.local.get(keys);
+      return result && typeof result === "object" ? result : {};
+    }
+    async function loadPrefs() {
+      try {
+        storedPrefs = await storageGet(PREF_KEYS);
+      } catch (error) {
+        toast(`\u8BFB\u53D6\u8BBE\u7F6E\u5931\u8D25\uFF1A${error.message}`, "error");
+        return;
+      }
+      readPrefs(storedPrefs);
+      renderPrefs();
+      renderAgents();
+      renderDefaults();
+      renderDiagnostics();
+    }
+    function onStorageChanged(changes, area) {
+      if (area !== "local") return;
+      let changed = false;
+      for (const [key, change] of Object.entries(changes)) {
+        if (!PREF_KEYS.includes(key) || JSON.stringify(storedPrefs[key]) === JSON.stringify(change.newValue)) continue;
+        if (change.newValue === void 0) delete storedPrefs[key];
+        else storedPrefs[key] = change.newValue;
+        changed = true;
+        if (key === themeKey) {
+          applyTheme(change.newValue);
+          cacheTheme();
+        }
+      }
+      if (!changed) return;
+      readPrefs(storedPrefs);
+      renderPrefs();
+      renderAgents();
+      renderDefaults();
+      renderDiagnostics();
+    }
+    let prefQueue = Promise.resolve();
+    function applyOwnWrite(key, value) {
+      if (value === void 0) delete storedPrefs[key];
+      else storedPrefs[key] = value;
+      readPrefs(storedPrefs);
+      renderPrefs();
+      renderAgents();
+      renderDefaults();
+      renderDiagnostics();
+    }
+    const unsupported = () => Error("\u6B64\u9875\u9762\u9700\u8981\u5728 Emao Browser \u6269\u5C55\u5185\u6253\u5F00\u3002");
+    function commitPref(key, value, label) {
+      const task = prefQueue.then(async () => {
+        if (!hasApi) throw unsupported();
+        if (value === void 0) await api.storage.local.remove(key);
+        else await api.storage.local.set({ [key]: value });
+      });
+      prefQueue = task.catch(() => {
+      });
+      return task.then(() => {
+        applyOwnWrite(key, value);
+        toast(`\u5DF2\u4FDD\u5B58\uFF1A${label}`);
+      }, (error) => {
+        renderPrefs();
+        renderAgents();
+        toast(`\u4FDD\u5B58\u5931\u8D25\uFF1A${error.message}`, "error");
+      });
+    }
+    function commitDefaults(agentId, changes, label) {
+      if (!ID.test(agentId)) return Promise.resolve();
+      const task = prefQueue.then(async () => {
+        if (!hasApi) throw unsupported();
+        const next = { ...normalizeDefaults((await storageGet("emaoDefaults")).emaoDefaults) };
+        const entry = { ...next[agentId] ?? {} };
+        for (const [field, value] of Object.entries(changes)) {
+          if (value === void 0) delete entry[field];
+          else entry[field] = value;
+        }
+        if (Object.keys(entry).length) next[agentId] = entry;
+        else delete next[agentId];
+        await api.storage.local.set({ emaoDefaults: next });
+        return next;
+      });
+      prefQueue = task.catch(() => {
+      });
+      return task.then((next) => {
+        applyOwnWrite("emaoDefaults", next);
+        toast(`\u5DF2\u4FDD\u5B58\uFF1A${label}`);
+      }, (error) => {
+        renderDefaults();
+        toast(`\u4FDD\u5B58\u5931\u8D25\uFF1A${error.message}`, "error");
+      });
+    }
+    let settingsBox;
+    let switches = [];
+    let radios = [];
+    let prefix;
+    let pause;
+    let connect;
+    let copy;
+    let resetDialog;
+    let tabs = [];
+    let sections = [];
+    let status = null;
+    let actionError = "";
+    let pausedPending = false;
+    let settingsQueue = Promise.resolve();
+    let settingsRevision = 0;
+    let pendingSettings = 0;
+    let statusRequest = 0;
+    let copyTimer = 0;
+    let spinTimer = 0;
+    let resetTimer = 0;
+    const send = async (type, params) => {
+      let response;
+      try {
+        response = await api.runtime.sendMessage({ type, ...params });
+      } catch (error) {
+        throw Error(`\u6269\u5C55\u540E\u53F0\u672A\u54CD\u5E94\uFF1A${error.message}`);
+      }
+      if (response?.error) throw Error(response.error);
+      return response;
+    };
+    const normalizePrefix = (value) => Array.from(String(value ?? "").trim()).slice(0, 12).join("").trimEnd() || "AI";
+    function renderErrors() {
+      const message = actionError || status?.lastError || "";
+      for (const node of [$("lastError"), $("connError")]) {
+        setText(node, message);
+        node.hidden = !message;
+      }
+    }
+    function renderStatus(value) {
+      status = value;
+      const key = value.paused ? "paused" : value.connected ? "connected" : "offline";
+      const text = { paused: "\u5DF2\u6682\u505C", connected: "\u5DF2\u8FDE\u63A5", offline: "\u672A\u8FDE\u63A5" }[key];
+      const pill = $("status");
+      pill.dataset.state = key;
+      pill.title = text;
+      pill.setAttribute("aria-label", text);
+      setText($("statusText"), text);
+      const version = value.version ? `v${value.version}` : "";
+      setText($("meta"), ["\u8BBE\u7F6E", value.browserName, version].filter(Boolean).join(" \xB7 "));
+      const id = value.browserId || "";
+      setText($("browserId"), id || "\u2014");
+      $("browserId").title = id;
+      copy.disabled = !id;
+      setText($("connBrowser"), value.browserName || "\u2014");
+      setText($("connVersion"), version || "\u2014");
+      $("identitiesRow").hidden = !["firefox", "camoufox"].includes(value.adapter);
+      setText($("identities"), String(value.identitiesCount ?? 0));
+      setText($("connPaused"), value.paused ? "\u5DF2\u6682\u505C" : "\u6B63\u5E38");
+      const conn = $("connState");
+      conn.dataset.state = key;
+      setText(conn, text);
+      const automation = $("automationState");
+      automation.dataset.state = key;
+      setText(automation, { paused: "\u7F51\u9875\u64CD\u4F5C\u5DF2\u6682\u505C", connected: "\u7F51\u9875\u64CD\u4F5C\u6B63\u5E38", offline: "\u672A\u8FDE\u63A5" }[key]);
+      setText($("automationHintText"), {
+        paused: "\u7F51\u9875\u64CD\u4F5C\u5DF2\u6682\u505C\uFF0CAgent \u7684\u9875\u9762\u64CD\u4F5C\u4F1A\u7B49\u5F85\u4F60\u6062\u590D\u3002",
+        connected: "\u6682\u505C\u540E\uFF0C\u6240\u6709 Agent \u7684\u7F51\u9875\u64CD\u4F5C\u7ACB\u5373\u505C\u6B62\uFF0C\u76F4\u5230\u4F60\u6062\u590D\u3002",
+        offline: "\u672A\u8FDE\u63A5\u5230\u672C\u673A\u670D\u52A1\uFF0C\u6682\u65F6\u65E0\u6CD5\u6682\u505C\u6216\u6062\u590D\u3002"
+      }[key]);
+      $("toConnection").hidden = key !== "offline";
+      setText(pause, value.paused ? "\u6062\u590D\u7F51\u9875\u64CD\u4F5C" : "\u6682\u505C\u7F51\u9875\u64CD\u4F5C");
+      pause.disabled = pausedPending || !value.settings;
+      renderErrors();
+      renderFeatures(value.features);
+      const names = Array.isArray(value.capabilities) ? [.../* @__PURE__ */ new Set(["browsers", "batch", ...value.capabilities])] : [];
+      $("toolList").hidden = !names.length;
+      setText($("toolNames"), names.join(" \xB7 "));
+      renderDiagnostics();
+    }
+    function renderSettings(settings) {
+      $("taskIdleMinutes").value = String(settings.taskIdleMinutes ?? 15);
+      for (const input of switches) input.checked = Boolean(settings[input.id]);
+      for (const input of radios) input.checked = String(settings[input.name]) === input.value;
+      if (document.activeElement !== prefix) prefix.value = settings.groupPrefix ?? "";
+      for (const segments of settingsBox.querySelectorAll(".segments")) syncSegment(segments);
+      settingsBox.disabled = false;
+    }
+    async function refresh() {
+      const request = ++statusRequest;
+      const revision = settingsRevision;
+      try {
+        const value = await send("status");
+        if (!value?.settings) throw Error("\u6269\u5C55\u540E\u53F0\u672A\u8FD4\u56DE\u8BBE\u7F6E\u3002");
+        if (request !== statusRequest) return;
+        renderStatus(value);
+        if (!pendingSettings && revision === settingsRevision) renderSettings(value.settings);
+      } catch (error) {
+        if (request === statusRequest) renderStatus({ ...status, connected: false, lastError: error.message });
+      }
+    }
+    function writeSettings(type, params) {
+      const revision = ++settingsRevision;
+      pendingSettings++;
+      const write = settingsQueue.then(async () => {
+        const result = await send(type, params);
+        if (!result?.settings) throw Error("\u6269\u5C55\u540E\u53F0\u672A\u4FDD\u5B58\u8BBE\u7F6E\u3002");
+        if (revision === settingsRevision) renderSettings(result.settings);
+        actionError = "";
+        return true;
+      }).catch((error) => {
+        actionError = error.message;
+        return false;
+      }).finally(() => {
+        pendingSettings--;
+        renderErrors();
+      });
+      settingsQueue = write;
+      return write;
+    }
+    const save = (key, value) => writeSettings("setSettings", { settings: { [key]: value } });
+    function wireAutomation() {
+      $("taskIdleMinutes").addEventListener("change", (event) => {
+        void save("taskIdleMinutes", Number(event.target.value));
+      });
+      for (const input of switches) input.addEventListener("change", () => {
+        void save(input.id, input.checked);
+      });
+      for (const input of radios) input.addEventListener("change", () => {
+        if (input.checked) void save(input.name, input.name === "defaultNewTabFront" ? input.value === "true" : input.value);
+      });
+      const savePrefix = () => {
+        if (Array.from(prefix.value.trim()).length > 12) prefix.value = normalizePrefix(prefix.value);
+        void save("groupPrefix", prefix.value);
+      };
+      prefix.addEventListener("input", (event) => {
+        if (!event.isComposing) savePrefix();
+      });
+      prefix.addEventListener("compositionend", savePrefix);
+      prefix.addEventListener("blur", () => {
+        prefix.value = normalizePrefix(prefix.value);
+      });
+      $("reset").addEventListener("click", () => {
+        resetDialog.returnValue = "";
+        resetDialog.showModal();
+      });
+      resetDialog.addEventListener("close", async () => {
+        if (resetDialog.returnValue !== "reset" || !await writeSettings("resetSettings")) return;
+        clearTimeout(resetTimer);
+        $("resetFeedback").textContent = "\u5DF2\u8FD8\u539F";
+        resetTimer = setTimeout(() => {
+          $("resetFeedback").textContent = "";
+        }, 1800);
+      });
+      pause.addEventListener("click", async () => {
+        pausedPending = pause.disabled = true;
+        try {
+          await send("setPaused", { paused: !status?.paused });
+          actionError = "";
+        } catch (error) {
+          actionError = error.message;
+        } finally {
+          pausedPending = false;
+          await refresh();
+        }
+      });
+      connect.addEventListener("click", async () => {
+        clearTimeout(spinTimer);
+        connect.classList.add("spinning");
+        spinTimer = setTimeout(() => connect.classList.remove("spinning"), 500);
+        try {
+          await send("reconnect");
+          actionError = "";
+        } catch (error) {
+          actionError = error.message;
+        }
+        await refresh();
+      });
+      copy.addEventListener("click", async () => {
+        if (!status?.browserId) return;
+        try {
+          await navigator.clipboard.writeText(status.browserId);
+          clearTimeout(copyTimer);
+          copy.classList.add("copied");
+          toast("\u5DF2\u590D\u5236\u6D4F\u89C8\u5668 ID");
+          copyTimer = setTimeout(() => copy.classList.remove("copied"), 1200);
+        } catch (error) {
+          toast(`\u590D\u5236\u5931\u8D25\uFF1A${error.message}`, "error");
+        }
+      });
+      $("copyDiagnostics").addEventListener("click", async () => {
+        try {
+          await navigator.clipboard.writeText(diagnosticsText());
+          toast("\u5DF2\u590D\u5236\u8BCA\u65AD\u4FE1\u606F");
+        } catch {
+          toast("\u590D\u5236\u5931\u8D25\uFF0C\u8BF7\u624B\u52A8\u9009\u62E9\u4E0B\u65B9\u6587\u672C\u590D\u5236\u3002", "error");
+        }
+      });
+      $("openAgent").addEventListener("click", async () => {
+        try {
+          if (api?.sidebarAction?.open) await api.sidebarAction.open();
+          else if (api?.sidePanel?.open) await api.sidePanel.open({ windowId: (await api.windows.getCurrent()).id });
+          else throw Error("\u5F53\u524D\u6D4F\u89C8\u5668\u672A\u63D0\u4F9B\u4FA7\u680F\u3002");
+        } catch (error) {
+          toast(`\u65E0\u6CD5\u6253\u5F00\u4FA7\u680F\uFF1A${error.message}`, "error");
+        }
+      });
+      $("toConnection").addEventListener("click", () => selectTab("connection", true));
+    }
+    const FEATURES = [
+      ["tabGroups", "\u6807\u7B7E\u5206\u7EC4", "\u628A Agent \u64CD\u4F5C\u7684\u9875\u9762\u5F52\u5165\u540C\u4E00\u4E2A\u6807\u7B7E\u7EC4"],
+      ["overlay", "\u64CD\u4F5C\u8F68\u8FF9", "\u5728\u9875\u9762\u4E0A\u663E\u793A\u865A\u62DF\u9F20\u6807\u4E0E\u64CD\u4F5C\u8FC7\u7A0B"],
+      ["taskTabs", "\u4EFB\u52A1\u9875", "\u533A\u5206 Agent \u7684\u4EFB\u52A1\u9875\u4E0E\u7528\u6237\u539F\u6709\u9875\u9762"]
+    ];
+    let featuresKey = "";
+    function renderFeatures(features) {
+      const known = features && typeof features === "object" && !Array.isArray(features) ? features : null;
+      const key = JSON.stringify(known);
+      if (key === featuresKey) return;
+      featuresKey = key;
+      $("featureList").replaceChildren(...FEATURES.map(([name, title, sub]) => {
+        const [label, tone] = !known ? ["\u8BFB\u53D6\u4E2D", ""] : known[name] ? ["\u53EF\u7528", "green"] : ["\u4E0D\u53EF\u7528", ""];
+        return h(
+          "li",
+          {},
+          h("span", { class: "row-text" }, h("span", { class: "row-title" }, title), h("span", { class: "row-sub" }, sub)),
+          h("span", { class: `badge ${tone}` }, label)
+        );
+      }));
+    }
+    function diagnosticsText() {
+      const agentsText = agents.loading ? "\u8BFB\u53D6\u4E2D" : agents.error ? "\u8BFB\u53D6\u5931\u8D25" : String(agents.list.length);
+      return [
+        "Emao Browser \u8BCA\u65AD",
+        `\u6269\u5C55\u7248\u672C\uFF1A${status?.version || "\u2014"}`,
+        `\u6D4F\u89C8\u5668\uFF1A${status?.browserName || "\u2014"}`,
+        `\u9002\u914D\u5668\uFF1A${status?.adapter || "\u2014"}`,
+        `\u8FDE\u63A5\uFF1A${!status ? "\u8BFB\u53D6\u4E2D" : status.connected ? "\u5DF2\u8FDE\u63A5" : "\u672A\u8FDE\u63A5"}`,
+        `\u6D4F\u89C8\u5668 ID\uFF1A${status?.browserId || "\u2014"}`,
+        `\u7F51\u9875\u64CD\u4F5C\uFF1A${status?.paused ? "\u5DF2\u6682\u505C" : "\u6B63\u5E38"}`,
+        `\u5DF2\u63A5\u5165 Agent\uFF1A${agentsText}`,
+        `\u9ED8\u8BA4 Agent\uFF1A${prefs.defaultAgent || "\u672A\u8BBE\u7F6E"}`,
+        `\u6700\u8FD1\u9519\u8BEF\uFF1A${actionError || status?.lastError || "\u65E0"}`
+      ].join("\n");
+    }
+    function renderDiagnostics() {
+      setText($("diagnostics"), diagnosticsText());
+    }
+    const agents = { list: [], loading: true, error: "", unavailable: false, tests: /* @__PURE__ */ new Map() };
+    const registry = { items: [], loading: false, error: "", searched: false };
+    const REGISTRY_LIMIT = 50;
+    async function manage(operation, params = {}) {
+      if (!hasApi) throw unsupported();
+      let result;
+      try {
+        result = await api.runtime.sendNativeMessage("com.emaostudio.browser", { action: "manage_agents", operation, ...params });
+      } catch (error) {
+        const failure = Error(`\u65E0\u6CD5\u8FDE\u63A5\u672C\u673A\u670D\u52A1\uFF1A${error.message}`);
+        failure.unavailable = true;
+        throw failure;
+      }
+      if (!result || typeof result !== "object") throw Error("\u672C\u673A\u670D\u52A1\u6CA1\u6709\u8FD4\u56DE\u7ED3\u679C\u3002");
+      if (!result.ok) throw Error(result.error || "\u672C\u673A\u670D\u52A1\u6267\u884C\u5931\u8D25\u3002");
+      return result;
+    }
+    const quote = (value) => /[\s"']/.test(value) ? `"${value.replace(/"/g, '\\"')}"` : value;
+    const formatCommand = (command, args = []) => [command, ...args].filter(Boolean).map(quote).join(" ");
+    const cli = (...parts) => parts.filter(Boolean).map(quote).join(" ");
+    function normalizeAgent(raw) {
+      if (!raw || typeof raw !== "object" || typeof raw.id !== "string" || !ID.test(raw.id)) return null;
+      return {
+        id: raw.id,
+        name: typeof raw.name === "string" && raw.name.trim() ? raw.name.trim() : raw.id,
+        command: typeof raw.command === "string" ? raw.command : "",
+        args: Array.isArray(raw.args) ? raw.args.filter((arg) => typeof arg === "string") : [],
+        description: typeof raw.description === "string" ? raw.description : "",
+        removable: raw.removable === true
+      };
+    }
+    function normalizeRegistryEntry(raw) {
+      if (!raw || typeof raw !== "object" || typeof raw.id !== "string" || !ID.test(raw.id)) return null;
+      const text = (value) => typeof value === "string" ? value : "";
+      return {
+        id: raw.id,
+        name: text(raw.name).trim() || raw.id,
+        version: text(raw.version),
+        description: text(raw.description),
+        distribution: Array.isArray(raw.distribution) ? raw.distribution.filter((item) => typeof item === "string") : [],
+        installable: raw.installable === true,
+        package: text(raw.package),
+        hint: text(raw.hint)
+      };
+    }
+    async function loadAgents() {
+      agents.loading = true;
+      agents.error = "";
+      agents.unavailable = false;
+      renderAgents();
+      try {
+        const result = await manage("list");
+        const seen = /* @__PURE__ */ new Set();
+        agents.list = [];
+        for (const raw of Array.isArray(result.agents) ? result.agents : []) {
+          const agent = normalizeAgent(raw);
+          if (!agent || seen.has(agent.id.toLowerCase())) continue;
+          seen.add(agent.id.toLowerCase());
+          agents.list.push(agent);
+        }
+        for (const id of [...agents.tests.keys()]) if (!agents.list.some((agent) => agent.id === id)) agents.tests.delete(id);
+      } catch (error) {
+        agents.list = [];
+        agents.error = error.message;
+        agents.unavailable = error.unavailable === true;
+      }
+      agents.loading = false;
+      renderAgents();
+      renderDefaults();
+      renderRegistry();
+      renderDiagnostics();
+    }
+    const CAPABILITY_LABELS = {
+      loadSession: "\u63A5\u7EED\u4F1A\u8BDD",
+      "sessionCapabilities.list": "\u4F1A\u8BDD\u5217\u8868",
+      "sessionCapabilities.resume": "\u6062\u590D\u4F1A\u8BDD",
+      "promptCapabilities.image": "\u56FE\u7247\u8F93\u5165",
+      "promptCapabilities.audio": "\u97F3\u9891\u8F93\u5165",
+      "promptCapabilities.embeddedContext": "\u5185\u5D4C\u4E0A\u4E0B\u6587",
+      "mcpCapabilities.http": "MCP HTTP",
+      "mcpCapabilities.sse": "MCP SSE"
+    };
+    function describeCapabilities(value) {
+      if (Array.isArray(value)) return value.filter((item) => typeof item === "string" && item).slice(0, 12);
+      if (!value || typeof value !== "object") return [];
+      const found = [];
+      const walk = (node, prefix2, depth) => {
+        if (depth > 3) return;
+        for (const [key, item] of Object.entries(node)) {
+          const path = prefix2 ? `${prefix2}.${key}` : key;
+          if (item && typeof item === "object" && !Array.isArray(item)) {
+            if (Object.keys(item).length) walk(item, path, depth + 1);
+            else found.push(CAPABILITY_LABELS[path] ?? path);
+          } else if (item !== false && item !== null && item !== void 0) found.push(CAPABILITY_LABELS[path] ?? path);
+        }
+      };
+      walk(value, "", 0);
+      return [...new Set(found)].slice(0, 12);
+    }
+    const authMethodName = (method) => (typeof method === "string" ? method : method?.name || method?.id || "").trim();
+    function testResult(test) {
+      if (test.loading) return h("p", { class: "result", role: "status" }, "\u6B63\u5728\u6D4B\u8BD5 ACP \u8FDE\u63A5\u2026");
+      if (test.error) {
+        return h(
+          "div",
+          { class: "result", "data-tone": "error", role: "status" },
+          h("div", { class: "result-head" }, icon(ALERT), h("strong", {}, "\u8FDE\u63A5\u5931\u8D25")),
+          h("p", {}, test.error)
+        );
+      }
+      const capabilities = describeCapabilities(test.capabilities);
+      const methods = (Array.isArray(test.authMethods) ? test.authMethods : []).map(authMethodName).filter(Boolean);
+      return h(
+        "div",
+        { class: "result", "data-tone": "ok", role: "status" },
+        h("div", { class: "result-head" }, icon(CHECK), h("strong", {}, "ACP \u8FDE\u63A5\u6210\u529F")),
+        capabilities.length ? h("ul", { class: "chips" }, capabilities.map((item) => h("li", { class: "chip" }, item))) : h("p", {}, "Agent \u6CA1\u6709\u62A5\u544A\u989D\u5916\u80FD\u529B\u3002"),
+        h("p", {}, methods.length ? `Agent \u58F0\u660E\u7684\u767B\u5F55\u65B9\u5F0F\uFF1A${methods.join("\u3001")}\u3002` : "Agent \u6CA1\u6709\u58F0\u660E\u767B\u5F55\u65B9\u5F0F\u3002"),
+        h("p", { class: "result-note" }, "\u6D4B\u8BD5\u53EA\u9A8C\u8BC1 ACP \u8FDE\u63A5\uFF0C\u4E0D\u4EE3\u8868\u5DF2\u767B\u5F55\u3002")
+      );
+    }
+    function agentRow(agent) {
+      const isDefault = prefs.defaultAgent === agent.id;
+      const test = agents.tests.get(agent.id);
+      const command = formatCommand(agent.command, agent.args);
+      return h(
+        "li",
+        { class: "item" },
+        h(
+          "div",
+          { class: "item-main" },
+          h(
+            "div",
+            { class: "item-title" },
+            h("span", { class: "item-name" }, agent.name),
+            isDefault ? h("span", { class: "badge accent" }, "\u9ED8\u8BA4") : null,
+            agent.removable ? null : h("span", { class: "badge", title: "\u7531\u672C\u673A PATH \u81EA\u52A8\u53D1\u73B0\uFF0C\u4E0D\u5728 agents.json \u4E2D" }, "\u81EA\u52A8\u53D1\u73B0")
+          ),
+          h(
+            "div",
+            { class: "item-sub" },
+            h("span", { class: "mono" }, agent.id),
+            command ? h("code", { class: "command" }, command) : null
+          ),
+          agent.description ? h("p", { class: "item-desc" }, agent.description) : null
+        ),
+        h(
+          "div",
+          { class: "actions item-actions" },
+          isDefault ? null : h("button", { class: "button small", type: "button", on: { click: () => {
+            void commitPref("emaoDefaultAgent", agent.id, "\u9ED8\u8BA4 Agent");
+          } } }, "\u8BBE\u4E3A\u9ED8\u8BA4"),
+          h("button", { class: "button small", type: "button", disabled: test?.loading === true, on: { click: () => {
+            void testAgent(agent);
+          } } }, test?.loading ? "\u6D4B\u8BD5\u4E2D\u2026" : "\u6D4B\u8BD5\u8FDE\u63A5"),
+          agent.removable ? h("button", { class: "button small danger", type: "button", on: { click: () => confirmRemove(agent) } }, "\u79FB\u9664") : null
+        ),
+        test ? testResult(test) : null
+      );
+    }
+    function renderAgents() {
+      const list = $("agentList");
+      const retry = () => h("button", { class: "button small", type: "button", on: { click: () => {
+        void loadAgents();
+      } } }, "\u91CD\u8BD5");
+      if (agents.loading) list.replaceChildren(h("li", { class: "state" }, "\u6B63\u5728\u8BFB\u53D6\u5DF2\u63A5\u5165\u7684 Agent\u2026"));
+      else if (agents.error) {
+        list.replaceChildren(h(
+          "li",
+          { class: "state", "data-tone": "error" },
+          h("span", {}, `${agents.error}${agents.unavailable ? " \u8BF7\u786E\u8BA4\u672C\u673A Emao Browser \u670D\u52A1\u5DF2\u5B89\u88C5\u5E76\u6B63\u5728\u8FD0\u884C\u3002" : ""}`),
+          retry()
+        ));
+      } else if (!agents.list.length) list.replaceChildren(h("li", { class: "state" }, "\u8FD8\u6CA1\u6709\u63A5\u5165\u7684 Agent\u3002\u53EF\u4EE5\u5728\u4E0B\u65B9\u6DFB\u52A0\u672C\u5730 Agent\uFF0C\u6216\u4ECE ACP \u6CE8\u518C\u8868\u5B89\u88C5\u3002"));
+      else list.replaceChildren(...agents.list.map(agentRow));
+      const hint = $("agentDefaultHint");
+      const id = prefs.defaultAgent;
+      const missing = Boolean(id) && !agents.loading && !agents.error && !agents.list.some((agent) => agent.id === id);
+      hint.hidden = !missing;
+      if (missing) {
+        hint.replaceChildren(
+          h("span", {}, `\u9ED8\u8BA4 Agent\u201C${id}\u201D\u4E0D\u5728\u5DF2\u63A5\u5165\u5217\u8868\u4E2D\u3002`),
+          h("button", { class: "link-button", type: "button", on: { click: () => {
+            void commitPref("emaoDefaultAgent", void 0, "\u9ED8\u8BA4 Agent");
+          } } }, "\u6E05\u9664\u9ED8\u8BA4\u8BBE\u7F6E")
+        );
+      }
+    }
+    async function testAgent(agent) {
+      agents.tests.set(agent.id, { loading: true });
+      renderAgents();
+      try {
+        const result = await manage("test", { id: agent.id });
+        agents.tests.set(agent.id, { loading: false, capabilities: result.capabilities, authMethods: result.authMethods });
+      } catch (error) {
+        agents.tests.set(agent.id, { loading: false, error: error.message });
+      }
+      renderAgents();
+    }
+    let pendingRun = null;
+    function confirmRun({ title, description, command, note = "", confirmLabel, danger = false, run }) {
+      const dialog = $("confirmDialog");
+      if (dialog.open) return;
+      $("confirmTitle").textContent = title;
+      $("confirmDescription").textContent = description;
+      $("confirmCommand").textContent = command;
+      $("confirmNote").textContent = note;
+      $("confirmNote").hidden = !note;
+      $("confirmRun").textContent = confirmLabel;
+      $("confirmRun").className = danger ? "button danger" : "button primary";
+      pendingRun = run;
+      dialog.returnValue = "";
+      dialog.showModal();
+    }
+    async function runManage(operation, params, messageNode, describe) {
+      showMessage(messageNode, "info", "\u6B63\u5728\u6267\u884C\u2026");
+      try {
+        const result = await manage(operation, params);
+        showMessage(messageNode, "ok", typeof result.note === "string" && result.note ? result.note : describe(result));
+        await loadAgents();
+        return result;
+      } catch (error) {
+        showMessage(messageNode, "error", error.message);
+        return null;
+      }
+    }
+    function confirmRemove(agent) {
+      confirmRun({
+        title: `\u79FB\u9664 Agent\u201C${agent.name}\u201D\uFF1F`,
+        description: "\u5C06\u4ECE\u672C\u673A agents.json \u4E2D\u79FB\u9664\u8BE5 Agent\u3002\u5DF2\u6709\u7684\u5BF9\u8BDD\u8BB0\u5F55\u4E0D\u4F1A\u88AB\u5220\u9664\u3002",
+        command: cli("emao-browser", "agents", "remove", agent.id),
+        confirmLabel: "\u79FB\u9664",
+        danger: true,
+        run: async () => {
+          const result = await runManage("remove", { id: agent.id }, $("agentMessage"), () => `\u5DF2\u79FB\u9664\u201C${agent.id}\u201D\u3002`);
+          if (!result) return;
+          if (prefs.defaultAgent === agent.id) await commitPref("emaoDefaultAgent", void 0, "\u9ED8\u8BA4 Agent");
+          agents.tests.delete(agent.id);
+          renderAgents();
+        }
+      });
+    }
+    function readAddForm() {
+      const command = $("addCommand").value.trim();
+      return {
+        id: $("addId").value.trim(),
+        // The native host removes one matching pair of surrounding quotes, so do the same here.
+        command: command.length > 1 && command.startsWith('"') && command.endsWith('"') ? command.slice(1, -1) : command,
+        args: $("addArgs").value.split(/\r?\n/).map((line) => line.trim()).filter(Boolean)
+      };
+    }
+    function updateAddPreview() {
+      const { id, command, args } = readAddForm();
+      $("addPreview").textContent = cli("emao-browser", "agents", "add", id || "<id>", command || "<\u53EF\u6267\u884C\u6587\u4EF6>", ...args);
+    }
+    function requestAdd() {
+      const { id, command, args } = readAddForm();
+      const message = $("addMessage");
+      if (!ID.test(id)) return showMessage(message, "error", "Agent ID \u65E0\u6548\uFF1A\u53EA\u5141\u8BB8\u5B57\u6BCD\u3001\u6570\u5B57\u3001\u70B9\u3001\u4E0B\u5212\u7EBF\u548C\u77ED\u6A2A\u7EBF\uFF0C\u6700\u957F 64 \u4E2A\u5B57\u7B26\u3002");
+      if (!command) return showMessage(message, "error", "\u8BF7\u586B\u5199\u53EF\u6267\u884C\u6587\u4EF6\u3002");
+      message.hidden = true;
+      confirmRun({
+        title: `\u6DFB\u52A0 Agent\u201C${id}\u201D\uFF1F`,
+        description: `\u5C06\u628A\u201C${id}\u201D\u5199\u5165\u672C\u673A agents.json\u3002\u542F\u52A8\u547D\u4EE4\uFF1A${formatCommand(command, args)}`,
+        command: cli("emao-browser", "agents", "add", id, command, ...args),
+        confirmLabel: "\u6DFB\u52A0",
+        run: async () => {
+          const result = await runManage("add", { id, command, args }, message, () => `\u5DF2\u6DFB\u52A0\u201C${id}\u201D\u3002`);
+          if (!result) return;
+          $("addId").value = "";
+          $("addCommand").value = "";
+          $("addArgs").value = "";
+          updateAddPreview();
+        }
+      });
+    }
+    function registryRow(entry) {
+      const installed = agents.list.some((agent) => agent.id.toLowerCase() === entry.id.toLowerCase());
+      return h(
+        "li",
+        { class: "item" },
+        h(
+          "div",
+          { class: "item-main" },
+          h(
+            "div",
+            { class: "item-title" },
+            h("span", { class: "item-name" }, entry.name),
+            entry.version ? h("span", { class: "badge" }, entry.version) : null,
+            installed ? h("span", { class: "badge green" }, "\u5DF2\u63A5\u5165") : null
+          ),
+          h(
+            "div",
+            { class: "item-sub" },
+            h("span", { class: "mono" }, entry.id),
+            entry.package ? h("code", { class: "command" }, entry.package) : null
+          ),
+          entry.description ? h("p", { class: "item-desc" }, entry.description) : null,
+          entry.distribution.length ? h("ul", { class: "chips" }, entry.distribution.map((item) => h("li", { class: "chip" }, item))) : null,
+          !entry.installable && entry.hint ? h("p", { class: "item-desc" }, entry.hint) : null
+        ),
+        entry.installable && !installed ? h(
+          "div",
+          { class: "actions item-actions" },
+          h("button", { class: "button small", type: "button", disabled: agents.unavailable, on: { click: () => confirmInstall(entry) } }, "\u5B89\u88C5")
+        ) : null
+      );
+    }
+    function renderRegistry() {
+      const stateNode = $("registryState");
+      const list = $("registryList");
+      $("registrySearch").disabled = registry.loading;
+      stateNode.dataset.tone = registry.error ? "error" : "";
+      if (registry.loading) {
+        stateNode.textContent = "\u6B63\u5728\u67E5\u8BE2\u6CE8\u518C\u8868\u2026";
+        list.replaceChildren();
+        return;
+      }
+      if (registry.error) {
+        stateNode.textContent = `\u67E5\u8BE2\u5931\u8D25\uFF1A${registry.error}`;
+        list.replaceChildren();
+        return;
+      }
+      if (!registry.searched) {
+        stateNode.textContent = "\u4ECE\u5B98\u65B9 ACP \u6CE8\u518C\u8868\u67E5\u627E\u53EF\u63A5\u5165\u7684 Agent\u3002\u67E5\u8BE2\u4F1A\u8BBF\u95EE\u7F51\u7EDC\u3002";
+        list.replaceChildren();
+        return;
+      }
+      if (!registry.items.length) {
+        stateNode.textContent = "\u6CA1\u6709\u5339\u914D\u7684\u6761\u76EE\u3002";
+        list.replaceChildren();
+        return;
+      }
+      const shown = registry.items.slice(0, REGISTRY_LIMIT);
+      stateNode.textContent = shown.length < registry.items.length ? `\u627E\u5230 ${registry.items.length} \u4E2A\u6761\u76EE\uFF0C\u4EC5\u663E\u793A\u524D ${shown.length} \u4E2A\uFF0C\u8BF7\u7528\u5173\u952E\u8BCD\u7F29\u5C0F\u8303\u56F4\u3002` : `\u627E\u5230 ${registry.items.length} \u4E2A\u6761\u76EE\u3002`;
+      list.replaceChildren(...shown.map(registryRow));
+    }
+    async function searchRegistry() {
+      if (registry.loading) return;
+      const query = $("registryQuery").value.trim();
+      registry.loading = true;
+      registry.error = "";
+      registry.searched = true;
+      $("registryMessage").hidden = true;
+      renderRegistry();
+      try {
+        const result = await manage("registry", query ? { query } : {});
+        registry.items = (Array.isArray(result.agents) ? result.agents : []).map(normalizeRegistryEntry).filter(Boolean);
+      } catch (error) {
+        registry.items = [];
+        registry.error = error.message;
+      }
+      registry.loading = false;
+      renderRegistry();
+    }
+    function confirmInstall(entry) {
+      confirmRun({
+        title: `\u5B89\u88C5\u201C${entry.name}\u201D\uFF1F`,
+        description: "\u5C06\u628A\u8BE5 Agent \u5199\u5165\u672C\u673A agents.json\u3002\u9996\u6B21\u542F\u52A8\u65F6\uFF0Cnpx \u4F1A\u6309\u56FA\u5B9A\u7248\u672C\u4E0B\u8F7D\u5E76\u8FD0\u884C\u5B83\u7684\u5305\u3002",
+        command: cli("emao-browser", "agents", "install", entry.id),
+        note: entry.package ? `\u5305\uFF1A${entry.package}` : "",
+        confirmLabel: "\u5B89\u88C5",
+        run: () => runManage("install", { id: entry.id }, $("registryMessage"), () => `\u5DF2\u5B89\u88C5\u201C${entry.id}\u201D\u3002`)
+      });
+    }
+    function wireAgents() {
+      $("confirmDialog").addEventListener("close", () => {
+        const run = pendingRun;
+        pendingRun = null;
+        if ($("confirmDialog").returnValue === "run" && run) void run();
+      });
+      $("refreshAgents").addEventListener("click", () => {
+        void loadAgents();
+      });
+      for (const id of ["addId", "addCommand", "addArgs"]) $(id).addEventListener("input", updateAddPreview);
+      $("addAgent").addEventListener("click", requestAdd);
+      $("registryForm").addEventListener("submit", (event) => {
+        event.preventDefault();
+        void searchRegistry();
+      });
+      updateAddPreview();
+    }
+    const FIELDS = [
+      { key: "model", label: "\u6A21\u578B", select: "defaultModel", sub: "defaultModelSub", hint: "\u65B0\u5BF9\u8BDD\u5F00\u59CB\u65F6\u4F7F\u7528\u7684\u6A21\u578B\u3002" },
+      { key: "thought_level", label: "\u601D\u8003\u7B49\u7EA7", select: "defaultThought", sub: "defaultThoughtSub", hint: "\u65B0\u5BF9\u8BDD\u5F00\u59CB\u65F6\u7684\u601D\u8003\u6DF1\u5EA6\u3002" },
+      { key: "mode", label: "\u6A21\u5F0F", select: "defaultMode", sub: "defaultModeSub", hint: "\u65B0\u5BF9\u8BDD\u5F00\u59CB\u65F6\u7684\u6267\u884C\u6A21\u5F0F\u3002" }
+    ];
+    let defaultsAgent = "";
+    let defaultsTouched = false;
+    let renderedAgent = "";
+    let renderedValues = {};
+    function resolveDefaultsAgent() {
+      const ids = agents.list.map((agent) => agent.id);
+      if (defaultsTouched && ID.test(defaultsAgent) && (ids.includes(defaultsAgent) || defaultsAgent === prefs.defaultAgent)) return defaultsAgent;
+      if (ID.test(prefs.defaultAgent) && (ids.includes(prefs.defaultAgent) || !ids.length)) return prefs.defaultAgent;
+      return ids[0] ?? "";
+    }
+    function catalogFor(agentId) {
+      const list = agentId ? prefs.catalogs[agentId] : null;
+      if (!Array.isArray(list)) return null;
+      const options = list.filter((option) => option && typeof option === "object" && !Array.isArray(option));
+      return options.length ? options : null;
+    }
+    function optionValues(option) {
+      return choices(option).map(({ value, name = String(value), group }) => ({
+        value,
+        label: group && group !== name ? `${group} / ${name}` : name
+      }));
+    }
+    function catalogFields(catalog) {
+      const fields = {};
+      for (const field of FIELDS) {
+        const option = catalog.find((item) => categoryOf(item) === field.key && optionValues(item).length);
+        if (option) fields[field.key] = option;
+      }
+      return fields;
+    }
+    const agentLabel = (id) => agents.list.find((agent) => agent.id === id)?.name ?? id;
+    function renderDefaults() {
+      const agentId = resolveDefaultsAgent();
+      const select = $("defaultsAgent");
+      const options = agents.list.map((agent) => h("option", { value: agent.id }, `${agent.name} \xB7 ${agent.id}`));
+      if (!agents.list.length && ID.test(prefs.defaultAgent)) options.push(h("option", { value: prefs.defaultAgent }, `${prefs.defaultAgent}\uFF08\u672A\u63A5\u5165\uFF09`));
+      if (!options.length) options.push(h("option", { value: "" }, "\u6CA1\u6709\u53EF\u7528\u7684 Agent"));
+      select.replaceChildren(...options);
+      select.value = options.some((option) => option.value === agentId) ? agentId : options[0].value;
+      select.disabled = !agents.list.length;
+      setText($("defaultsAgentSub"), agents.list.length ? "\u4E3A\u54EA\u4E2A Agent \u8BBE\u7F6E\u9ED8\u8BA4\u503C" : "\u65E0\u6CD5\u8BFB\u53D6\u5DF2\u63A5\u5165\u7684 Agent");
+      const catalog = catalogFor(agentId);
+      const fields = catalog ? catalogFields(catalog) : {};
+      const saved = agentId ? prefs.defaults[agentId] ?? {} : {};
+      const summary = [];
+      const values = {};
+      let stale = false;
+      for (const field of FIELDS) {
+        const node = $(field.select);
+        const option = fields[field.key];
+        const choices2 = option ? optionValues(option) : [];
+        const value = saved[field.key];
+        const index = choices2.findIndex((item) => item.value === value);
+        const items = [h("option", { value: "" }, "\u8DDF\u968F Agent")];
+        if (value !== void 0 && index < 0) items.push(h("option", { value: "saved" }, `\u5DF2\u4FDD\u5B58\uFF1A${String(value)}\uFF08\u5F53\u524D\u4E0D\u53EF\u7528\uFF09`));
+        choices2.forEach((item, position) => items.push(h("option", { value: String(position) }, item.label)));
+        node.replaceChildren(...items);
+        node.value = value === void 0 ? "" : index < 0 ? "saved" : String(index);
+        node.disabled = !agentId || !option;
+        values[field.key] = choices2;
+        if (catalog && value !== void 0 && index < 0) stale = true;
+        setText($(field.sub), !agentId ? "\u8BF7\u5148\u9009\u62E9 Agent\u3002" : !catalog ? "\u5C1A\u672A\u83B7\u53D6\u6A21\u578B\u5217\u8868\u3002" : !option ? "\u8BE5 Agent \u6CA1\u6709\u63D0\u4F9B\u8FD9\u9879\u914D\u7F6E\u3002" : typeof option.description === "string" && option.description ? option.description : field.hint);
+        summary.push(`${field.label}\uFF1A${value === void 0 ? "\u8DDF\u968F Agent" : index < 0 ? String(value) : choices2[index].label}`);
+      }
+      renderedAgent = agentId;
+      renderedValues = values;
+      $("defaultsNotice").hidden = !(agentId && !catalog);
+      $("defaultsWarning").hidden = !stale;
+      $("defaultsReset").disabled = !agentId || !Object.keys(saved).length;
+      setText($("defaultsSummary"), agentId ? `${agentLabel(agentId)} \xB7 ${summary.join(" \xB7 ")}` : "\u9009\u62E9 Agent \u540E\u53EF\u4EE5\u8BBE\u7F6E\u9ED8\u8BA4\u503C\u3002");
+    }
+    function wireDefaults() {
+      $("defaultsAgent").addEventListener("change", (event) => {
+        defaultsAgent = event.target.value;
+        defaultsTouched = true;
+        renderDefaults();
+      });
+      for (const field of FIELDS) {
+        $(field.select).addEventListener("change", (event) => {
+          const agentId = resolveDefaultsAgent();
+          const raw = event.target.value;
+          const picked = raw === "" ? void 0 : renderedValues[field.key]?.[Number(raw)]?.value;
+          if (!agentId || agentId !== renderedAgent || raw === "saved" || raw !== "" && picked === void 0) return renderDefaults();
+          void commitDefaults(agentId, { [field.key]: picked }, `${agentLabel(agentId)}\u7684${field.label}`);
+        });
+      }
+      $("defaultsReset").addEventListener("click", () => {
+        const agentId = resolveDefaultsAgent();
+        if (agentId) void commitDefaults(agentId, { model: void 0, thought_level: void 0, mode: void 0 }, `${agentLabel(agentId)}\u7684\u9ED8\u8BA4\u503C`);
+      });
+    }
+    function renderPreview() {
+      const preview = $("preview");
+      preview.style.setProperty("--preview-font", `${prefs.fontSize ?? 14}px`);
+      preview.dataset.density = prefs.density;
+      $("previewTool").open = prefs.toolDisplay === "expanded";
+      const font = prefs.fontSize === null ? "\u5B57\u53F7\u672A\u8BBE\u7F6E\uFF08\u9884\u89C8\u4F7F\u7528 14px\uFF09" : `\u5B57\u53F7 ${prefs.fontSize}px`;
+      setText($("previewCaption"), `${font} \xB7 ${prefs.density === "compact" ? "\u7D27\u51D1" : "\u6807\u51C6"}\u5BC6\u5EA6 \xB7 \u5DE5\u5177\u6B65\u9AA4${TOOL_DISPLAY_TEXT[prefs.toolDisplay]}`);
+    }
+    function renderPrefs() {
+      const values = {
+        emaoTheme: theme,
+        emaoFontSize: prefs.fontSize === null ? "default" : String(prefs.fontSize),
+        emaoDensity: prefs.density,
+        emaoToolDisplay: prefs.toolDisplay
+      };
+      for (const [name, value] of Object.entries(values)) {
+        const inputs = [...document.querySelectorAll(`input[name="${name}"]`)];
+        for (const input of inputs) input.checked = input.value === value;
+        syncSegment(inputs[0]?.closest(".segments"));
+      }
+      $("sharePage").checked = prefs.sharePage;
+      renderPreview();
+    }
+    function saveTheme(value) {
+      applyTheme(value);
+      cacheTheme();
+      void commitPref(themeKey, theme, "\u4E3B\u9898");
+    }
+    function wirePrefs() {
+      $("theme").addEventListener("click", () => saveTheme(effectiveTheme() === "dark" ? "light" : "dark"));
+      for (const input of document.querySelectorAll('input[name="emaoTheme"]')) {
+        input.addEventListener("change", () => {
+          if (input.checked) saveTheme(input.value);
+        });
+      }
+      for (const input of document.querySelectorAll('input[name="emaoFontSize"]')) {
+        input.addEventListener("change", () => {
+          if (input.checked) void commitPref("emaoFontSize", input.value === "default" ? void 0 : Number(input.value), "\u5BF9\u8BDD\u5B57\u53F7");
+        });
+      }
+      for (const input of document.querySelectorAll('input[name="emaoDensity"]')) {
+        input.addEventListener("change", () => {
+          if (input.checked) void commitPref("emaoDensity", input.value, "\u5BF9\u8BDD\u5BC6\u5EA6");
+        });
+      }
+      for (const input of document.querySelectorAll('input[name="emaoToolDisplay"]')) {
+        input.addEventListener("change", () => {
+          if (input.checked) void commitPref("emaoToolDisplay", input.value, "\u5DE5\u5177\u6B65\u9AA4\u663E\u793A");
+        });
+      }
+      $("sharePage").addEventListener("change", () => {
+        void commitPref("emaoSharePage", $("sharePage").checked, "\u7F51\u9875\u5206\u4EAB");
+      });
+    }
+    const narrow = matchMedia("(max-width: 720px)");
+    function collectElements() {
+      settingsBox = $("automationSettings");
+      switches = [...document.querySelectorAll('#automationSettings input[role="switch"]')];
+      radios = [...document.querySelectorAll('#automationSettings input[type="radio"]')];
+      prefix = $("groupPrefix");
+      pause = $("pause");
+      connect = $("connect");
+      copy = $("copy");
+      resetDialog = $("resetDialog");
+      tabs = [...document.querySelectorAll('[role="tab"]')];
+      sections = tabs.map((tab) => tab.dataset.section);
+    }
+    function selectTab(name, focus = false) {
+      if (!sections.includes(name)) name = sections[0];
+      for (const tab of tabs) {
+        const selected = tab.dataset.section === name;
+        tab.setAttribute("aria-selected", String(selected));
+        tab.tabIndex = selected ? 0 : -1;
+        $(tab.getAttribute("aria-controls")).hidden = !selected;
+        if (selected && focus) tab.focus();
+      }
+      try {
+        if (location.hash !== `#${name}`) history.replaceState(null, "", `#${name}`);
+      } catch {
+      }
+    }
+    function wireTabs() {
+      const tablist = $("tablist");
+      const syncOrientation = () => tablist.setAttribute("aria-orientation", narrow.matches ? "horizontal" : "vertical");
+      narrow.addEventListener("change", syncOrientation);
+      syncOrientation();
+      for (const tab of tabs) tab.addEventListener("click", () => selectTab(tab.dataset.section));
+      tablist.addEventListener("keydown", (event) => {
+        const index = tabs.indexOf(document.activeElement);
+        if (index < 0) return;
+        const horizontal = narrow.matches;
+        let next;
+        if (event.key === "Home") next = 0;
+        else if (event.key === "End") next = tabs.length - 1;
+        else if (horizontal && event.key === "ArrowRight") next = (index + 1) % tabs.length;
+        else if (horizontal && event.key === "ArrowLeft") next = (index - 1 + tabs.length) % tabs.length;
+        else if (!horizontal && event.key === "ArrowDown") next = (index + 1) % tabs.length;
+        else if (!horizontal && event.key === "ArrowUp") next = (index - 1 + tabs.length) % tabs.length;
+        else return;
+        event.preventDefault();
+        selectTab(tabs[next].dataset.section, true);
+      });
+      window.addEventListener("hashchange", () => selectTab(decodeURIComponent(location.hash.slice(1))));
+      selectTab(decodeURIComponent(location.hash.slice(1)));
+    }
+    function reveal() {
+      Promise.race([themeReady, new Promise((resolve) => {
+        setTimeout(resolve, 1200);
+      })]).then(() => {
+        applyTheme(theme);
+        root.dataset.ready = "";
+      });
+    }
+    function boot() {
+      collectElements();
+      wireTabs();
+      wireAgents();
+      wireDefaults();
+      wirePrefs();
+      wireAutomation();
+      renderPrefs();
+      renderDefaults();
+      renderRegistry();
+      renderFeatures();
+      renderDiagnostics();
+      if (!hasApi) {
+        agents.loading = false;
+        agents.error = "\u6B64\u9875\u9762\u9700\u8981\u5728 Emao Browser \u6269\u5C55\u5185\u6253\u5F00\u3002";
+        renderStatus({ connected: false, lastError: "\u6B64\u9875\u9762\u9700\u8981\u5728 Emao Browser \u6269\u5C55\u5185\u6253\u5F00\u3002" });
+        renderAgents();
+        reveal();
+        return;
+      }
+      renderAgents();
+      void loadPrefs();
+      void refresh();
+      void loadAgents();
+      setInterval(() => {
+        if (!document.hidden) void refresh();
+      }, 2e3);
+      document.addEventListener("visibilitychange", () => {
+        if (!document.hidden) void refresh();
+      });
+      api.storage.onChanged.addListener(onStorageChanged);
+      reveal();
+    }
+    document.addEventListener("DOMContentLoaded", boot);
+  })();
+})();

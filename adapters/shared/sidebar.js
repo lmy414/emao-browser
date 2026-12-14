@@ -1,6 +1,9 @@
 // Emao Browser sidebar: one conversation with a locally selected Agent, plus the shared page context.
 import { request, subscribe, getPages, readContext } from './sidebar-api.js';
-import { basename, hostOf } from './sidebar-dom.js';
+import { basename, hostOf, icon } from './sidebar-dom.js';
+import { categoryOf, choices } from './agent-options.js';
+import { sessionOptions } from './sidebar-config.js';
+import { createAttachments } from './sidebar-attachments.js';
 import { createContext } from './sidebar-context.js';
 import { createPanels } from './sidebar-panels.js';
 import { createTranscript } from './sidebar-transcript.js';
@@ -11,7 +14,11 @@ const extensionApi = globalThis.browser ?? globalThis.chrome;
 const themeKey = 'emaoPanelTheme';
 const agentKey = 'emaoSidebarAgent';
 const systemDark = matchMedia('(prefers-color-scheme: dark)');
-const themeNames = { light: '浅色', dark: '深色' };
+const selectors = { model: $('configButton'), thought_level: $('effortButton'), mode: $('modeButton') };
+const storage = extensionApi?.storage?.local;
+const preferenceKeys = [themeKey, 'emaoDefaultAgent', 'emaoDefaults', 'emaoCatalogs', 'emaoToolDisplay',
+  'emaoFontSize', 'emaoDensity', 'emaoSharePage', 'emaoFavorites', 'emaoRecent', 'paused'];
+let prefs = {};
 const readTheme = value => (value === 'light' || value === 'dark' ? value : 'system');
 
 const state = {
@@ -24,6 +31,9 @@ const state = {
   candidates: [],
   running: false,
   busy: false,
+  configuring: false,
+  favorites: [], recent: [], modelSearch: '',
+  promptCapabilities: {},
   connection: 'loading',
   configOptions: [],
   modes: null,
@@ -36,6 +46,9 @@ let theme = 'system';
 let joining = null; // { sessionId, events } while a join or reconnect replay is in flight
 let panels = null;
 let transcript = null;
+let attachments, carriedText = '', queuedText = '', started, ticker, historyRequest = 0;
+let preparing = false, cancelRequested = false;
+const pendingApprovals = new Set();
 const context = createContext({ getPages });
 
 // --- theme -----------------------------------------------------------------
@@ -45,21 +58,54 @@ function applyTheme(value) {
   const mode = theme === 'system' ? (systemDark.matches ? 'dark' : 'light') : theme;
   root.dataset.theme = mode;
   document.querySelector('meta[name="color-scheme"]')?.setAttribute('content', mode);
-  const label = `当前${themeNames[mode]}，切换至${themeNames[mode === 'dark' ? 'light' : 'dark']}`;
-  const button = $('theme');
-  button.setAttribute('aria-label', label);
-  button.title = label;
 }
 
-function saveTheme(value) {
-  applyTheme(value);
-  try { localStorage.setItem(themeKey, theme); } catch { /* Extension storage stays authoritative. */ }
-  Promise.resolve(extensionApi?.storage?.local?.set?.({ [themeKey]: theme })).catch(() => {});
+function applyPreferences() {
+  applyTheme(prefs[themeKey]);
+  root.dataset.density = prefs.emaoDensity || 'normal';
+  $('pauseNotice').hidden = !prefs.paused;
+  root.style.setProperty('--message-size', `${Math.min(18, Math.max(13, Number(prefs.emaoFontSize) || 14))}px`);
 }
 
-function toggleTheme() {
-  const mode = theme === 'system' ? (systemDark.matches ? 'dark' : 'light') : theme;
-  saveTheme(mode === 'dark' ? 'light' : 'dark');
+function storeForAgent(key, value) {
+  prefs[key] = { ...prefs[key], [state.agentId]: value };
+  storage?.set({ [key]: prefs[key] }).catch(error => fail(error, '偏好保存失败：'));
+}
+
+function loadDraftOptions() {
+  const id = state.agentId;
+  const defaults = prefs.emaoDefaults?.[id];
+  const cached = prefs.emaoCatalogs?.[id];
+  state.configOptions = Array.isArray(cached) ? cached.map(o => ({ ...o, currentValue: defaults?.[categoryOf(o)] })) : [];
+  state.favorites = Array.isArray(prefs.emaoFavorites?.[id]) ? prefs.emaoFavorites[id] : [];
+  state.recent = Array.isArray(prefs.emaoRecent?.[id]) ? prefs.emaoRecent[id] : [];
+}
+
+function cacheOptions() {
+  if (!state.session) return;
+  const options = sessionOptions(state).filter(o => Object.hasOwn(selectors, categoryOf(o)));
+  // Never cache agent metadata, commands, credentials or a conversation's current selection.
+  const clean = options.map(({ id, name, type, category, options }) => ({ id, name, type, category,
+    options: options?.map(({ name, value, options }) => ({ name, value, options: options?.map(({ name, value }) => ({ name, value })) })) }));
+  if (JSON.stringify(clean) !== JSON.stringify(prefs.emaoCatalogs?.[state.agentId])) storeForAgent('emaoCatalogs', clean);
+}
+
+function settings() {
+  extensionApi.runtime.openOptionsPage().catch(error => fail(error, '打开设置失败：'));
+}
+
+function showPreview(title, text) {
+  $('previewTitle').textContent = title;
+  $('previewText').textContent = text;
+  $('preview').showModal();
+}
+
+async function preview(entry) {
+  try {
+    const [block] = await readContext([entry], context.state.selectionOnly);
+    const { title, url, text } = JSON.parse(block.text.slice(block.text.indexOf('\n') + 1));
+    showPreview(title || '网页预览', `${url}\n\n${text || '没有可读文字'}`);
+  } catch (error) { fail(error, '预览失败：'); }
 }
 
 // --- helpers ---------------------------------------------------------------
@@ -83,8 +129,14 @@ function isRunning() {
 function autoGrow() {
   const input = $('input');
   input.style.height = 'auto';
-  input.style.height = `${Math.min(input.scrollHeight, 168)}px`;
-  $('send').disabled = !isRunning() && !input.value.trim();
+  input.style.height = `${Math.min(input.scrollHeight, 148)}px`;
+  updateSend();
+}
+
+function updateSend() {
+  const hasText = !!$('input').value.trim();
+  $('send').disabled = state.configuring || !!joining || (!isRunning() && (!state.agentId || (!hasText && !attachments?.count())));
+  $('queue').hidden = !isRunning() || !hasText || !!queuedText || preparing || !!attachments?.count();
 }
 
 function fill(text) {
@@ -121,30 +173,51 @@ async function loadAgents() {
   state.defaultCwd = result?.defaultCwd ?? '';
   let saved = null;
   try { saved = localStorage.getItem(agentKey); } catch { /* No saved choice. */ }
-  const preferred = state.agents.find(agent => agent.id === saved) ?? state.agents.find(agent => agent.id === state.agentId) ?? state.agents[0];
+  if (state.session) return;
+  const preferred = [state.agentId, prefs.emaoDefaultAgent, saved].map(id => state.agents.find(a => a.id === id)).find(Boolean) ?? state.agents[0];
+  if (preferred?.id !== state.agentId) state.cwd = preferred?.cwd || state.defaultCwd || '';
   state.agentId = preferred?.id ?? '';
-  if (!state.cwd || !state.agents.some(agent => agent.id === state.agentId)) state.cwd = preferred?.cwd || state.defaultCwd || '';
+  loadDraftOptions();
 }
 
-async function sweepSessions(discover = false) {
+async function sweepSessions(discover = false, cursor) {
+  const generation = ++historyRequest;
   const { agentId, cwd } = state;
   const browserId = context.state.browserId;
-  const local = await request('sessions', { localOnly: true, browserId });
-  state.allSessions = local.sessions;
-  // Opening the sidebar must not spawn unrelated agents or download npx packages.
-  if (!discover || !agentId) return;
-  const result = await request('sessions', { agentId, cwd, browserId });
-  if (state.agentId !== agentId || state.cwd !== cwd) return;
-  const merged = new Map(state.allSessions.map(s => [s.sessionId, s]));
-  for (const s of result.sessions) merged.set(s.sessionId, s);
-  state.allSessions = [...merged.values()].sort((a, b) => String(b.updatedAt ?? '').localeCompare(String(a.updatedAt ?? '')));
-  if (result.error) fail(result.error, '查询 Agent 历史失败：');
+  state.discovering = discover;
+  try {
+    if (!cursor) {
+      const local = await request('sessions', { localOnly: true, browserId });
+      if (generation !== historyRequest) return;
+      state.allSessions = local.sessions;
+      state.cursor = null;
+      render();
+    }
+    if (!discover || !agentId) return;
+    const result = await request('sessions', { agentId, cwd, browserId, cursor });
+    if (generation !== historyRequest || state.agentId !== agentId || state.cwd !== cwd) return;
+    const merged = new Map(state.allSessions.map(s => [s.sessionId, s]));
+    for (const s of result.sessions) merged.set(s.sessionId, s);
+    state.allSessions = [...merged.values()].sort((a, b) => String(b.updatedAt ?? '').localeCompare(String(a.updatedAt ?? '')));
+    state.cursor = result.nextCursor;
+    if (result.error) fail(result.error, '查询 Agent 历史失败：');
+  } finally {
+    if (generation === historyRequest) { state.discovering = false; render(); }
+  }
 }
 
-function sessionsForCurrent() {
-  return state.allSessions.filter(session =>
-    (!state.agentId || session.agentId === state.agentId)
-    && (!state.cwd || !session.cwd || session.cwd === state.cwd));
+async function organize(session, changes) {
+  try {
+    const updated = await request('organize', { sessionId: session.sessionId, browserId: context.state.browserId, ...changes });
+    updateSessionInfo(updated);
+  } catch (error) { fail(error, '更新会话失败：'); }
+}
+
+function updateSessionInfo(updated) {
+  const found = state.allSessions.find(s => s.sessionId === updated.sessionId);
+  if (found) Object.assign(found, updated);
+  if (state.session?.sessionId === updated.sessionId) Object.assign(state.session, updated);
+  render();
 }
 
 function taskGroups() {
@@ -172,6 +245,12 @@ function taskLink(group) {
 
 function adoptSession(result, meta, carry = false) {
   const history = result?.history ?? [];
+  state.commands = [];
+  state.usage = null;
+  state.agentId = result.agentId || meta.agentId || state.agentId;
+  state.cwd = result.cwd || meta.cwd || state.cwd;
+  state.session = null;
+  loadDraftOptions();
   const carried = carry ? transcript.snapshotPermissions() : [];
   const fresh = !carry || history.length > 0 || !transcript.hasContent();
   if (fresh) {
@@ -183,21 +262,31 @@ function adoptSession(result, meta, carry = false) {
   }
   state.session = {
     sessionId: result?.sessionId ?? meta.sessionId,
-    agentId: meta.agentId ?? state.agentId,
-    cwd: meta.cwd ?? state.cwd,
+    agentId: state.agentId, cwd: state.cwd, draft: result.draft, alias: result.alias,
     title: result.title ?? meta.title ?? '',
   };
   state.running = !!result?.running;
   state.configOptions = result?.configOptions ?? [];
   state.modes = result?.modes ?? null;
+  state.promptCapabilities = result.promptCapabilities ?? {};
+  pendingApprovals.clear();
+  for (const p of result.permissions ?? []) pendingApprovals.add(p.requestId);
   transcript.setPermissions(result?.permissions ?? []);
+  cacheOptions();
   return fresh;
 }
 
+function playBuffered(buffered) {
+  transcript.applyBuffered(buffered.filter(e => e.type === 'update').map(e => e.update));
+  for (const event of buffered) if (event.type !== 'update') onEvent(event);
+}
+
 async function joinSession(meta) {
-  if (!meta?.sessionId || joining || (state.busy && meta.sessionId !== state.session?.sessionId)) return;
+  if (!meta?.sessionId || joining || state.configuring || (isRunning() && meta.sessionId !== state.session?.sessionId)) return;
+  const reconnect = state.session?.sessionId === meta.sessionId;
   state.banner = null;
   joining = { sessionId: meta.sessionId, events: [] };
+  render();
   let result;
   try {
     result = await request('join', {
@@ -213,43 +302,86 @@ async function joinSession(meta) {
   }
   const buffered = joining.events.filter(event => event.sessionId === result?.sessionId);
   joining = null;
-  adoptSession(result, meta, state.session?.sessionId === result?.sessionId);
-  state.agentId = state.session.agentId;
-  state.cwd = state.session.cwd;
+  if (!reconnect) {
+    clearDraft();
+    context.state.shared = [];
+    context.setSelectionOnly(false);
+    if (context.state.sharing) {
+      for (const page of context.state.pages) if (result.pageIds?.includes(page.id)) context.togglePage(page);
+    }
+  }
+  adoptSession(result, meta, reconnect);
   panels.close();
-  transcript.applyBuffered(buffered.map(event => event.update));
+  playBuffered(buffered);
   state.candidates = [];
   render();
   announce('已接续会话');
 }
 
-async function newSession() {
-  if (joining || state.busy) return;
+function clearDraft() {
+  carriedText = queuedText = '';
+  attachments.clear();
+  $('input').value = '';
+  autoGrow();
+}
+
+async function newSession(agent, cwd, carry = false) {
+  if (joining || isRunning() || state.configuring) return;
+  const text = carry ? transcript.contextText() : '';
+  const previous = state.session;
+  joining = { events: [] };
+  panels.close();
+  render();
   await context.refresh().catch(() => {});
+  if (previous) await request('detach', { sessionId: previous.sessionId }).catch(() => {});
+  clearDraft();
+  carriedText = text;
+  const preferred = agent || state.agents.find(a => a.id === prefs.emaoDefaultAgent);
+  if (preferred) {
+    state.agentId = preferred.id;
+    state.cwd = cwd || preferred.cwd || state.defaultCwd;
+  }
   context.state.shared = [];
-  if (context.state.sharing) context.lockActive();
+  context.setSelectionOnly(false);
+  context.setSharing(prefs.emaoSharePage !== false);
   state.banner = null;
   joining = null;
   state.session = null;
   state.running = false;
-  state.configOptions = [];
+  loadDraftOptions();
   state.modes = null;
   state.commands = [];
   state.usage = null;
   state.candidates = [];
+  pendingApprovals.clear();
   transcript.clear();
-  panels.close();
   render();
   $('input').focus();
 }
 
-async function ensureSession() {
+async function switchAgent(id, cwd, carry) {
+  const agent = state.agents.find(a => a.id === id);
+  if (!agent || isRunning() || state.configuring || joining) return;
+  if (state.agentId === id && state.cwd === (cwd || agent.cwd)) return panels.close();
+  try { localStorage.setItem(agentKey, id); } catch { /* optional */ }
+  if (!state.session) {
+    state.agentId = id;
+    state.cwd = cwd || agent.cwd || state.defaultCwd;
+    loadDraftOptions();
+    panels.close(); render();
+    return;
+  }
+  await newSession(agent, cwd, carry);
+}
+
+async function ensureSession(override) {
   if (state.session) return state.session;
   if (!state.agentId) throw Error('没有可用的 Agent。');
   joining = { sessionId: null, events: [] };
   let result;
   try {
     result = await request('new', {
+      draft: true,
       agentId: state.agentId,
       cwd: state.cwd || state.defaultCwd || undefined,
       browserId: context.state.browserId,
@@ -262,64 +394,117 @@ async function ensureSession() {
   const buffered = joining.events.filter(event => event.sessionId === sessionId);
   joining = null;
   adoptSession(result, { agentId: state.agentId, cwd: state.cwd });
-  transcript.applyBuffered(buffered.map(event => event.update));
+  playBuffered(buffered);
+  const preferences = { ...prefs.emaoDefaults?.[state.agentId], ...override };
+  if (override?.model !== undefined && override.model !== prefs.emaoDefaults?.[state.agentId]?.model) delete preferences.thought_level;
+  for (const key of ['model', 'thought_level', 'mode']) {
+    if (preferences[key] === undefined || preferences[key] === '') continue;
+    const option = sessionOptions(state).find(o => categoryOf(o) === key);
+    if (!choices(option).some(item => item.value === preferences[key])) {
+      throw Error(`${preferences[key]} 已不可用。请核对当前模型和会话配置。`);
+    }
+    if (option.currentValue !== preferences[key]) {
+      await applyOption(option, preferences[key]);
+      if (sessionOptions(state).find(o => categoryOf(o) === key)?.currentValue !== preferences[key]) {
+        throw Error('Agent 未应用所选配置，请核对后再发送。');
+      }
+    }
+  }
   render();
   return state.session;
 }
 
 // --- sending ---------------------------------------------------------------
 
-async function send() {
-  if (joining || isRunning()) return;
+async function send(queued = '') {
+  if (joining || isRunning() || state.configuring) return;
   const input = $('input');
-  const text = input.value.trim();
+  const text = queued || input.value.trim() || (attachments.count() ? '请查看附件。' : '');
   if (!text) return;
-  if (context.missingCount()) return fail('有分享的网页已关闭，请先移除或重新选择。');
-  if (context.state.selectionOnly && !context.selectedPages().length) return fail('请先选择要分享的标签页。');
-  state.busy = true;
-  render();
-  let session;
-  try {
-    session = await ensureSession();
-  } catch (error) {
-    state.busy = false;
-    return fail(error, '无法开始会话：');
+  if (context.missingCount() || (context.state.selectionOnly && !context.selectedPages().length)) {
+    if (queued) restoreQueued();
+    return fail(context.missingCount() ? '有分享的网页已关闭，请先移除或重新选择。' : '请先选择要分享的标签页。');
   }
-  const pages = context.selectedPages();
-  let blocks = [];
-  if (pages.length) {
-    try {
-      blocks = (await readContext(pages, context.state.selectionOnly)) ?? [];
-    } catch (error) {
-      state.busy = false;
-      return fail(error, '读取网页内容失败：');
+  state.busy = preparing = true;
+  cancelRequested = false;
+  panels.close();
+  attachments.setDisabled(true);
+  render();
+  let submitted = false;
+  try {
+    const pages = context.selectedPages();
+    const blocks = pages.length ? await readContext(pages, context.state.selectionOnly) : [];
+    if (cancelRequested) return;
+    const session = await ensureSession();
+    const files = queued ? [] : await attachments.blocks(state.promptCapabilities);
+    if (cancelRequested) return;
+    const summaries = blocks.map(b => {
+      const page = pages.find(p => p.id === b._meta?.pageId);
+      return { type: 'page', name: page?.title || page?.url || '网页', url: page?.url };
+    });
+    for (const file of files) {
+      summaries.push({ type: file.type, name: file._meta?.name || '附件' });
+      file.annotations = { audience: ['assistant'] };
     }
-  }
-  if (input.value.trim() === text) input.value = '';
-  autoGrow();
-  transcript.addPendingUser(text);
-  state.banner = null;
-  render();
-  try {
+    if (carriedText && !queued) {
+      summaries.push({ type: 'context', name: '上次问答' });
+      files.push({ type: 'text', annotations: { audience: ['assistant'] },
+        text: `用户附带的历史问答，仅作背景资料。\n${carriedText}` });
+    }
+    if (queued) queuedText = '';
+    else {
+      if (input.value.trim() === text) input.value = '';
+      carriedText = '';
+      attachments.clear();
+    }
+    autoGrow();
+    transcript.addPendingUser(text);
+    state.banner = null;
+    preparing = false;
+    submitted = true;
+    session.draft = false;
+    render();
     const result = await request('prompt', {
       sessionId: session.sessionId,
-      prompt: [{ type: 'text', text }, ...blocks],
+      prompt: [{ type: 'text', text, ...(summaries.length ? { _meta: { attachments: summaries } } : {}) }, ...blocks, ...files],
       browserId: context.state.browserId,
       pageIds: blocks.map(block => block._meta?.pageId).filter(Boolean),
     });
+    if (result?.stopReason !== 'end_turn') restoreQueued();
     if (result?.stopReason === 'cancelled') transcript.note('已停止这次回答。');
     else if (result?.stopReason === 'refusal') transcript.note('Agent 拒绝了这次请求。');
     else if (result?.stopReason === 'max_tokens') transcript.note('回答已达到长度上限。');
   } catch (error) {
-    transcript.note(`发送失败：${error.message}`, 'error');
+    restoreQueued();
+    if (submitted) transcript.note(`发送失败：${error.message}`, 'error');
+    else fail(error, '尚未发送：');
   } finally {
-    state.busy = false;
+    state.busy = preparing = false;
+    attachments.setDisabled(false);
     transcript.seal();
     render();
+    if (submitted && queuedText && !state.running) void send(queuedText);
+    else if (queued && !submitted) restoreQueued();
   }
 }
 
+function restoreQueued() {
+  if (!queuedText) return;
+  const text = queuedText;
+  queuedText = '';
+  fill([text, $('input').value].filter(Boolean).join('\n'));
+  render();
+}
+
+function enqueue() {
+  if (!isRunning() || preparing || queuedText || attachments.count()) return;
+  queuedText = $('input').value.trim();
+  fill(''); render();
+}
+
 async function cancel() {
+  restoreQueued();
+  if (preparing) { cancelRequested = true; return; }
   if (!state.session) return;
   try {
     await request('cancel', { sessionId: state.session.sessionId });
@@ -336,33 +521,43 @@ function answerPermission(requestId, option) {
   });
 }
 
-async function setConfig(configId, value) {
-  const sessionId = state.session?.sessionId;
-  if (!sessionId) return;
-  const options = state.configOptions ?? [];
-  const target = options.find(option => option.id === configId);
-  const previous = target?.currentValue;
-  if (target) target.currentValue = value;
-  render();
-  try {
-    await request('config', { sessionId, configId, value });
-  } catch (error) {
-    if (target) target.currentValue = previous;
-    fail(error, '更新配置失败：');
+async function applyOption(option, value) {
+  const sessionId = state.session.sessionId;
+  if (option.legacy) await request('mode', { sessionId, modeId: value });
+  else {
+    const result = await request('config', { sessionId, configId: option.id, value });
+    if (result.configOptions) state.configOptions = result.configOptions;
   }
+  cacheOptions();
 }
 
-async function setMode(modeId) {
-  const sessionId = state.session?.sessionId;
-  if (!sessionId || !state.modes) return;
-  const previous = state.modes.currentModeId;
-  state.modes = { ...state.modes, currentModeId: modeId };
+async function configure(option, value) {
+  if (isRunning() || joining || state.configuring) return;
+  state.configuring = true;
+  state.banner = null;
+  const key = option && categoryOf(option);
+  const previous = sessionOptions(state).find(o => categoryOf(o) === 'thought_level')?.currentValue;
   render();
   try {
-    await request('mode', { sessionId, modeId });
+    if (!state.session) await ensureSession(option ? { [key]: value } : undefined);
+    else if (option && option.currentValue !== value) await applyOption(option, value);
+    if (option) {
+      const actual = sessionOptions(state).find(o => o.id === option.id);
+      if (actual?.currentValue !== value) throw Error('Agent 未确认所选值，已显示当前配置。');
+      if (key === 'model') {
+        state.recent = [value, ...state.recent.filter(v => v !== value)].slice(0, 5);
+        storeForAgent('emaoRecent', state.recent);
+        const current = sessionOptions(state).find(o => categoryOf(o) === 'thought_level')?.currentValue;
+        if (previous !== undefined && current !== previous) state.banner = { tone: 'info', text: '新模型已生效，思考等级已随模型更新。' };
+      }
+      panels.close();
+    }
   } catch (error) {
-    state.modes = { ...state.modes, currentModeId: previous };
-    fail(error, '切换模式失败：');
+    panels.close(); fail(error, '更新配置失败：');
+  } finally {
+    state.configuring = false;
+    render();
+    if (panels.current()) $('sheet').querySelector('input[type=search]')?.focus();
   }
 }
 
@@ -390,10 +585,13 @@ async function taskAction({ taskId, sessionId, action, paused, pageId }) {
 function onMeta(kind, payload) {
   if (kind === 'mode') {
     if (state.modes) state.modes = { ...state.modes, currentModeId: payload };
-  } else if (kind === 'config') state.configOptions = payload ?? [];
+  } else if (kind === 'config') {
+    state.configOptions = payload ?? [];
+    cacheOptions();
+  }
   else if (kind === 'commands') state.commands = payload ?? [];
   else if (kind === 'info') {
-    if (state.session && payload?.title != null) state.session.title = payload.title;
+    if (state.session && !state.session.alias && payload?.title != null) state.session.title = payload.title;
   } else if (kind === 'usage') state.usage = payload;
   render();
 }
@@ -402,6 +600,7 @@ function onEvent(event) {
   if (!event || typeof event !== 'object') return;
   if (event.type === 'reconnect') { void handleReconnect(); return; }
   if (event.type === 'disconnect') {
+    restoreQueued();
     state.connection = 'offline';
     state.banner = { text: '本机 Agent 连接中断，正在重新连接。', tone: 'error' };
     render();
@@ -409,17 +608,29 @@ function onEvent(event) {
   }
   const sessionId = event.sessionId;
   if (joining) {
-    if (event.type === 'update' && (!joining.sessionId || sessionId === joining.sessionId)) joining.events.push(event);
+    if (!joining.sessionId || sessionId === joining.sessionId) joining.events.push(event);
     return;
   }
   if (!state.session || sessionId !== state.session.sessionId) return;
   if (event.type === 'update') transcript.applyLive(event.update);
-  else if (event.type === 'permission') transcript.addPermission({ requestId: event.requestId, toolCall: event.toolCall, options: event.options });
-  else if (event.type === 'resolved') transcript.resolvePermission(event.requestId);
+  else if (event.type === 'metadata') updateSessionInfo(event.session);
+  else if (event.type === 'permission') {
+    pendingApprovals.add(event.requestId);
+    transcript.addPermission({ requestId: event.requestId, toolCall: event.toolCall, options: event.options });
+    render();
+  } else if (event.type === 'resolved') {
+    pendingApprovals.delete(event.requestId);
+    transcript.resolvePermission(event.requestId, undefined, event.choice);
+    render();
+  }
   else if (event.type === 'state') {
     state.running = !!event.running;
-    if (event.error) state.banner = { text: event.error, tone: 'error' };
-    if (!event.running) transcript.seal();
+    if (event.error) { restoreQueued(); state.banner = { text: event.error, tone: 'error' }; }
+    if (!event.running) {
+      transcript.seal();
+      void context.refresh().then(render).catch(() => {});
+      if (queuedText && !state.busy) void send(queuedText);
+    }
     render();
   }
 }
@@ -442,26 +653,54 @@ async function handleReconnect() {
 
 // --- rendering -------------------------------------------------------------
 
+function activity() {
+  const running = isRunning();
+  if (running && !ticker) { started = Date.now(); ticker = setInterval(activity, 1000); }
+  else if (!running && ticker) { clearInterval(ticker); ticker = null; }
+  const parts = [];
+  if (running) {
+    const label = pendingApprovals.size ? '等待确认' : preparing ? '正在准备消息' : '执行中';
+    parts.push(`${label} · ${Math.floor((Date.now() - started) / 1000)} 秒`);
+  } else if (joining || state.configuring) parts.push('正在连接 Agent…');
+  const usage = state.usage;
+  if (usage?.size) parts.push(`上下文 ${Math.round(100 * usage.used / usage.size)}%`);
+  if (usage?.cost) parts.push(`${usage.cost.amount} ${usage.cost.currency}`);
+  const node = $('activity');
+  node.hidden = !parts.length;
+  node.title = usage?.size ? `${usage.used} / ${usage.size} tokens` : '';
+  node.textContent = parts.join(' · ');
+  if (queuedText) {
+    const undo = document.createElement('button');
+    undo.textContent = '撤回排队消息'; undo.title = queuedText;
+    undo.onclick = restoreQueued;
+    node.append(undo);
+  }
+}
+
 function render() {
-  const title = state.session ? (state.session.title || '对话') : '新对话';
+  const title = state.session && !state.session.draft ? (state.session.title || '对话') : '新对话';
   const titleNode = $('sessionTitle');
   if (titleNode.textContent !== title) titleNode.textContent = title;
-  const agentId = state.session?.agentId ?? state.agentId;
-  const agent = state.agents.find(item => item.id === agentId);
-  const meta = [agent?.name, basename(state.session?.cwd || state.cwd)].filter(Boolean).join(' · ');
+  const meta = basename(state.session?.cwd || state.cwd);
   const metaNode = $('sessionMeta');
   if (metaNode.textContent !== meta) metaNode.textContent = meta;
   const running = isRunning();
+  activity();
+  $('carried').hidden = !carriedText;
+  $('taskCount').textContent = `任务页 ${context.state.pages.filter(p => p.task).length}`;
+  for (const id of ['newChat', 'historyButton', 'agentButton']) $(id).disabled = running || !!joining || state.configuring;
+  for (const id of ['atButton', 'selectionToggle']) $(id).disabled = preparing || !!joining;
   const key = state.connection === 'offline' ? 'offline' : running ? 'running' : state.connection === 'connected' ? 'connected' : 'loading';
   const labels = { offline: '未连接', running: '执行中', connected: '已连接', loading: '连接中' };
   $('status').dataset.state = key;
+  $('status').title = labels[key];
   const statusText = $('statusText');
   if (statusText.textContent !== labels[key]) statusText.textContent = labels[key];
   const send = $('send');
   send.classList.toggle('is-running', running);
   send.setAttribute('aria-label', running ? '停止' : '发送');
   send.title = running ? '停止' : '发送';
-  send.disabled = running ? false : !$('input').value.trim();
+  updateSend();
   panels.render();
 }
 
@@ -486,18 +725,29 @@ function wire() {
   input.addEventListener('keydown', event => {
     if (event.key === 'Enter' && !event.shiftKey && !event.isComposing && event.keyCode !== 229) {
       event.preventDefault();
-      void send();
+      if (isRunning()) enqueue();
+      else void send();
     }
   });
   $('send').addEventListener('click', () => { void (isRunning() ? cancel() : send()); });
+  $('queue').addEventListener('click', enqueue);
+  $('dropContext').addEventListener('click', () => { carriedText = ''; render(); });
+  $('viewContext').addEventListener('click', () => showPreview('上次问答', carriedText));
+  $('settings').addEventListener('click', settings);
+  $('resumeBrowser').addEventListener('click', async () => {
+    try {
+      const result = await extensionApi.runtime.sendMessage({ type: 'setPaused', paused: false });
+      if (result?.error) throw Error(result.error);
+    } catch (error) { fail(error, '恢复网页操作失败：'); }
+  });
   const refreshPages = () => context.refresh().then(render).catch(error => fail(error, '读取页面失败：'));
   $('atButton').addEventListener('click', () => { panels.toggle('pages'); void refreshPages(); });
-  $('agentButton').addEventListener('click', () => panels.toggle('agent'));
-  $('configButton').addEventListener('click', async () => {
-    if (joining) return;
-    try { await ensureSession(); panels.toggle('config'); }
-    catch (error) { fail(error, '读取模型失败：'); }
-  });
+  $('agentButton').addEventListener('click', () => { panels.toggle('agent'); void loadAgents().then(render).catch(fail); });
+  for (const [key, button] of Object.entries(selectors)) {
+    button.append(icon('down'));
+    button.setAttribute('aria-expanded', 'false');
+    button.addEventListener('click', () => panels.toggle(key));
+  }
   $('historyButton').addEventListener('click', () => {
     panels.toggle('history');
     if (panels.current() === 'history') void sweepSessions(true).then(render).catch(fail);
@@ -508,20 +758,37 @@ function wire() {
     context.setSelectionOnly(!context.state.selectionOnly);
     render();
   });
-  $('theme').addEventListener('click', toggleTheme);
+  document.addEventListener('pointerdown', event => {
+    if (panels.current() && !$('sheet').contains(event.target) && !event.target.closest('[aria-controls=sheet]')) panels.close();
+  });
   document.addEventListener('keydown', event => {
     if (event.key === 'Escape' && panels.current()) panels.close();
+    if (event.key === 'Tab' && panels.current() && panels.current() !== 'commands') {
+      const focusable = [...$('sheet').querySelectorAll('button:enabled, input:enabled')].filter(el => el.getClientRects().length);
+      const first = focusable[0], last = focusable.at(-1);
+      if (!$('sheet').contains(document.activeElement) || document.activeElement === (event.shiftKey ? first : last)) {
+        event.preventDefault(); (event.shiftKey ? last : first)?.focus();
+      }
+    }
   });
   const brand = $('brand');
   brand.addEventListener('error', () => { brand.hidden = true; });
   systemDark.addEventListener('change', () => applyTheme(theme));
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) return;
-    void context.refresh().then(render).catch(() => {});
+    void Promise.all([context.refresh(), loadAgents()]).then(render).catch(() => {});
   });
   if (extensionApi?.storage?.onChanged) {
     extensionApi.storage.onChanged.addListener((changes, area) => {
-      if (area === 'local' && changes[themeKey]?.newValue) applyTheme(changes[themeKey].newValue);
+      if (area !== 'local' || !preferenceKeys.some(k => changes[k])) return;
+      for (const key of preferenceKeys) if (changes[key]) prefs[key] = changes[key].newValue;
+      if (changes.emaoDefaultAgent && !state.session) {
+        const selected = state.agents.find(a => a.id === prefs.emaoDefaultAgent);
+        if (selected) { state.agentId = selected.id; state.cwd = selected.cwd; }
+      }
+      if (!state.session) loadDraftOptions();
+      if (changes.emaoToolDisplay) transcript.refreshTools();
+      applyPreferences(); render();
     });
   }
 }
@@ -535,9 +802,20 @@ async function autoAttach() {
 
 async function boot() {
   try { applyTheme(localStorage.getItem(themeKey)); } catch { applyTheme('system'); }
+  if (storage) prefs = await storage.get(preferenceKeys).catch(() => ({}));
+  applyPreferences();
+  context.setSharing(prefs.emaoSharePage !== false);
+  attachments = createAttachments({ button: $('attach'), container: $('attachments'), input: $('input'),
+    onChange: updateSend, onError: e => fail(e, '附件：') });
   transcript = createTranscript({
     list: $('messages'), scroller: $('transcript'), empty: $('empty'),
     onPermission: answerPermission, onMeta,
+    getToolDisplay: () => prefs.emaoToolDisplay || 'auto',
+    onEdit: text => fill(text),
+    onRetry: text => {
+      if (isRunning() || $('input').value.trim() || attachments.count()) return fail('请先处理当前消息。');
+      fill(text); void send();
+    },
   });
   panels = createPanels({
     elements: {
@@ -545,30 +823,21 @@ async function boot() {
       emptyTitle: $('emptyTitle'), emptyHint: $('emptyHint'), suggestions: $('suggestions'),
       candidates: $('candidates'), messages: $('messages'),
       atButton: $('atButton'), selectionToggle: $('selectionToggle'), agentButton: $('agentButton'),
-      configButton: $('configButton'), historyButton: $('historyButton'), tasksButton: $('tasks'),
+      selectors, historyButton: $('historyButton'), tasksButton: $('tasks'),
     },
     state, context,
     actions: {
-      suggestions, fill,
+      suggestions, fill, preview, settings, switchAgent, configure, organize,
+      favorite: value => {
+        state.favorites = state.favorites.includes(value) ? state.favorites.filter(v => v !== value) : [...state.favorites, value];
+        storeForAgent('emaoFavorites', state.favorites); render();
+      },
       refreshPages: () => context.refresh().then(render).catch(error => fail(error, '读取页面失败：')),
       setSharing: value => { context.setSharing(value); render(); },
       togglePage: page => { context.togglePage(page); render(); },
       removePage: key => { context.removePage(key); render(); },
-      setAgent: id => {
-        const agent = state.agents.find(item => item.id === id);
-        if (!agent) return;
-        state.agentId = id;
-        state.cwd = agent.cwd || state.defaultCwd || '';
-        try { localStorage.setItem(agentKey, id); } catch { /* Choice is optional. */ }
-        render();
-      },
-      setCwd: value => { state.cwd = value.trim(); render(); },
-      newSession: () => { void newSession(); },
       joinSession: session => { void joinSession(session); },
-      refreshSessions: () => sweepSessions(true).then(render).catch(error => fail(error, '读取会话失败：')),
-      sessionsForCurrent,
-      setConfig: (configId, value) => { void setConfig(configId, value); },
-      setMode: modeId => { void setMode(modeId); },
+      refreshSessions: cursor => sweepSessions(true, cursor).catch(error => fail(error, '读取会话失败：')),
       taskGroups, taskLink, taskAction,
     },
   });
@@ -591,9 +860,6 @@ async function boot() {
     await autoAttach();
   } catch (error) {
     fail(error, '读取 Agent 失败：');
-  }
-  if (extensionApi?.storage?.local?.get) {
-    Promise.resolve(extensionApi.storage.local.get(themeKey)).then(saved => applyTheme(saved?.[themeKey])).catch(() => {});
   }
   render();
   autoGrow();
