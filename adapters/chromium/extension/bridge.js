@@ -1,18 +1,21 @@
 import { run as legacy, cdp, mouseClick, pressKey, setSignal, setPaused, isPaused } from './legacy.js';
-import { createTabGroups, groupedActions, createOverlayController, createSettingsStore, settingsChanged } from './extension-tools.js';
+import { createTabGroups, groupedActions, createOverlayController, createSettingsStore, settingsChanged, createTaskTabs, taskActions } from './extension-tools.js';
 
 const epoch = crypto.randomUUID(), revisions = new Map(), contexts = new Map(), running = new Map();
 const adapter = 'chromium', browserName = navigator.userAgent.includes('Edg/') ? 'Edge' : 'Chrome';
 const metadata = { adapter, browserName, identitiesCount: 0, version: chrome.runtime.getManifest().version };
 const groups = createTabGroups(chrome), overlay = createOverlayController(chrome, adapter);
 const settingsStore = createSettingsStore(chrome, adapter);
-const features = { tabGroups: groups.supported, overlay: true };
+// Chromium exposes a single identity, so every page belongs to the same scope.
+const taskTabs = createTaskTabs(chrome, { close: tabId => groups.close(tabId) });
+const features = { tabGroups: groups.supported, overlay: true, taskTabs: true };
 let socket, connecting = false, lastError = '', browserId, queue = Promise.resolve(), activeSignal;
-export const capabilities = ['status','list_pages','new_page','navigate','focus','close_page','reload','snapshot','find','screenshot','click','fill','type','insert_text','clear','clipboard_read','clipboard_write','select','check','upload','hover','press','scroll','wheel','drag','wait','evaluate','handle_dialog','download','download_url'];
+export const capabilities = ['status','list_pages','new_page','open','navigate','focus','close_page','reload','snapshot','find','screenshot','click','fill','type','insert_text','clear','clipboard_read','clipboard_write','select','check','upload','hover','press','scroll','wheel','drag','wait','evaluate','handle_dialog','download','download_url','task_end','task_keep','task_pause','task_touch','task_cleanup'];
 const pageId = id => `${epoch}:t${id}`;
 async function state() {
+  await taskTabs.ready();
   const tabs = (await chrome.tabs.query({})).filter(t => !t.url?.startsWith(chrome.runtime.getURL('')));
-  return { ...metadata, online: true, paused: isPaused(), identity: 'default', settings: await settingsStore.read(), features, pages: tabs.map(t => ({ id: pageId(t.id), tabId: t.id, windowId: t.windowId, title: t.title, url: t.url, revision: revisions.get(t.id) || 0 })), activePageId: tabs.find(t => t.active)?.id ? pageId(tabs.find(t => t.active).id) : null };
+  return { ...metadata, online: true, paused: isPaused(), identity: 'default', settings: await settingsStore.read(), features, pages: tabs.map(t => { const task = taskTabs.describe(t); return { id: pageId(t.id), tabId: t.id, windowId: t.windowId, title: t.title, url: t.url, revision: revisions.get(t.id) || 0, ...(task && { task }) }; }), activePageId: tabs.find(t => t.active)?.id ? pageId(tabs.find(t => t.active).id) : null };
 }
 function badge() {
   chrome.action.setBadgeText({ text: isPaused() ? '停' : socket?.readyState === 1 ? '' : '!' });
@@ -59,11 +62,25 @@ async function connect() {
 chrome.alarms.create('emao-browser-keepalive', { periodInMinutes: 0.5 });
 chrome.alarms.onAlarm.addListener(() => { if (socket?.readyState === 1) socket.send(JSON.stringify({ type: 'ping' })); else connect(); });
 chrome.runtime.onStartup.addListener(connect);
+// The sidebar asks which browser it runs in. Only extension pages may ask.
+async function sidebarIdentity(m) {
+  const stored = await chrome.storage.local.get('browserId');
+  const id = browserId || stored.browserId;
+  if (!id) return { error: '浏览器标识尚未就绪，请稍后重试。' };
+  if (m.tabId !== undefined && !Number.isInteger(m.tabId)) return { error: 'TAB_NOT_FOUND：无法确认侧栏所在的标签页。' };
+  if (Number.isInteger(m.tabId) && !await chrome.tabs.get(m.tabId).catch(() => null)) return { error: 'TAB_NOT_FOUND：无法确认侧栏所在的标签页。' };
+  return { browserId: id };
+}
 chrome.runtime.onMessage.addListener((m, sender, reply) => {
   if (m?.type?.startsWith('emao_overlay_')) {
     const task = overlay.handleMessage(m, sender, setPaused);
     if (task) { task.then(result => reply(result ?? { ok: true }), error => reply({ error: error.message })); return true; }
     return;
+  }
+  if (m?.type === 'emao_sidebar_identity') {
+    if (sender.id !== chrome.runtime.id || !sender.url?.startsWith(chrome.runtime.getURL(''))) return;
+    sidebarIdentity(m).then(reply, error => reply({ error: error.message }));
+    return true;
   }
   let task = settingsStore.handleMessage(m, sender);
   if (m?.type === 'status') task = settingsStore.read().then(settings => ({
@@ -209,27 +226,87 @@ async function navigate(p, url, signal) {
   while (Date.now() < until) { signal.throwIfAborted(); if ((await chrome.tabs.get(p.tabId)).status === 'complete') return; await new Promise(r => setTimeout(r, 100)); }
   throw Error('页面仍在加载，请重新读取。');
 }
+async function settle(tabId, signal, url) {
+  // A freshly created tab can still report the initial blank document.
+  const until = Date.now() + 25000;
+  while (Date.now() < until) {
+    signal?.throwIfAborted?.();
+    const tab = await chrome.tabs.get(tabId).catch(() => null);
+    if (!tab) throw Error('STALE_TARGET：页面已关闭，请重新 list_pages。');
+    if (tab.status === 'complete' && (!/^https?:/i.test(url) || /^https?:/i.test(tab.url))) return tab;
+    await new Promise(r => setTimeout(r, 100));
+  }
+  return null;
+}
+async function taskAction(a) {
+  const identity = '';
+  const pages = (await state()).pages;
+  const resolve = ids => (Array.isArray(ids) ? ids : []).map(id => pages.find(page => page.id === id)?.tabId);
+  if (a.action === 'task_touch') return taskTabs.touch(a, { identity });
+  if (a.action === 'task_pause') return taskTabs.pause(a, { identity, paused: a.paused === true });
+  if (a.action === 'task_cleanup') return taskTabs.cleanup(a, { identity, idleOnly: a.idleOnly === true });
+  if (a.action === 'task_keep') {
+    const [tabId] = resolve([a.pageId]);
+    if (!Number.isInteger(tabId)) throw Error('STALE_TARGET：页面不存在或浏览器已重启，请重新 list_pages。');
+    return taskTabs.keep(a, { identity, tabId, pageId: a.pageId });
+  }
+  const requested = resolve(a.keepPageIds), keepTabIds = requested.filter(Number.isInteger);
+  if (requested.length !== keepTabIds.length) throw Error('STALE_TARGET：保留列表已失效，请重新 list_pages 后再结束任务。');
+  return { ...await taskTabs.end(a, { identity, keepTabIds }), unresolved: requested.length - keepTabIds.length };
+}
+async function reusePage(plan, a, settings, autoGroup, signal) {
+  const tabId = plan.tabId, p = { id: pageId(tabId), tabId };
+  signal?.throwIfAborted?.();
+  taskTabs.guard(a, { identity: '', tabId });
+  if (autoGroup) await taskTabs.grouping(tabId, () => groups.join(tabId, a, settings));
+  // Reuse never moves the user's focus unless the call explicitly asks for it.
+  if (a.front === true) await chrome.tabs.update(tabId, { active: true });
+  let navigated = false, navigationError;
+  if (a.url) {
+    try { await navigate(p, a.url, signal); navigated = true; }
+    catch (e) { if (signal?.aborted) throw e; navigationError = e.message; }
+  }
+  const tab = await chrome.tabs.get(tabId).catch(() => null);
+  if (!tab) throw Error('STALE_TARGET：任务工作页已关闭，请重新 list_pages。');
+  return { pageId: p.id, url: tab.url || a.url || '', revision: revisions.get(tabId) || 0, reused: true, navigated,
+    loaded: tab.status === 'complete', ...(navigationError && { navigationError, next: '导航未完成，请重新 snapshot 确认页面状态，不要直接重复操作。' }) };
+}
 async function execute(input, signal) {
   const a = { ...input };
   if (a.action === 'status') return { ...await state(), capabilities };
   if (a.action === 'setPaused') { await setPaused(a.paused); return { paused: isPaused() }; }
   if (a.action === 'reload_extension') return legacy('reload_extension', {});
+  if (taskActions.has(a.action) && (!isPaused() || !['task_end', 'task_cleanup'].includes(a.action))) return taskAction(a);
   if (isPaused()) throw Error('网页操作已被用户暂停，请等待用户恢复。');
   if (['list_pages','tabs','open_browser'].includes(a.action)) return state();
-  if (a.action === 'open') a.action = a.newTab === false ? 'navigate' : 'new_page';
   if (a.action === 'eval') { a.action = 'evaluate'; a.world = 'main'; }
   const settings = await settingsStore.read();
   const autoGroup = a.autoGroup ?? settings.autoGroup;
+  const managed = Boolean(a.sessionId);
+  if (managed) await taskTabs.touch(a, { identity: '' });
+  if (a.action === 'open' || a.action === 'new_page') {
+    const plan = await taskTabs.plan(a, { identity: '' });
+    if (plan.mode === 'blocked') throw Error(plan.reason);
+    if (plan.mode === 'reuse') return reusePage(plan, a, settings, autoGroup, signal);
+    a.action = plan.mode === 'navigate' ? 'navigate' : plan.mode === 'legacy' && a.action === 'open' && a.newTab === false ? 'navigate' : 'new_page';
+  }
   if (a.action === 'new_page') {
     const t = await chrome.tabs.create({ url: a.url || 'about:blank', active: a.front ?? settings.defaultNewTabFront });
-    if (autoGroup) await groups.join(t.id, a, settings);
-    return { pageId: pageId(t.id), url: a.url };
+    if (managed) await taskTabs.claim(t.id, a, { identity: '' });
+    if (autoGroup) await taskTabs.grouping(t.id, () => groups.join(t.id, a, settings));
+    if (!managed) return { pageId: pageId(t.id), url: a.url };
+    const loaded = await settle(t.id, signal, a.url);
+    return { pageId: pageId(t.id), url: loaded?.url || a.url || '', revision: revisions.get(t.id) || 0, reused: false,
+      loaded: Boolean(loaded), ...(!loaded && { next: '页面仍在加载，请稍后 snapshot 确认内容。' }) };
   }
   const p = await target(a);
+  taskTabs.guard(a, { identity: '', tabId: p.tabId });
   if (a.action === 'close_page') { await groups.close(p.tabId); return { pageId: p.id, closed: true }; }
-  if (autoGroup && groupedActions.has(a.action)) await groups.join(p.tabId, a, settings);
+  if (autoGroup && groupedActions.has(a.action)) await taskTabs.grouping(p.tabId, () => groups.join(p.tabId, a, settings));
   signal.throwIfAborted();
-  return overlay.run(p.tabId, a, settings, (args, onDragStart) => executePage(p, args, signal, onDragStart), signal);
+  const result = await overlay.run(p.tabId, a, settings, (args, onDragStart) => taskTabs.duringAction(p.tabId, a, () => executePage(p, args, signal, onDragStart)), signal);
+  if (['snapshot', 'find'].includes(a.action)) await taskTabs.observed(p.tabId);
+  return result;
 }
 
 async function executePage(p, a, signal, onDragStart) {

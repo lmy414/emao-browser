@@ -1,14 +1,17 @@
 globalThis.createEmaoBrowserTools = ({ nativeInput, nativeMessage, nativeAction, settingsStore }) => {
   const epoch=crypto.randomUUID().slice(0,8),revisions=new Map();
-  const {createTabGroups,groupedActions,createOverlayController}=EmaoExtensionTools;
+  const {createTabGroups,groupedActions,createOverlayController,createTaskTabs,taskActions}=EmaoExtensionTools;
   const groups=createTabGroups(browser),overlay=createOverlayController(browser,EMAO_GECKO_TARGET);
-  const features={tabGroups:groups.supported,overlay:true,nativeInput};
+  const taskTabs=createTaskTabs(browser,{close:tabId=>groups.close(tabId)});
+  const features={tabGroups:groups.supported,overlay:true,nativeInput,taskTabs:true};
   const own=browser.runtime.getURL('');const pageId=id=>epoch+'-t'+id;let focusWindow=null;
+  const identityOf=scope=>scope?.cookieStoreId??'';
   async function state(scope){
+    await taskTabs.ready();
     const windows=await browser.windows.getAll();focusWindow=windows.find(w=>w.focused)?.id??focusWindow??windows[0]?.id;
     const tabs=(await browser.tabs.query({})).filter(t=>!t.url?.startsWith(own)&&(!scope||t.cookieStoreId===scope.cookieStoreId));
     const active=tabs.find(t=>t.active&&t.windowId===focusWindow);
-    return {type:'browser_state',online:true,identity:scope?.id,settings:await settingsStore.read(),features,pages:tabs.map(t=>({id:pageId(t.id),tabId:t.id,windowId:t.windowId,title:t.title||'空白页',url:t.url||'',revision:revisions.get(t.id)||0})),activePageId:active?pageId(active.id):null};
+    return {type:'browser_state',online:true,identity:scope?.id,settings:await settingsStore.read(),features,pages:tabs.map(t=>{const task=taskTabs.describe(t);return {id:pageId(t.id),tabId:t.id,windowId:t.windowId,title:t.title||'空白页',url:t.url||'',revision:revisions.get(t.id)||0,...(task&&{task})};}),activePageId:active?pageId(active.id):null};
   }
   async function target(a,scope){
     const s=await state(scope);if(!a.pageId)throw Error('EXPLICIT_TARGET_REQUIRED：请先 list_pages 并指定 pageId。');const p=s.pages.find(p=>p.id===a.pageId);
@@ -127,26 +130,69 @@ globalThis.createEmaoBrowserTools = ({ nativeInput, nativeMessage, nativeAction,
       throw Error(`MAIN_EVALUATION_FAILED：${message} 请核对页面状态，避免重复运行可能有副作用的脚本。`);
     }
   }
+  async function taskAction(a,scope){
+    const identity=identityOf(scope),pages=(await state(scope)).pages;
+    const resolve=ids=>(Array.isArray(ids)?ids:[]).map(id=>pages.find(page=>page.id===id)?.tabId);
+    if(a.action==='task_touch')return taskTabs.touch(a,{identity});
+    if(a.action==='task_pause')return taskTabs.pause(a,{identity,paused:a.paused===true});
+    if(a.action==='task_cleanup')return taskTabs.cleanup(a,{identity,idleOnly:a.idleOnly===true});
+    if(a.action==='task_keep'){
+      const [tabId]=resolve([a.pageId]);
+      if(!Number.isInteger(tabId))throw Error('STALE_TARGET：页面不存在或浏览器已重启，请重新 list_pages。');
+      return taskTabs.keep(a,{identity,tabId,pageId:a.pageId});
+    }
+    const requested=resolve(a.keepPageIds),keepTabIds=requested.filter(Number.isInteger);
+    if(requested.length!==keepTabIds.length)throw Error('STALE_TARGET：保留列表已失效，请重新 list_pages 后再结束任务。');
+    return {...await taskTabs.end(a,{identity,keepTabIds}),unresolved:requested.length-keepTabIds.length};
+  }
+  async function reusePage(plan,a,settings,autoGroup,signal,scope){
+    const tabId=plan.tabId,identity=identityOf(scope);
+    abort(signal);
+    taskTabs.guard(a,{identity,tabId});
+    if(autoGroup)await taskTabs.grouping(tabId,()=>groups.join(tabId,a,settings));
+    // Reuse never moves the user's focus unless the call explicitly asks for it.
+    if(a.front===true)await browser.tabs.update(tabId,{active:true});
+    let navigated=false,navigationError;
+    if(a.url){try{await navigate(tabId,a.url,signal);navigated=true;}catch(e){if(signal?.aborted)throw e;navigationError=e.message;}}
+    const tab=await browser.tabs.get(tabId).catch(()=>null);
+    if(!tab)throw Error('STALE_TARGET：任务工作页已关闭，请重新 list_pages。');
+    return {pageId:pageId(tabId),identity:scope?.id,url:tab.url||a.url||'',revision:revisions.get(tabId)||0,reused:true,navigated,loaded:tab.status==='complete',
+      ...(navigationError&&{navigationError,next:'导航未完成，请重新 snapshot 确认页面状态，不要直接重复操作。'})};
+  }
   async function execute(a,signal,scope){
-    abort(signal);if(a.action==='list_pages')return state(scope);
+    abort(signal);
+    if(taskActions.has(a.action))return taskAction(a,scope);
+    if(a.action==='list_pages')return state(scope);
     if(a.action==='open_browser'){const w=await browser.windows.getLastFocused();await browser.windows.update(w.id,{focused:true});return state(scope);}
+    const identity=identityOf(scope),managed=Boolean(a.sessionId);
     const settings=await settingsStore.read(),autoGroup=a.autoGroup??settings.autoGroup;
+    if(managed)await taskTabs.touch(a,{identity});
+    if(a.action==='open'||a.action==='new_page'){
+      const plan=await taskTabs.plan(a,{identity});
+      if(plan.mode==='blocked')throw Error(plan.reason);
+      if(plan.mode==='reuse')return reusePage(plan,a,settings,autoGroup,signal,scope);
+      a.action=plan.mode==='navigate'?'navigate':plan.mode==='legacy'&&a.action==='open'&&a.newTab===false?'navigate':'new_page';
+    }
     if(a.action==='new_page'){
       const url=a.url||'about:blank';
       try{
         const tab=await browser.tabs.create({url,active:a.front??settings.defaultNewTabFront,...(scope&&(nativeInput||scope.id!=='default')?{cookieStoreId:scope.cookieStoreId}:{})});
-        if(autoGroup)await groups.join(tab.id,a,settings);
+        if(managed)await taskTabs.claim(tab.id,a,{identity});
+        if(autoGroup)await taskTabs.grouping(tab.id,()=>groups.join(tab.id,a,settings));
         // New tabs can briefly report "complete" for the initial blank document.
         const loaded=await ready(tab.id,signal,/^https?:/i.test(url));
-        return {pageId:pageId(tab.id),url:loaded.url||url};
+        return managed?{pageId:pageId(tab.id),identity:scope?.id,url:loaded.url||url,revision:revisions.get(tab.id)||0,reused:false,loaded:true}:{pageId:pageId(tab.id),url:loaded.url||url};
       }
       catch(e){throw Error(e.message.includes('Camoufox')?'当前 Camoufox 配置禁止扩展创建标签页。已有页面仍可使用；请从原来的浏览器快捷方式重开一次，以启用已安装的扩展配置。':e.message);}
     }
     const p=await target(a,scope);abort(signal);const actual=await browser.tabs.get(p.tabId);if(scope&&actual.cookieStoreId!==scope.cookieStoreId)throw Error('IDENTITY_MISMATCH');
+    taskTabs.guard(a,{identity,tabId:p.tabId});
     if(a.action==='close_page'){await groups.close(p.tabId);return {pageId:p.id,ok:true,closed:true,revision:revisions.get(p.tabId)||0};}
-    if(autoGroup&&groupedActions.has(a.action))await groups.join(p.tabId,a,settings);
+    if(autoGroup&&groupedActions.has(a.action))await taskTabs.grouping(p.tabId,()=>groups.join(p.tabId,a,settings));
     abort(signal);
-    return overlay.run(p.tabId,a,settings,args=>executePage(p,args,signal,scope),signal);
+    const result=await overlay.run(p.tabId,a,settings,args=>taskTabs.duringAction(p.tabId,a,()=>executePage(p,args,signal,scope)),signal);
+    if(['snapshot','find'].includes(a.action))await taskTabs.observed(p.tabId);
+    return result;
   }
   async function executePage(p,a,signal,scope){
     abort(signal);

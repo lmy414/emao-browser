@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "name": "Emao Browser",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "连接本机 Emao Browser 服务并执行浏览器操作。",
   "browser_specific_settings": {
     "gecko": {
@@ -30,6 +30,12 @@
       "background.js"
     ],
     "persistent": true
+  },
+  "sidebar_action": {
+    "default_title": "Emao Agent",
+    "default_panel": "sidebar.html",
+    "default_icon": "icon.svg",
+    "open_at_install": false
   },
   "browser_action": {
     "default_title": "Emao Browser",

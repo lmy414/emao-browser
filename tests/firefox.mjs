@@ -11,6 +11,7 @@ import { requestAt } from '../lib/client.mjs';
 import { verifyMcpPage } from './mcp-client.mjs';
 import { launchFirefox, until } from './firefox-driver.mjs';
 import { defaultSettings } from '../adapters/shared/settings.js';
+import { verifyTaskTabs } from './browser-agent.mjs';
 
 const headed = process.env.EMAO_BROWSER_HEADED === '1';
 const runDir = await fs.mkdtemp(path.join(os.tmpdir(), 'emao-firefox-'));
@@ -80,7 +81,7 @@ try {
   const forIdentity = browserId => (action, params = {}) => requestAt(broker, { action, browserId, ...params });
   const call = forIdentity(main.id);
   const status = await call('status');
-  assert.deepEqual(status.features, { tabGroups: true, overlay: true, nativeInput: false });
+  assert.deepEqual(status.features, { tabGroups: true, overlay: true, nativeInput: false, taskTabs: true });
   assert.deepEqual(status.settings, defaultSettings('firefox'));
   assert.equal(status.identityName, 'Firefox');
   pass('real Firefox default identity and feature flags');
@@ -88,7 +89,7 @@ try {
   const session = { sessionId: 'firefox-test', clientName: 'codex' };
   const open = async (route, params = {}, identity = call) => {
     const url = origin + route;
-    const result = await identity('new_page', { url, ...session, ...params });
+    const result = await identity('new_page', { url, ...session, taskId: route, ...params });
     assert.equal(result.url, url);
     return result;
   };
@@ -128,8 +129,8 @@ try {
   const frontTab = await until(() => tab(front), 'front group tab');
   assert.equal(frontTab.active, true);
   assert.equal(frontTab.group, ta.group);
-  const pinned = await open('/fixture?pinned', { autoGroup: false });
-  const user = await open('/fixture?user', { autoGroup: false });
+  const pinned = await open('/fixture?pinned', { autoGroup: false, sessionId: undefined });
+  const user = await open('/fixture?user', { autoGroup: false, sessionId: undefined });
   await until(() => tab(user), 'unmanaged tab');
   assert.equal((await tab(user)).group, null);
   const userGroup = await firefox.chrome(`
@@ -161,7 +162,9 @@ try {
   assert.deepEqual(closeEvents.find(([url, type]) => url === user.url && type === 'TabClose'), [user.url, 'TabClose', userGroup]);
   pass('managed tab ungrouped before close and user group retained through close');
 
-  const page = await open('/fixture', { front: true });
+  const page = await open('/fixture', { front: true, sessionId: undefined });
+  await verifyTaskTabs({ call: ({ action, ...args }) => call(action, args), url: origin + '/fixture', userPageId: page.pageId });
+  pass('real Firefox task reuse, batch timeout, handback and safe reclaim');
   await firefox.selectTab(page.url);
   const act = (action, params) => call(action, { pageId: page.pageId, ...params });
   const evaluate = async (script, world) => (await act('evaluate', { script, world, overlay: false, autoGroup: false })).result;

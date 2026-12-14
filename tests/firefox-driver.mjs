@@ -102,7 +102,7 @@ require('node:module').syncBuiltinESMExports();
   const env = { ...process.env, EMAO_BROWSER_STATE_DIR: stateDir, MOZ_CRASHREPORTER_DISABLE: '1', MOZ_REMOTE_ALLOW_SYSTEM_ACCESS: '1' };
   delete env.EMAO_BROWSER_CONTROLLER;
   delete env.MOZ_HEADLESS;
-  const args = ['-no-remote', '-profile', profile, '-marionette',
+  const args = [...(process.platform === 'win32' ? ['-wait-for-browser'] : []), '-no-remote', '-profile', profile, '-marionette',
     ...(headed ? [] : ['-headless']), 'about:blank'];
   const child = spawn(executable, args, { env, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: !headed });
   let logs = '', exited, driver;

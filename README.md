@@ -5,12 +5,12 @@
 <h1 align="center">Emao Browser</h1>
 
 <p align="center">
-  Local multi-engine browser automation bridge and standard MCP server for Chromium, Firefox, and Camoufox.
+  A browser agent sidebar with shared ACP conversations and MCP automation for Chrome, Edge, Firefox, and Camoufox.
 </p>
 
 <p align="center">
   <a href="https://github.com/lmy414/emao-browser/releases/latest"><img src="https://img.shields.io/github/v/release/lmy414/emao-browser?color=3b5cf6&label=Release" alt="Release" /></a>
-  <a href="https://github.com/lmy414/emao-browser/releases/latest"><img src="https://img.shields.io/badge/Firefox-AMO%20Signed%20XPI-FF7139?logo=firefoxbrowser&logoColor=white" alt="Firefox AMO Signed XPI" /></a>
+  <a href="docs/en/installation.md#firefox"><img src="https://img.shields.io/badge/Firefox-XPI-FF7139?logo=firefoxbrowser&logoColor=white" alt="Firefox XPI" /></a>
   <a href="docs/en/installation.md#chromium-chrome--edge"><img src="https://img.shields.io/badge/Chromium-Chrome%20%2F%20Edge-3b5cf6?logo=googlechrome&logoColor=white" alt="Chromium" /></a>
   <a href="docs/en/installation.md#camoufox"><img src="https://img.shields.io/badge/Camoufox-Multi--Identity-161823" alt="Camoufox" /></a>
   <a href="docs/en/installation.md#connect-an-mcp-client"><img src="https://img.shields.io/badge/MCP-Stdio%20Server-176a3c" alt="MCP Server" /></a>
@@ -23,7 +23,7 @@
 
 ---
 
-Emao Browser lets any client supporting MCP (Model Context Protocol) control your running Chrome, Edge, Firefox, or Camoufox browsers through a local broker, Native Messaging, and browser extensions.
+Open the Agent sidebar from the extension popup, choose a local Agent Client Protocol (ACP) agent, and ask about the current page. Use `@` to add tabs or share only selected text. [Connect a local ACP client](docs/en/usage.md#shared-agent-conversations) to continue the same conversation. The standalone MCP (Model Context Protocol) server also works with clients that only need browser tools.
 
 ## Key Features
 
@@ -37,7 +37,9 @@ Emao Browser lets any client supporting MCP (Model Context Protocol) control you
 ## Architecture
 
 ```text
-MCP Client / CLI
+Sidebar and local ACP clients → Session service → Your agent
+                                                    ↓
+MCP clients / CLI / Agent browser tools
         │  stdio (MCP) or HTTP POST /api/browser (Bearer Token)
         ▼
 Local Broker (127.0.0.1, random port + 64-hex token)
@@ -78,7 +80,7 @@ This registers `com.emaostudio.browser` under `HKCU` for Chrome, Edge, Chromium,
 ### 4. Load the Browser Extension
 
 - **Chrome / Edge**: Open `chrome://extensions` or `edge://extensions`, enable **Developer mode**, click **Load unpacked**, and select `adapters/chromium/extension` (or extract the Chromium `.zip` from [GitHub Releases](https://github.com/lmy414/emao-browser/releases/latest)).
-- **Firefox**: Download the Mozilla-signed `emao-browser-firefox-<version>-signed.xpi` from [GitHub Releases](https://github.com/lmy414/emao-browser/releases/latest) and install it directly in `about:addons` → **Install Add-on From File** (works on standard release Firefox). For local development, see the [Installation Guide](docs/en/installation.md#firefox).
+- **Firefox** release builds require a `-signed.xpi` from [GitHub Releases](https://github.com/lmy414/emao-browser/releases). See the [Installation Guide](docs/en/installation.md#firefox) for temporary development installs.
 - **Camoufox**: After installing Python dependencies, launch a workspace with `node bin/emao-browser.mjs camoufox workspace`; the extension loads automatically.
 
 ### 5. Verify and Connect an MCP Client

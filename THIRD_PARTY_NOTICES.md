@@ -2,6 +2,7 @@
 
 ## Runtime Dependencies
 
+- `@agentclientprotocol/sdk`: Agent Client Protocol client and proxy (Apache-2.0).
 - `@modelcontextprotocol/sdk`: Official Model Context Protocol server and stdio transport (MIT).
 - `zod`: Schema definition and input validation for MCP tools (MIT).
 - `ws`: Local WebSocket server and client for the broker (MIT).

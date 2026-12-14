@@ -27,13 +27,40 @@ Example tool call:
 
 ## Action Reference
 
+### Shared Agent Conversations
+
+After updating, run `npm ci`, `npm run build`, then `node bin/emao-browser.mjs restart` once browser tasks have finished. Reload the extension and reconnect MCP clients.
+
+```powershell
+node bin/emao-browser.mjs agents list
+node bin/emao-browser.mjs agents registry codex
+node bin/emao-browser.mjs agents install codex-acp
+node bin/emao-browser.mjs agents add my-agent C:\Tools\my-agent.exe acp
+node bin/emao-browser.mjs sessions
+node bin/emao-browser.mjs acp opencode
+```
+
+Registry installation records a pinned npx command in `~/.emaostudio/browser/agents.json`. The first launch downloads the package. Use `agents add` for other distributions. Sign in through your agent first.
+
+Open the sidebar from the popup. Choose an agent and working directory. Selected tabs stay attached when you switch tabs. Use `@` to change the selection. Sending a message shares each selected page's title, URL and up to 12,000 characters of visible text or selected text. Your agent may forward content to its model provider.
+
+Configure your local ACP client to launch `node` with the absolute path to `bin/emao-browser.mjs`, `acp` and the agent ID. Use the same working directory and select the same conversation in both clients. Append a session ID from `sessions` to attach clients that only support creating a session. Closing the sidebar leaves the agent running. Pending approvals can be handled from either entry point.
+
+Independent agents may require releasing a writer lock before resuming. MCP alone provides browser tasks without chat history. Agents that ignore ACP-supplied MCP servers need their own browser tool configuration.
+
 ### Discovery & Session Binding
 
 | Action | Description | Key Parameters |
 | --- | --- | --- |
 | `browsers` | List all connected browsers, identities, pause state, and capabilities | None |
-| `bind` | Bind a default `browserId` for the current MCP process | `browserId` |
-| `unbind` | Clear the default binding for the current MCP process | None |
+| `bind` | Bind a default `browserId` for this conversation | `browserId` |
+| `unbind` | Clear the conversation's default binding | None |
+| `batch` | Run 1–20 sequential steps on one browser, inheriting the last page and revision. On failure or confirmation, inspect `completed` and `stopped` before continuing | `taskId`, `steps` |
+| `task_keep` | Protect a working page from cleanup | `taskId`, `pageId` |
+| `task_pause` | Take over or hand back a task. Take a fresh snapshot before continuing | `taskId`, `paused` |
+| `task_touch` | Set `waiting: true` while waiting for manual login, then `false` to resume | `taskId`, `waiting` |
+| `task_end` | Finish and close temporary pages while keeping results | `taskId`, `keepPageIds` |
+| `task_cleanup` | Reclaim temporary pages for one task. Abandoned tasks are swept after 15 idle minutes | `taskId` |
 | `status` | Inspect browser status, `settings`, `features`, and `capabilities` | `browserId` |
 
 ### Page Lifecycle
@@ -41,7 +68,8 @@ Example tool call:
 | Action | Description | Key Parameters |
 | --- | --- | --- |
 | `list_pages` (alias `tabs`) | List all tabs in the target browser or container identity | `browserId` |
-| `new_page` (alias `open`) | Open a new tab (`open` with `newTab: false` navigates the target tab) | `url`, `front`, `autoGroup` |
+| `open` | Reuse the task's working tab by default. Use `newTab: true` for an additional page | `url`, `taskId`, `newTab` |
+| `new_page` | Request an additional tab. Up to three working tabs per task | `url`, `front`, `autoGroup`, `taskId` |
 | `open_browser` | Focus or surface the browser window (Firefox / Camoufox) | `browserId` |
 | `navigate` | Navigate an existing page to a URL | `pageId`, `url` |
 | `focus` | Bring the specified tab and window to the front | `pageId` |

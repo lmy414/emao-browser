@@ -5,12 +5,12 @@
 <h1 align="center">Emao Browser</h1>
 
 <p align="center">
-  面向 Chromium、Firefox 与 Camoufox 的本地多内核浏览器自动化桥接服务与标准 MCP 服务端。
+  在浏览器侧栏与本地客户端接续同一段 Agent 对话，自动操作 Chrome、Edge、Firefox 和 Camoufox。
 </p>
 
 <p align="center">
   <a href="https://github.com/lmy414/emao-browser/releases/latest"><img src="https://img.shields.io/github/v/release/lmy414/emao-browser?color=3b5cf6&label=Release" alt="Release" /></a>
-  <a href="https://github.com/lmy414/emao-browser/releases/latest"><img src="https://img.shields.io/badge/Firefox-AMO%20Signed%20XPI-FF7139?logo=firefoxbrowser&logoColor=white" alt="Firefox AMO Signed XPI" /></a>
+  <a href="docs/installation.md#firefox"><img src="https://img.shields.io/badge/Firefox-XPI-FF7139?logo=firefoxbrowser&logoColor=white" alt="Firefox XPI" /></a>
   <a href="docs/installation.md#chromiumchrome--edge"><img src="https://img.shields.io/badge/Chromium-Chrome%20%2F%20Edge-3b5cf6?logo=googlechrome&logoColor=white" alt="Chromium" /></a>
   <a href="docs/installation.md#camoufox"><img src="https://img.shields.io/badge/Camoufox-Multi--Identity-161823" alt="Camoufox" /></a>
   <a href="docs/installation.md#接入-mcp-客户端"><img src="https://img.shields.io/badge/MCP-Stdio%20Server-176a3c" alt="MCP Server" /></a>
@@ -23,7 +23,9 @@
 
 ---
 
-Emao Browser 是一个本地浏览器自动化桥接服务，内置标准 MCP（Model Context Protocol，模型上下文协议）服务端。它通过浏览器扩展、Native Messaging 和本机 Broker，让任意支持 MCP 的客户端操作你当前打开的 Chromium（Chrome、Edge）、Firefox 或 Camoufox 浏览器。
+Emao Browser 是独立的浏览器 Agent 客户端。打开扩展面板，点击“打开 Agent 侧栏”，选择本机 Agent 和工作目录。新对话默认选中当前页。你可以用 `@` 添加其他网页，也可以只分享选中的文字。
+
+Emao 通过 ACP（Agent Client Protocol，智能体客户端协议）连接 Agent。把本地客户端接到同一个 [ACP 代理](docs/usage.md#在侧栏和本地接续对话)，两端就能接续对话。只需自动操作浏览器时，可以单独使用 MCP（Model Context Protocol，模型上下文协议）服务端。
 
 ## 主要特性
 
@@ -37,7 +39,9 @@ Emao Browser 是一个本地浏览器自动化桥接服务，内置标准 MCP（
 ## 工作原理
 
 ```text
-MCP 客户端 / CLI
+侧栏和本地 ACP 客户端 → 会话服务 → 用户选定的 Agent
+                                        ↓
+MCP 客户端 / CLI / Agent 的浏览器工具
         │  stdio (MCP) 或 HTTP POST /api/browser (Bearer Token)
         ▼
 本机 Broker（127.0.0.1，随机端口与 64 位令牌）
@@ -78,7 +82,7 @@ npm run build
 ### 4. 加载浏览器扩展
 
 - **Chrome / Edge**：打开 `chrome://extensions` 或 `edge://extensions`，开启“开发人员模式”，选择“加载解压缩的扩展”，指向仓库内的 `adapters/chromium/extension`（或解压 [GitHub Releases](https://github.com/lmy414/emao-browser/releases/latest) 中的 Chromium ZIP 包）。
-- **Firefox**：从 [GitHub Releases](https://github.com/lmy414/emao-browser/releases/latest) 下载经 Mozilla 官方签名的 `emao-browser-firefox-<版本>-signed.xpi`，在正式版 Firefox 打开 `about:addons` →“从文件安装附加组件”即可直接安装。开发调试步骤见[安装与配置指南](docs/installation.md#firefox)。
+- **Firefox** 正式版请从 [GitHub Releases](https://github.com/lmy414/emao-browser/releases) 选择带 `-signed.xpi` 的版本。未签名版本可按[开发调试步骤](docs/installation.md#firefox)临时加载。
 - **Camoufox**：配置 Python 依赖后，运行 `node bin/emao-browser.mjs camoufox workspace` 启动工作区窗口，扩展会自动加载。
 
 ### 5. 验证连接与接入 MCP 客户端
@@ -107,6 +111,10 @@ node bin/emao-browser.mjs status
 ## 常用 CLI 命令
 
 ```powershell
+node bin/emao-browser.mjs agents list           # 查看可用 Agent
+node bin/emao-browser.mjs sessions              # 列出本机已接入的对话
+node bin/emao-browser.mjs acp opencode          # 作为本地 ACP 客户端的启动命令
+node bin/emao-browser.mjs restart               # 更新后在空闲时重启本机服务
 node bin/emao-browser.mjs status                # 查看服务与在线浏览器状态
 node bin/emao-browser.mjs browsers              # 列出全部在线浏览器与身份
 node bin/emao-browser.mjs serve                 # 在前台启动本机 Broker

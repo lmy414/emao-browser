@@ -1,11 +1,11 @@
 {
   "name": "@emaostudio/browser",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "author": "Mirror (Emao Studio)",
   "license": "MIT",
-  "description": "Local multi-engine browser automation bridge and standard MCP server for Chromium, Firefox, and Camoufox",
+  "description": "Browser agent sidebar, shared ACP sessions and MCP automation for Chromium, Firefox and Camoufox",
   "homepage": "https://github.com/lmy414/emao-browser#readme",
   "repository": {
     "type": "git",
@@ -16,6 +16,7 @@
   },
   "keywords": [
     "browser-automation",
+    "agent-client-protocol",
     "mcp",
     "model-context-protocol",
     "chromium",
@@ -57,12 +58,14 @@
     "test:firefox": "node tests/firefox.mjs",
     "test:camoufox": "node tests/camoufox.mjs",
     "test:startup": "node tests/startup.mjs",
+    "test:opencode": "node tests/opencode.mjs",
     "package": "node scripts/package.mjs"
   },
   "engines": {
     "node": ">=22.19.0"
   },
   "dependencies": {
+    "@agentclientprotocol/sdk": "2.15.0",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "dom-accessibility-api": "0.7.1",
     "ws": "8.22.0",

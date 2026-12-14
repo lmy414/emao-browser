@@ -1,8 +1,8 @@
 // The extension executes actions received from the local Broker.
 (() => {
-  const capabilities=['status','list_pages','open_browser','new_page','snapshot','find','screenshot','navigate','focus','close_page','click','fill','type','insert_text','clear','clipboard_read','clipboard_write','select','check','upload','hover','press','scroll','wait','evaluate','reload'];
+  const capabilities=['status','list_pages','open_browser','new_page','open','snapshot','find','screenshot','navigate','focus','close_page','click','fill','type','insert_text','clear','clipboard_read','clipboard_write','select','check','upload','hover','press','scroll','wait','evaluate','reload','task_end','task_keep','task_pause','task_touch','task_cleanup'];
   const connections=new Map(),downloads=[];
-  const { createSettingsStore, settingsChanged } = EmaoExtensionTools;
+  const { createSettingsStore, settingsChanged, taskActions } = EmaoExtensionTools;
   const settingsStore = createSettingsStore(browser, EMAO_GECKO_TARGET);
   const metadata = { adapter: EMAO_GECKO_TARGET, browserName: EMAO_GECKO_TARGET === 'camoufox' ? 'Camoufox' : 'Firefox',
     version: browser.runtime.getManifest().version };
@@ -83,8 +83,8 @@
           if(a.action==='setPaused')result=await setPaused(a.paused,controller);
           else if(a.action==='status')result=await state(c.scope);
           else{
-            if(paused)throw Error('网页操作已被用户暂停，请等待用户恢复。');
-            if(a.action==='tabs')a.action='list_pages';if(a.action==='open')a.action=a.newTab===false?'navigate':'new_page';if(a.action==='eval'){a.action='evaluate';a.world='main';}
+            if(paused&&(!taskActions.has(a.action)||['task_end','task_cleanup'].includes(a.action)))throw Error('网页操作已被用户暂停，请等待用户恢复。');
+            if(a.action==='tabs')a.action='list_pages';if(a.action==='eval'){a.action='evaluate';a.world='main';}
             if(!['inspect_target','handle_dialog'].includes(a.action)&&!capabilities.includes(a.action))throw Error(`UNSUPPORTED_ACTION：${runtime ? 'Camoufox' : 'Firefox'} 不支持 ${a.action}，请先 status 查看 capabilities。`);
             result=await tools.execute(a,controller.signal,c.scope);
           }
@@ -122,6 +122,16 @@
   }
   browser.runtime.onMessage.addListener((m,sender)=>{
     if(m?.type==='emao_frame_id'&&sender.id===browser.runtime.id&&sender.tab)return Promise.resolve({frameId:sender.frameId});
+    // The sidebar asks which browser identity it runs in. Only extension pages may ask.
+    if(m?.type==='emao_sidebar_identity'){
+      if(sender.id!==browser.runtime.id||!sender.url?.startsWith(browser.runtime.getURL('')))return;
+      return initialize().then(async()=>{
+        const tab=Number.isInteger(m.tabId)?await browser.tabs.get(m.tabId).catch(()=>null):null;
+        const scope=tab&&identities.find(identity=>identity.cookieStoreId===tab.cookieStoreId);
+        if(!scope)return {error:'TAB_NOT_FOUND：无法确认侧栏所在的标签页属于哪个身份。'};
+        return {browserId:browserId(scope)};
+      });
+    }
     if(m?.type?.startsWith('emao_overlay_'))return tools?.overlay.handleMessage(m,sender,setPaused);
     if(m?.type==='status')return (async()=>{
       const initializationError = await initialize().then(() => '', error => error.message);

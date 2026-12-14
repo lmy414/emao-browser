@@ -45,6 +45,24 @@ test('per-browser requests are serial and cancelled queued writes never dispatch
   const last=requestAt(b,{action:'last'});await new Promise(r=>setTimeout(r,20));release();await first;await last;
   assert.deepEqual(seen,['first','last']);assert.equal(b.pending.size,0);
 });
+test('sidebar takeover interrupts an in-flight batch and preserves another task in the queue', { timeout: 5000 }, async t => {
+  const { broker } = await setup(t);
+  const begun = Promise.withResolvers(), seen = [];
+  const browser = await adapter(broker, args => {
+    seen.push(args.action);
+    if (args.action === 'wait') { begun.resolve(); return; }
+    return { ok: true };
+  });
+  const scope = { browserId: browser.id, sessionId: 'chat', taskId: 'reading' };
+  const batch = broker.perform({ ...scope, action: 'batch', steps: [{ action: 'wait' }, { action: 'click', x: 1, y: 1 }] });
+  const stopped = assert.rejects(batch, { code: 'BATCH_CANCELLED' });
+  await begun.promise;
+  const other = broker.perform({ ...scope, taskId: 'second', action: 'snapshot' });
+  await broker.perform({ ...scope, action: 'task_pause', paused: true });
+  await Promise.all([stopped, other]);
+  assert.deepEqual(seen, ['wait', 'snapshot', 'task_pause']);
+  assert.equal(broker.pending.size, 0);
+});
 test('disconnect rejects in-flight work and reconnect never replays it',async t=>{
   const {broker:b}=await setup(t);let sent;const a=await adapter(b,(_args,m,ws)=>{sent=m.id;ws.close();});
   await assert.rejects(requestAt(b,{action:'click',browserId:a.id}),/中断/);assert.ok(sent);assert.equal(b.pending.size,0);

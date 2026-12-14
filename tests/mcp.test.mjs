@@ -75,6 +75,28 @@ function error(reply, pattern) {
   assert.match(reply.content[0].text, pattern);
 }
 
+test('two conversations on one MCP connection keep separate targets and approvals', { timeout: 15000 }, async t => {
+  const { client, addBrowser } = await fixture(t);
+  const a = await addBrowser(), b = await addBrowser();
+  const send = (session, args) => client.callTool({ name: 'emao_browser', arguments: args, _meta: { 'ai.opencode/sessionID': session } });
+  result(await send('chat-a', { action: 'bind', browserId: a.id }));
+  result(await send('chat-b', { action: 'bind', browserId: b.id }));
+  const click = { action: 'click', pageId: a.pageId, selector: '#generate', taskId: 'invoice' };
+  const batch = result(await send('chat-a', { action: 'batch', taskId: click.taskId, pageId: click.pageId,
+    steps: [{ action: 'click', selector: click.selector }, { action: 'list_pages' }] }));
+  assert.equal(batch.status, 'confirmation_required');
+  assert.equal(a.requests.length, 1);
+  assert.equal(a.requests[0].sessionId, 'chat-a');
+  const confirmId = batch.confirmation.confirmId;
+  error(await send('chat-a', { ...click, taskId: 'other', confirmId }), /INVALID_CONFIRM_ID/);
+  error(await send('chat-b', { ...click, browserId: a.id, confirmId }), /INVALID_CONFIRM_ID/);
+  assert.ok(result(await send('chat-a', { ...click, confirmId })).clicked);
+  result(await send('chat-a', { action: 'unbind' }));
+  result(await send('chat-b', { action: 'list_pages' }));
+  assert.equal(b.requests[0].sessionId, 'chat-b');
+  assert.equal(a.requests.filter(r => r.action === 'click').length, 1);
+});
+
 test('SDK discovery, browser binding and metadata use an independent session per process', { timeout: 15000 }, async t => {
   const { client, call, stderr, addBrowser, startClient } = await fixture(t, { name: 'fixture-one' });
   const { tools } = await client.listTools();

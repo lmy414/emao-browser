@@ -59,7 +59,7 @@ const rpc=async m=>{const controller=new AbortController(),timer=setTimeout(()=>
 let a,b,pa,pb;
 try{
  await launch();
-  const windows=await chrome({action:'chrome_state'});check('no_extension_sidebar_or_embedded_terminal',windows.length===1&&!windows[0].hasExtensionSidebar);
+  const windows=await chrome({action:'chrome_state'});check('native_agent_sidebar_registered_in_workspace',windows.length===1&&windows[0].hasExtensionSidebar);
  const ca=await chrome({action:'native_create',name:'松间生活店',url});const cb=await chrome({action:'native_create',name:'海岸文具店',url,color:'purple'});
  a=await until(async()=>(await chrome({action:'status'})).identities.find(i=>i.cookieStoreId===ca.cookieStoreId)?.id);b=await until(async()=>(await chrome({action:'status'})).identities.find(i=>i.cookieStoreId===cb.cookieStoreId)?.id);
   pa=await until(async()=>(await call(a,{action:'list_pages'})).pages.find(p=>p.url===url)?.id);pb=await until(async()=>(await call(b,{action:'list_pages'})).pages.find(p=>p.url===url)?.id);

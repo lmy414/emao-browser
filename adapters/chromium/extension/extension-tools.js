@@ -188,6 +188,385 @@ function createTabGroups(api) {
   return { supported, join, close };
 }
 
+// adapters/shared/task-tabs.js
+var taskActions = /* @__PURE__ */ new Set(["task_end", "task_keep", "task_pause", "task_touch", "task_cleanup"]);
+var maxWorkingPages = 3;
+var idleTimeout = 15 * 60 * 1e3;
+var storageKey2 = "emaoTaskTabs";
+var passiveActions = /* @__PURE__ */ new Set(["status", "list_pages", "tabs", "open_browser", "snapshot", "find"]);
+var identityOf = (tab) => tab?.cookieStoreId ?? "";
+var groupOf = (tab) => Number.isInteger(tab?.groupId) ? tab.groupId : -1;
+var text = (value) => typeof value === "string" && value.trim() ? value.trim() : void 0;
+var keyOf = (identity, sessionId, taskId) => JSON.stringify([identity, sessionId, taskId]);
+function createTaskTabs(api, { now = () => Date.now(), idleMs = idleTimeout, maxPages = maxWorkingPages, close } = {}) {
+  const session = api.storage?.session, tabs = /* @__PURE__ */ new Map(), tasks = /* @__PURE__ */ new Map(), joining = /* @__PURE__ */ new Set();
+  const opening = /* @__PURE__ */ new Map();
+  const remove = close ?? ((tabId) => api.tabs.remove(tabId));
+  let queue = (async () => {
+    const saved = (await session?.get(storageKey2))?.[storageKey2];
+    for (const record of saved?.tabs ?? []) if (Number.isInteger(record?.tabId)) tabs.set(record.tabId, { ...record });
+    for (const task of saved?.tasks ?? []) if (task?.key) tasks.set(task.key, { ...task });
+    const live = new Set((await api.tabs.query({}).catch(() => [])).map((tab) => tab.id));
+    let changed = false;
+    for (const tabId of [...tabs.keys()]) if (!live.has(tabId)) changed = tabs.delete(tabId) || changed;
+    if (changed) await save();
+  })().catch(() => {
+  });
+  function serial(work) {
+    const next = queue.then(work);
+    queue = next.catch(() => {
+    });
+    return next;
+  }
+  async function save() {
+    try {
+      await session?.set({ [storageKey2]: { version: 1, tabs: [...tabs.values()], tasks: [...tasks.values()] } });
+    } catch {
+    }
+  }
+  function taskFor(a, identity) {
+    const sessionId = text(a?.sessionId);
+    if (!sessionId) return void 0;
+    const taskId = text(a?.taskId) ?? "default";
+    const key = keyOf(identity, sessionId, taskId);
+    let task = tasks.get(key);
+    if (!task) {
+      task = { key, sessionId, taskId, identity, paused: false, waiting: false, lastActivity: now(), createdAt: now() };
+      tasks.set(key, task);
+    }
+    return task;
+  }
+  async function verify(record) {
+    const tab = await api.tabs.get(record.tabId).catch(() => null);
+    if (!tab) {
+      tabs.delete(record.tabId);
+      return null;
+    }
+    if (identityOf(tab) !== record.identity) {
+      tabs.delete(record.tabId);
+      return null;
+    }
+    if (tab.windowId !== record.windowId || !joining.has(tab.id) && groupOf(tab) !== record.groupId) record.takenOver = true;
+    if (tab.pinned && !record.keep) record.keep = true;
+    return tab;
+  }
+  async function pagesOf(task) {
+    const live = [];
+    for (const record of [...tabs.values()]) {
+      if (record.taskKey !== task.key) continue;
+      const tab = await verify(record);
+      if (tab) live.push({ record, tab });
+    }
+    return live;
+  }
+  const waiting = (task) => task?.waiting && (!task.waitUntil || now() < task.waitUntil);
+  const reclaimable = (record, task) => !record.keep && !record.takenOver && !task.paused && !waiting(task);
+  async function reclaim(entries, task) {
+    let closed = 0, kept = 0;
+    for (const { record } of entries) {
+      if (!reclaimable(record, task)) {
+        kept++;
+        continue;
+      }
+      const current = await api.tabs.get(record.tabId).catch(() => null);
+      if (!current || identityOf(current) !== record.identity || current.windowId !== record.windowId || current.pinned || groupOf(current) !== record.groupId) {
+        kept++;
+        continue;
+      }
+      tabs.delete(record.tabId);
+      try {
+        await remove(record.tabId);
+        closed++;
+      } catch {
+        tabs.set(record.tabId, record);
+        kept++;
+      }
+    }
+    return { closed, kept };
+  }
+  function plan(a, { identity = "" } = {}) {
+    return serial(async () => {
+      const task = taskFor(a, identity);
+      if (!task) return { mode: "legacy" };
+      task.lastActivity = now();
+      const decide = async () => {
+        if (task.paused) return { mode: "blocked", reason: "TASK_PAUSED\uFF1A\u7528\u6237\u5DF2\u63A5\u7BA1\u8BE5\u4EFB\u52A1\uFF0C\u8BF7\u7B49\u5F85\u7528\u6237\u4EA4\u8FD8\u540E\u518D\u7EE7\u7EED\u3002" };
+        if (a?.action === "open" && a.newTab !== true && text(a.pageId)) return { mode: "navigate" };
+        const entries = await pagesOf(task);
+        const available = entries.filter(({ record }) => !record.keep && !record.takenOver);
+        const main = available.find(({ record }) => record.main) ?? available.at(-1);
+        const forceNew = a?.action === "new_page" || a?.newTab === true;
+        if (!forceNew && main) return { mode: "reuse", tabId: main.record.tabId, reused: true };
+        if (!forceNew && a?.action === "open" && a.newTab === false) return { mode: "navigate" };
+        if (entries.length < maxPages) return { mode: "create", reused: false };
+        const spare = available.filter(({ record }) => record !== main?.record).at(-1) ?? main;
+        if (spare) return { mode: "reuse", tabId: spare.record.tabId, reused: true, limit: maxPages };
+        return { mode: "blocked", reason: `TASK_PAGE_LIMIT\uFF1A\u4EFB\u52A1\u6700\u591A\u540C\u65F6\u4F7F\u7528 ${maxPages} \u4E2A\u5DE5\u4F5C\u9875\uFF0C\u4E14\u6CA1\u6709\u53EF\u590D\u7528\u7684\u4E34\u65F6\u9875\u3002\u8BF7\u5148\u7ED3\u675F\u4EFB\u52A1\uFF0C\u6216\u8BA9\u7528\u6237\u4EA4\u8FD8\u9875\u9762\u3002` };
+      };
+      const result = await decide();
+      await save();
+      return result;
+    });
+  }
+  function claim(tabId, a, { identity = "", origin = "agent", openerTabId = null } = {}) {
+    return serial(async () => {
+      if (!text(a?.sessionId)) return void 0;
+      const tab = await api.tabs.get(tabId).catch(() => null);
+      if (!tab || identityOf(tab) !== identity) return void 0;
+      const task = taskFor(a, identity);
+      const existing = tabs.get(tabId);
+      if (existing) return existing.taskKey === task.key ? existing : void 0;
+      const record = {
+        tabId,
+        taskKey: task.key,
+        sessionId: task.sessionId,
+        taskId: task.taskId,
+        identity,
+        windowId: tab.windowId,
+        groupId: groupOf(tab),
+        origin,
+        openerTabId,
+        main: ![...tabs.values()].some((other) => other.taskKey === task.key),
+        keep: false,
+        takenOver: false,
+        reobserve: false,
+        createdAt: now(),
+        lastActivity: now()
+      };
+      tabs.set(tabId, record);
+      await save();
+      return record;
+    });
+  }
+  function touch(a, { identity = "" } = {}) {
+    return serial(async () => {
+      const task = taskFor(a, identity);
+      if (!task) return { closed: 0, kept: 0, touched: false };
+      task.lastActivity = now();
+      if (a?.waiting !== void 0 || a.action && a.action !== "task_touch") {
+        task.waiting = a.waiting === true;
+        task.waitUntil = task.waiting && a.waitMs ? now() + a.waitMs : null;
+      }
+      await save();
+      return { closed: 0, kept: 0, touched: true, waiting: task.waiting, lastActivity: task.lastActivity };
+    });
+  }
+  function end(a, { identity = "", keepTabIds = [] } = {}) {
+    return serial(async () => {
+      const task = taskFor(a, identity);
+      if (!task) throw Error("TASK_REQUIRED\uFF1A\u7F3A\u5C11 sessionId\uFF0C\u65E0\u6CD5\u7ED3\u675F\u4EFB\u52A1\u3002");
+      const keep2 = new Set(keepTabIds.filter(Number.isInteger));
+      const entries = await pagesOf(task);
+      for (const { record } of entries) if (keep2.has(record.tabId)) record.keep = true;
+      if (task.paused || waiting(task)) throw Error("TASK_WAITING\uFF1A\u7528\u6237\u63A5\u7BA1\u6216\u7B49\u5F85\u786E\u8BA4\u671F\u95F4\u4E0D\u80FD\u7ED3\u675F\u4EFB\u52A1\u3002");
+      const result = await reclaim(entries, task);
+      if (entries.every(({ record }) => !tabs.has(record.tabId) || record.keep || record.takenOver)) tasks.delete(task.key);
+      await save();
+      return { ...result, ended: true };
+    });
+  }
+  function keep(a, { identity = "", tabId, pageId } = {}) {
+    return serial(async () => {
+      const task = taskFor(a, identity);
+      const record = tabs.get(tabId);
+      if (!task || !record || record.taskKey !== task.key) throw Error("NOT_TASK_PAGE\uFF1A\u8BE5\u9875\u9762\u4E0D\u5C5E\u4E8E\u5F53\u524D\u4EFB\u52A1\uFF0C\u65E0\u6CD5\u6807\u8BB0\u4E3A\u7528\u6237\u4FDD\u7559\u3002");
+      if (!await verify(record)) throw Error("NOT_TASK_PAGE\uFF1A\u9875\u9762\u5DF2\u5173\u95ED\u6216\u5F52\u5C5E\u5DF2\u53D8\u5316\uFF0C\u8BF7\u91CD\u65B0 list_pages\u3002");
+      record.keep = true;
+      await save();
+      return { closed: 0, kept: 1, pageId };
+    });
+  }
+  function pause(a, { identity = "", paused = false } = {}) {
+    return serial(async () => {
+      const task = taskFor(a, identity);
+      if (!task) throw Error("TASK_REQUIRED\uFF1A\u7F3A\u5C11 sessionId\uFF0C\u65E0\u6CD5\u6682\u505C\u4EFB\u52A1\u3002");
+      task.paused = paused === true;
+      task.lastActivity = now();
+      let pages = 0;
+      for (const record of tabs.values()) {
+        if (record.taskKey !== task.key) continue;
+        pages++;
+        if (!task.paused) record.reobserve = true;
+      }
+      await save();
+      return { closed: 0, kept: pages, paused: task.paused };
+    });
+  }
+  function cleanup(a, { identity = "", idleOnly = false } = {}) {
+    return serial(async () => {
+      const targets = idleOnly ? [...tasks.values()] : [taskFor(a, identity)].filter(Boolean);
+      let closed = 0, kept = 0, tasksCleaned = 0;
+      for (const task of targets) {
+        if (task.identity !== identity) continue;
+        if (idleOnly && now() - (task.lastActivity ?? 0) < idleMs) continue;
+        const entries = await pagesOf(task);
+        const result = await reclaim(entries, task);
+        closed += result.closed;
+        kept += result.kept;
+        tasksCleaned++;
+        if (!entries.some(({ record }) => tabs.has(record.tabId))) tasks.delete(task.key);
+      }
+      for (const [tabId, record] of [...tabs]) if (!tasks.has(record.taskKey) && !record.keep) tabs.delete(tabId);
+      await save();
+      return { closed, kept, tasks: tasksCleaned };
+    });
+  }
+  function guard(a, { identity = "", tabId } = {}) {
+    const sessionId = text(a?.sessionId);
+    if (!sessionId) return;
+    const key = keyOf(identity, sessionId, text(a?.taskId) ?? "default");
+    const task = tasks.get(key);
+    if (passiveActions.has(a?.action)) return;
+    if (task?.paused) throw Error("TASK_PAUSED\uFF1A\u7528\u6237\u5DF2\u63A5\u7BA1\u8BE5\u4EFB\u52A1\uFF0C\u81EA\u52A8\u5316\u5DF2\u505C\u6B62\u6D3E\u53D1\u64CD\u4F5C\u3002");
+    const record = Number.isInteger(tabId) ? tabs.get(tabId) : void 0;
+    if (!record) return;
+    if (tasks.get(record.taskKey)?.paused) throw Error("TASK_PAUSED\uFF1A\u7528\u6237\u5DF2\u63A5\u7BA1\u8BE5\u9875\u9762\u3002");
+    if (record.taskKey !== key && !record.keep && tasks.has(record.taskKey)) throw Error("TASK_MISMATCH\uFF1A\u8BE5\u9875\u5C5E\u4E8E\u5176\u4ED6\u4EFB\u52A1\uFF0C\u8BF7\u68C0\u67E5 taskId\u3002");
+    if (record.takenOver) throw Error("PAGE_TAKEN_OVER\uFF1A\u7528\u6237\u5DF2\u63A5\u7BA1\u8BE5\u9875\u9762\uFF0C\u81EA\u52A8\u5316\u5DF2\u505C\u6B62\u6D3E\u53D1\u64CD\u4F5C\u3002");
+    if (record.reobserve) throw Error("TASK_RESUMED\uFF1A\u7528\u6237\u5DF2\u4EA4\u8FD8\u9875\u9762\uFF0C\u8BF7\u5148 snapshot \u91CD\u65B0\u89C2\u5BDF\u9875\u9762\u518D\u7EE7\u7EED\u3002");
+  }
+  function observed(tabId) {
+    return serial(async () => {
+      const record = tabs.get(tabId);
+      if (record?.reobserve) {
+        record.reobserve = false;
+        await save();
+      }
+    });
+  }
+  async function grouping(tabId, work) {
+    joining.add(tabId);
+    try {
+      await work();
+      await serial(async () => {
+        const record = tabs.get(tabId);
+        if (!record) return;
+        const tab = await api.tabs.get(tabId).catch(() => null);
+        if (tab && identityOf(tab) === record.identity) {
+          record.groupId = groupOf(tab);
+          await save();
+        }
+      });
+    } finally {
+      joining.delete(tabId);
+    }
+  }
+  function describe(tab) {
+    const record = tabs.get(tab?.id);
+    if (!record || identityOf(tab) !== record.identity) return void 0;
+    const task = tasks.get(record.taskKey);
+    return {
+      // A pinned tab is protected even before the next verification persists it.
+      sessionId: record.sessionId,
+      taskId: record.taskId,
+      keep: record.keep === true || tab.pinned === true,
+      origin: record.origin,
+      main: record.main === true,
+      takenOver: record.takenOver === true || tab.windowId !== record.windowId,
+      paused: task?.paused === true,
+      waiting: !!waiting(task),
+      reobserve: record.reobserve === true,
+      lastActivity: task?.lastActivity ?? record.lastActivity
+    };
+  }
+  async function duringAction(tabId, a, work) {
+    const record = tabs.get(tabId);
+    if (!record || record.keep || record.takenOver || a.sessionId !== record.sessionId || (a.taskId || "default") !== record.taskId || !["click", "press", "evaluate"].includes(a.action)) return work();
+    opening.set(tabId, record.taskKey);
+    try {
+      return await work();
+    } finally {
+      opening.delete(tabId);
+    }
+  }
+  async function adopt(tab, key) {
+    const openerTabId = tab?.openerTabId;
+    if (!Number.isInteger(openerTabId) || tabs.has(tab?.id)) return;
+    const opener = tabs.get(openerTabId);
+    if (!opener || opener.taskKey !== key || opener.takenOver || opener.keep) return;
+    const source = await api.tabs.get(openerTabId).catch(() => null);
+    if (!source || identityOf(source) !== opener.identity || identityOf(tab) !== opener.identity) return;
+    const task = tasks.get(opener.taskKey);
+    if (!task || task.paused || source.pinned || source.windowId !== opener.windowId || tab.windowId !== opener.windowId || [...tabs.values()].filter((r) => r.taskKey === key).length >= maxPages) return;
+    tabs.set(tab.id, {
+      tabId: tab.id,
+      taskKey: task.key,
+      sessionId: task.sessionId,
+      taskId: task.taskId,
+      identity: opener.identity,
+      windowId: tab.windowId,
+      groupId: groupOf(tab),
+      origin: "popup",
+      openerTabId,
+      main: false,
+      keep: false,
+      takenOver: false,
+      reobserve: false,
+      createdAt: now(),
+      lastActivity: now()
+    });
+    await save();
+  }
+  async function watch(tabId, changeInfo, tab) {
+    const record = tabs.get(tabId);
+    if (!record || joining.has(tabId)) return;
+    let changed = false;
+    if (changeInfo && "groupId" in changeInfo && changeInfo.groupId !== record.groupId) {
+      record.takenOver = true;
+      changed = true;
+    }
+    if (changeInfo?.pinned === true && !record.keep) {
+      record.keep = true;
+      changed = true;
+    }
+    if (tab && tab.windowId !== record.windowId) {
+      record.takenOver = true;
+      changed = true;
+    }
+    if (changed) await save();
+  }
+  api.tabs.onRemoved?.addListener((tabId) => {
+    void serial(async () => {
+      if (tabs.delete(tabId)) await save();
+    }).catch(() => {
+    });
+  });
+  api.tabs.onCreated?.addListener((tab) => {
+    const key = opening.get(tab.openerTabId);
+    if (key) void serial(() => adopt(tab, key)).catch(() => {
+    });
+  });
+  api.tabs.onUpdated?.addListener((tabId, changeInfo, tab) => {
+    void serial(() => watch(tabId, changeInfo, tab)).catch(() => {
+    });
+  });
+  api.tabs.onAttached?.addListener((tabId) => {
+    void serial(async () => {
+      const record = tabs.get(tabId);
+      if (record && !record.takenOver) {
+        record.takenOver = true;
+        await save();
+      }
+    }).catch(() => {
+    });
+  });
+  return {
+    ready: () => queue,
+    plan,
+    claim,
+    touch,
+    end,
+    keep,
+    pause,
+    cleanup,
+    guard,
+    observed,
+    grouping,
+    describe,
+    duringAction
+  };
+}
+
 // adapters/shared/overlay-controller.js
 var visualMessage = "emao_overlay_action";
 var pauseMessage = "emao_overlay_pause";
@@ -344,7 +723,11 @@ export {
   createOverlayController,
   createSettingsStore,
   createTabGroups,
+  createTaskTabs,
   defaultSettings,
   groupedActions,
-  settingsChanged
+  idleTimeout,
+  maxWorkingPages,
+  settingsChanged,
+  taskActions
 };

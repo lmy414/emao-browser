@@ -9,6 +9,7 @@ import { requestAt } from '../lib/client.mjs';
 import { createBroker } from '../lib/broker.mjs';
 import { verifyMcpPage } from './mcp-client.mjs';
 import { defaultSettings } from '../adapters/shared/settings.js';
+import { verifySidebar, verifyTaskTabs } from './browser-agent.mjs';
 
 const runDir=await fs.mkdtemp(path.join(os.tmpdir(),'emao-chromium-')),stateDir=path.join(runDir,'bridge');
 const report={startedAt:new Date().toISOString(),checks:[]};
@@ -187,7 +188,7 @@ try{
   const openedTab=await tab(opened.pageId);
   check('new_page_opens_in_background_and_groups',!openedTab.active&&openedTab.groupId>=0&&(await worker.evaluate(id=>chrome.tabGroups.get(id),openedTab.groupId)).title==='AI · OpenCode');
   check('new_page_preserves_previous_active_tab',(await worker.evaluate(id=>chrome.tabs.get(id),activeBefore)).active);
-  const front=await call({action:'open',url:url+'?front',front:true,...session});
+  const front=await call({action:'open',url:url+'?front',front:true,newTab:true,...session});
   const frontTab=await tab(front.pageId);
   check('open_front_activates_and_reuses_group',frontTab.active&&frontTab.groupId===openedTab.groupId);
   const pinned=await call({action:'new_page',url:url+'?pinned',autoGroup:false});
@@ -216,6 +217,10 @@ try{
   await call({action:'close_page',pageId:front.pageId});
   await assert.rejects(worker.evaluate(id=>chrome.tabGroups.get(id),openedTab.groupId));
   check('close_removes_last_managed_group',true);
+  await verifyTaskTabs({ call, url, userPageId: p.id });
+  check('task_reuse_batch_timeout_and_safe_reclaim',true);
+  await verifySidebar({ context, worker, page, second, stateDir, runDir, endpoint });
+  check('sidebar_context_conversation_permissions_and_replay',true);
 
   const visualPage=await context.newPage();
   const visualUrl=new URL('/overlay',url).href;

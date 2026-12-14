@@ -48,7 +48,7 @@ async function copyTree(src, dest) {
 async function createSourceArchive() {
   const stageDir = await fs.mkdtemp(path.join(os.tmpdir(), 'emao-amo-source-'));
   try {
-    for (const rel of ['LICENSE', 'package.json', 'package-lock.json', 'lib/paths.mjs', 'scripts/build.mjs']) {
+    for (const rel of ['LICENSE', 'package.json', 'package-lock.json', 'lib/paths.mjs', 'lib/agent-channel.mjs', 'scripts/build.mjs']) {
       const target = path.join(stageDir, rel);
       await fs.mkdir(path.dirname(target), { recursive: true });
       await fs.copyFile(path.join(ROOT, rel), target);
@@ -75,17 +75,18 @@ The built Firefox extension matches:
 ## Bundled Files
 \`scripts/build.mjs\` uses \`esbuild\` (without minification) to bundle:
 - \`adapters/shared/panel.js\` -> \`panel.js\`
+- \`adapters/shared/sidebar.js\` (including \`lib/agent-channel.mjs\`) -> \`sidebar.js\`
 - \`adapters/shared/page-tools.js\` -> \`page-tools.js\`
 - \`adapters/shared/overlay.js\` -> \`overlay.js\`
 - \`adapters/shared/extension-tools.js\` -> \`extension-tools.js\`
 - \`node_modules/dom-accessibility-api\` -> \`vendor/accessibility.js\`
 
-All other files (\`background.js\`, \`browser-tools.js\`, \`icon.svg\`, \`panel.html\`, \`panel.css\`) are copied verbatim from \`adapters/gecko/extension/\` and \`adapters/shared/\`.
+All other files (\`background.js\`, \`browser-tools.js\`, \`icon.svg\`, \`panel.html\`, \`panel.css\`, \`sidebar.html\`, \`sidebar.css\`) are copied verbatim from \`adapters/gecko/extension/\` and \`adapters/shared/\`.
 
 ## Architecture & Privacy Note for Reviewers
 This extension is a local-only bridge for the Emao Browser companion host (\`com.emaostudio.browser\`).
 It only discovers and connects to a user-started localhost broker on \`127.0.0.1\` using a per-session random bearer token.
-No data is collected or transmitted to any remote server (\`data_collection_permissions.required: ["none"]\`).
+The optional side panel sends user prompts and selected page text to that local broker only when the user sends a message. The user's chosen local ACP agent can use a remote model according to its configuration. Emao has no hosted service or analytics.
 `;
     await fs.writeFile(path.join(stageDir, 'AMO_BUILD.md'), buildNotes, 'utf8');
     await fs.mkdir(distDir, { recursive: true });

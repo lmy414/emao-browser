@@ -75,6 +75,18 @@
     const disclosure = node("advancedToggle"), resetDialog = node("resetDialog"), feedback = node("resetFeedback");
     let status, actionError = "", pausedPending = false, copyTimer, spinTimer, resetTimer;
     let settingsQueue = Promise.resolve(), settingsRevision = 0, pendingSettings = 0, statusRequest = 0;
+    const currentWindow = await api.windows.getCurrent();
+    node("openAgent").addEventListener("click", async () => {
+      try {
+        if (api.sidebarAction?.open) await api.sidebarAction.open();
+        else if (api.sidePanel?.open) await api.sidePanel.open({ windowId: currentWindow.id });
+        else throw Error("\u5F53\u524D\u6D4F\u89C8\u5668\u672A\u63D0\u4F9B\u4FA7\u680F\uFF0C\u8BF7\u66F4\u65B0\u6D4F\u89C8\u5668\u3002");
+        window.close();
+      } catch (e) {
+        actionError = e.message;
+        renderError();
+      }
+    });
     const send = async (type, params) => {
       const response = await api.runtime.sendMessage({ type, ...params });
       if (response?.error) throw Error(response.error);

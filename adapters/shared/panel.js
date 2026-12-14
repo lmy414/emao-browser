@@ -47,6 +47,15 @@ document.addEventListener('DOMContentLoaded', async () => {
   const disclosure = node('advancedToggle'), resetDialog = node('resetDialog'), feedback = node('resetFeedback');
   let status, actionError = '', pausedPending = false, copyTimer, spinTimer, resetTimer;
   let settingsQueue = Promise.resolve(), settingsRevision = 0, pendingSettings = 0, statusRequest = 0;
+  const currentWindow = await api.windows.getCurrent();
+  node('openAgent').addEventListener('click', async () => {
+    try {
+      if (api.sidebarAction?.open) await api.sidebarAction.open();
+      else if (api.sidePanel?.open) await api.sidePanel.open({ windowId: currentWindow.id });
+      else throw Error('当前浏览器未提供侧栏，请更新浏览器。');
+      window.close();
+    } catch (e) { actionError = e.message; renderError(); }
+  });
 
   const send = async (type, params) => {
     const response = await api.runtime.sendMessage({ type, ...params });

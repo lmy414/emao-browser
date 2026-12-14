@@ -1,0 +1,106 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { once } from 'node:events';
+import { spawn } from 'node:child_process';
+import { createInterface } from 'node:readline';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { ROOT } from '../lib/paths.mjs';
+import { createBroker } from '../lib/broker.mjs';
+import { agentChannel } from '../lib/agent-channel.mjs';
+
+const prompt = text => [{ type: 'text', text }];
+async function setup(t) {
+  const stateDir = await fs.mkdtemp(path.join(os.tmpdir(), 'emao-sessions-'));
+  const agentId = 'fixture';
+  const cwd = stateDir;
+  await fs.writeFile(path.join(stateDir, 'agents.json'), JSON.stringify({ agents: [{ id: agentId, name: 'Fixture', cwd,
+    command: process.execPath, args: [path.join(ROOT, 'tests/fixtures/session-agent.mjs')], env: { SAMPLE_SECRET: 'never-send-this' } }] }));
+  let broker = await createBroker({ stateDir });
+  const peers = [];
+  const open = () => {
+    const peer = agentChannel(async () => broker);
+    peers.push(peer);
+    return peer;
+  };
+  t.after(async () => {
+    for (const p of peers) p.close();
+    await broker.close();
+    await fs.rm(stateDir, { recursive: true, force: true, maxRetries: 4 });
+  });
+  return { open, config: { cwd, agentId }, restart: async () => {
+    for (const p of peers) p.close();
+    await broker.close();
+    broker = await createBroker({ stateDir });
+  } };
+}
+test('shared ACP conversation serializes turns, settles one decision and restores after broker restart', { timeout: 20000 }, async t => {
+  const { open, config, restart } = await setup(t);
+  const a = open(), b = open(), stranger = open();
+  const agents = await a.request('agents');
+  assert.ok(agents.agents.some(x => x.id === 'fixture'));
+  assert.ok(!JSON.stringify(agents).includes('never-send-this'));
+  const { sessionId } = await a.request('new', config);
+  const session = { ...config, sessionId };
+  await b.request('join', session);
+  await assert.rejects(stranger.request('prompt', { sessionId, prompt: prompt('unexpected') }), /先连接/);
+  const events = [];
+  const pending = new Promise(resolve => b.subscribe(event => {
+    events.push(event);
+    if (event.type === 'permission') resolve(event);
+  }));
+  const first = a.request('prompt', { sessionId, prompt: prompt('permission') });
+  const { requestId } = await pending;
+  const second = b.request('prompt', { sessionId, prompt: prompt('next') });
+  const decision = { sessionId, requestId, outcome: { outcome: 'selected', optionId: 'deny' } };
+  const decisions = await Promise.allSettled([a.request('permission', decision), b.request('permission', decision)]);
+  assert.equal(decisions.filter(x => x.status === 'fulfilled').length, 1);
+  await Promise.all([first, second]);
+  const expected = ['permission', 'choice: deny', 'next', 'reply 3: next (1 blocks)'];
+  assert.deepEqual(events.filter(e => e.update?.content).map(e => e.update.content.text), expected);
+  assert.equal(events.filter(e => e.type === 'resolved').length, 1);
+  await restart();
+  const c = open();
+  const list = await c.request('sessions', config);
+  assert.equal(list.sessions.length, 1);
+  assert.equal(list.sessions[0].sessionId, sessionId);
+  const loaded = await c.request('join', { ...session, replay: true });
+  assert.deepEqual(loaded.history.map(e => e.update.content.text), expected);
+});
+
+test('external stdio client joins a sidebar conversation through the actual ACP proxy', { timeout: 20000 }, async t => {
+  const { open, config } = await setup(t);
+  const sidebar = open();
+  const { sessionId } = await sidebar.request('new', config);
+  await sidebar.request('prompt', { sessionId, prompt: prompt('sidebar') });
+  const cli = spawn(process.execPath, [path.join(ROOT, 'bin/emao-browser.mjs'), 'acp', 'fixture', '--state-dir', config.cwd], {
+    cwd: config.cwd, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true,
+  });
+  t.after(() => { if (cli.exitCode == null) cli.kill(); });
+  const lines = createInterface({ input: cli.stdout })[Symbol.asyncIterator]();
+  let id = 0, stderr = '';
+  const chunks = [];
+  cli.stderr.on('data', data => { stderr += data; });
+  async function call(method, params) {
+    cli.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: ++id, method, params }) + '\n');
+    for (;;) {
+      const line = await lines.next();
+      assert.ok(!line.done, stderr || 'proxy closed');
+      const m = JSON.parse(line.value);
+      if (m.method === 'session/update' && m.params.update.content) chunks.push(m.params.update.content.text);
+      if (m.id === id && !m.method) { assert.ok(!m.error, JSON.stringify(m.error)); return m.result; }
+    }
+  }
+  const init = await call('initialize', { protocolVersion: 1, clientCapabilities: {} });
+  assert.ok(init.agentCapabilities.loadSession);
+  await call('session/load', { cwd: config.cwd, mcpServers: [], sessionId });
+  assert.deepEqual(chunks, ['sidebar', 'reply 1: sidebar (1 blocks)']);
+  await call('session/prompt', { sessionId, prompt: prompt('terminal') });
+  assert.ok(chunks.includes('reply 3: terminal (1 blocks)'));
+  const exit = once(cli, 'exit');
+  cli.stdin.end();
+  assert.equal((await exit)[0], 0, stderr);
+  const resumed = await sidebar.request('join', { ...config, sessionId });
+  assert.equal(resumed.history.at(-1).update.content.text, 'reply 3: terminal (1 blocks)');
+});

@@ -2,7 +2,63 @@
 
 # 使用手册
 
-本页介绍 `emao_browser` MCP 工具和 `emao-browser` CLI 的推荐用法、动作参数、语义快照机制、标签分组、可视化覆层及花费确认规则。
+## 在侧栏和本地接续对话
+
+从旧版本升级时，先在仓库目录运行 `npm ci` 和 `npm run build`。等浏览器任务结束后，运行 `node bin/emao-browser.mjs restart`，再重新加载扩展。已启动的 MCP 客户端需要重新连接，才能获取新工具参数。
+
+### 选择 Agent
+
+Emao 使用 ACP（Agent Client Protocol，智能体客户端协议）连接本机 Agent。先在原有工具中登录，再运行 `agents list`。Emao 会查找本机已有的 ACP 命令。
+
+```powershell
+node bin/emao-browser.mjs agents list
+node bin/emao-browser.mjs agents registry codex
+node bin/emao-browser.mjs agents install codex-acp
+node bin/emao-browser.mjs agents add my-agent C:\Tools\my-agent.exe acp
+node bin/emao-browser.mjs agents remove my-agent
+```
+
+`registry` 查询官方注册表。`install` 将指定版本的 npx 命令写入 `~/.emaostudio/browser/agents.json`，首次启动时才下载。其他分发格式可用 `add` 接入本机可执行文件。每项配置支持 `id`、`name`、`command`、`args`、`cwd` 和 `env`。
+
+### 分享页面和处理审批
+
+点击扩展面板的“打开 Agent 侧栏”。选择 Agent 和工作目录，新建对话或从历史会话中接续。选中网页后，发送消息时才会读取标题、网址和可见正文。每页最多读取 12,000 个字符。只分享选区时，正文仅包含选中的文字。内容交给所选 Agent，是否发送给远程模型取决于它的配置。
+
+切换标签页会保留已选页面。输入 `@` 可增减页面。移除页面后，后续消息不会再附带该页的新内容。Agent 仍可按自身权限调用浏览器工具。侧栏会显示 Agent 提供的审批选项。关闭侧栏后任务继续运行，重新接续时可以处理待确认的请求。
+
+### 连接本地客户端
+
+把本地 ACP 客户端的启动命令设为 `node`，参数依次为仓库内 `bin/emao-browser.mjs` 的绝对路径、`acp` 和 Agent 标识，如 `opencode`。两端使用相同的工作目录，在客户端的会话列表中选择要接续的会话。
+
+```powershell
+node bin/emao-browser.mjs sessions
+node bin/emao-browser.mjs sessions opencode
+node bin/emao-browser.mjs acp opencode <sessionId>
+```
+
+`sessions` 列出已接入的对话。加上 Agent 标识后，还会查询当前目录的原生会话。只支持新建会话的客户端可在启动参数末尾指定已有的 Emao `sessionId`。代理通过标准输入输出通信。
+
+通过代理加入同一会话时，两个入口共用一个 Agent 进程。原先由其他客户端独立启动的会话能否恢复，取决于 Agent 的能力和写入锁。只接入 MCP（Model Context Protocol，模型上下文协议）时，侧栏能显示浏览器任务，无法直接读取客户端的聊天记录。部分 Agent 忽略 ACP 传入的 MCP 服务，需要在 Agent 内单独配置浏览器工具。
+
+## 批量操作与标签页
+
+一次 `batch` 可以执行 1 至 20 步。用同一 `taskId` 串联多次调用。示例在同一个工作页里打开网页、等待标题并读取内容。
+
+```json
+{
+  "action": "batch",
+  "taskId": "read",
+  "steps": [
+    {"action":"open", "url":"https://example.org/"},
+    {"action":"wait", "selector":"h1", "timeout":5000},
+    {"action":"snapshot"}
+  ]
+}
+```
+
+步骤沿用当前 `pageId` 和已知的 `revision`。发生错误、超时、目标失效或需要确认时，先查看 `completed`、`stopped` 和 `observation`。花费确认通过后，只重发待确认的点击，再提交剩余步骤。
+
+每个任务最多使用 3 个工作页。收尾时调用 `task_end`，将交付页面放进 `keepPageIds`。未收尾的临时页空闲满 15 分钟后，服务会在下一次巡检时回收。执行中、等待确认和用户接管的任务会保留页面。用户原有页面、固定页和归属不明的页面不参与自动清理。
 
 ## 标准操作流程
 
@@ -34,8 +90,14 @@
 | 动作 | 说明 | 常用参数 |
 | --- | --- | --- |
 | `browsers` | 列出所有在线浏览器、身份、暂停状态和能力 | 无 |
-| `bind` | 为当前 MCP 进程绑定默认 `browserId` | `browserId` |
-| `unbind` | 清除当前 MCP 进程的默认绑定 | 无 |
+| `bind` | 为当前 MCP 会话绑定默认 `browserId` | `browserId` |
+| `unbind` | 清除当前 MCP 会话的默认绑定 | 无 |
+| `batch` | 在同一浏览器内顺序执行多个步骤 | `taskId`、`steps` |
+| `task_keep` | 保留指定页面 | `taskId`、`pageId` |
+| `task_pause` | 接管或交还任务，交还后先用 `snapshot` 观察页面 | `taskId`、`paused` |
+| `task_touch` | 等待用户登录时传 `waiting: true`，恢复后传 `false` | `taskId`、`waiting` |
+| `task_end` | 结束任务并保留交付页面 | `taskId`、`keepPageIds` |
+| `task_cleanup` | 清理当前任务的临时页 | `taskId` |
 | `status` | 查看指定浏览器状态、`settings`、`features` 和 `capabilities` | `browserId` |
 
 ### 页面管理
@@ -43,7 +105,8 @@
 | 动作 | 说明 | 常用参数 |
 | --- | --- | --- |
 | `list_pages`（别名 `tabs`） | 列出目标浏览器或身份下的全部标签页 | `browserId` |
-| `new_page`（别名 `open`） | 新建标签页并访问地址（`open` 传 `newTab: false` 可在当前页跳转） | `url`、`front`、`autoGroup` |
+| `open` | 默认复用任务工作页，传 `newTab: true` 可申请新页 | `url`、`taskId`、`newTab` |
+| `new_page` | 新建工作页，达到上限后优先复用临时页 | `url`、`front`、`autoGroup`、`taskId` |
 | `open_browser` | 聚焦或唤醒浏览器窗口（Firefox / Camoufox） | `browserId` |
 | `navigate` | 在指定页面跳转地址 | `pageId`、`url` |
 | `focus` | 将指定标签页切到前台并聚焦窗口 | `pageId` |

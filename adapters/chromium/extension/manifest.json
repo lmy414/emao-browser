@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Emao Browser",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "通过本机 Emao Browser 服务读取页面和执行浏览器操作。",
   "permissions": [
     "tabs",
@@ -10,6 +10,7 @@
     "debugger",
     "downloads",
     "storage",
+    "sidePanel",
     "alarms",
     "nativeMessaging",
     "webNavigation"
@@ -21,6 +22,7 @@
     "service_worker": "bridge.js",
     "type": "module"
   },
+  "side_panel": { "default_path": "sidebar.html" },
   "action": {
     "default_title": "Emao Browser",
     "default_icon": "icon.png",
