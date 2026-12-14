@@ -20,6 +20,78 @@
     });
   }
 
+  // adapters/shared/theme.js
+  var key = "emaoPanelTheme";
+  var normalize = (value) => value === "light" || value === "dark" ? value : "system";
+  var names = { light: "\u6D45\u8272", dark: "\u6DF1\u8272" };
+  var opposite = (mode) => mode === "dark" ? "light" : "dark";
+  function createTheme(api) {
+    const browserDark = matchMedia("(prefers-color-scheme: dark)");
+    const scheme = document.querySelector('meta[name="color-scheme"]');
+    let choice = "system", button, group;
+    let writes = Promise.resolve(), pending = 0;
+    function mode() {
+      return choice === "system" ? browserDark.matches ? "dark" : "light" : choice;
+    }
+    function render() {
+      const current = mode();
+      document.documentElement.dataset.theme = current;
+      if (scheme) scheme.content = current;
+      if (!button) return;
+      const label = `${choice === "system" ? "\u8DDF\u968F\u6D4F\u89C8\u5668\uFF0C" : ""}\u5F53\u524D${names[current]}\uFF0C\u5207\u6362\u81F3${names[opposite(current)]}`;
+      button.title = label;
+      button.setAttribute("aria-label", label);
+      const radios = [...group.querySelectorAll('input[type="radio"]')];
+      const index = radios.findIndex((input) => input.value === choice);
+      radios[index].checked = true;
+      group.style.setProperty("--index", String(index));
+    }
+    function apply(value) {
+      choice = normalize(value);
+      try {
+        localStorage.setItem(key, choice);
+      } catch {
+      }
+      render();
+    }
+    try {
+      choice = normalize(localStorage.getItem(key));
+    } catch {
+    }
+    render();
+    browserDark.addEventListener("change", render);
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) render();
+    });
+    api?.storage?.onChanged?.addListener((changes, area) => {
+      if (area === "local" && changes[key] && !pending) apply(changes[key].newValue);
+    });
+    const ready = api?.storage?.local?.get(key).then((saved) => {
+      if (!pending) apply(saved[key]);
+    }).catch(() => {
+    }) ?? Promise.resolve();
+    function bindControls(segments, onResult) {
+      button = document.getElementById("theme");
+      group = segments;
+      render();
+      function save(value) {
+        apply(value);
+        pending++;
+        writes = writes.then(async () => {
+          if (!api?.storage?.local) throw Error("\u6B64\u9875\u9762\u9700\u8981\u5728 Emao Browser \u6269\u5C55\u5185\u6253\u5F00\u3002");
+          await api.storage.local.set({ [key]: value });
+        }).then(() => onResult(), (error) => onResult(error)).finally(() => {
+          pending--;
+        });
+      }
+      button.addEventListener("click", () => save(opposite(mode())));
+      group.addEventListener("change", (event) => {
+        if (event.target.checked) save(event.target.value);
+      });
+    }
+    return { ready, bindControls };
+  }
+
   // adapters/shared/options.js
   (() => {
     const api = globalThis.browser ?? globalThis.chrome;
@@ -29,12 +101,12 @@
     const hasApi = Boolean(api?.storage?.local && api?.runtime?.sendMessage);
     function h(tag, props, ...children) {
       const node = document.createElement(tag);
-      for (const [key, value] of Object.entries(props ?? {})) {
+      for (const [key2, value] of Object.entries(props ?? {})) {
         if (value === void 0 || value === null || value === false) continue;
-        if (key === "class") node.className = value;
-        else if (key === "text") node.textContent = value;
-        else if (key === "on") for (const [name, handler] of Object.entries(value)) node.addEventListener(name, handler);
-        else node.setAttribute(key, value === true ? "" : String(value));
+        if (key2 === "class") node.className = value;
+        else if (key2 === "text") node.textContent = value;
+        else if (key2 === "on") for (const [name, handler] of Object.entries(value)) node.addEventListener(name, handler);
+        else node.setAttribute(key2, value === true ? "" : String(value));
       }
       for (const child of children.flat()) if (child !== null && child !== void 0 && child !== false) node.append(child);
       return node;
@@ -80,57 +152,18 @@
         node.hidden = true;
       }, tone === "error" ? 4500 : 1800);
     }
-    const themeKey = "emaoPanelTheme";
-    const systemDark = matchMedia("(prefers-color-scheme: dark)");
-    const themeNames = { light: "\u6D45\u8272", dark: "\u6DF1\u8272" };
-    const readTheme = (value) => value === "light" || value === "dark" ? value : "system";
-    let theme = "system";
-    const effectiveTheme = () => theme === "system" ? systemDark.matches ? "dark" : "light" : theme;
-    function applyTheme(value) {
-      theme = readTheme(value);
-      const mode = effectiveTheme();
-      root.dataset.theme = mode;
-      document.querySelector('meta[name="color-scheme"]')?.setAttribute("content", mode);
-      const button = $("theme");
-      if (button) {
-        const label = `\u5F53\u524D${themeNames[mode]}\uFF0C\u5207\u6362\u81F3${themeNames[mode === "dark" ? "light" : "dark"]}`;
-        button.title = label;
-        button.setAttribute("aria-label", label);
-      }
-      const segments = $("themeSegments");
-      const input = segments?.querySelector(`input[value="${theme}"]`);
-      if (input) input.checked = true;
-      syncSegment(segments);
-    }
-    function cacheTheme() {
-      try {
-        localStorage.setItem(themeKey, theme);
-      } catch {
-      }
-    }
-    try {
-      applyTheme(localStorage.getItem(themeKey));
-    } catch {
-      applyTheme("system");
-    }
-    const themeReady = hasApi ? Promise.resolve(api.storage.local.get(themeKey)).then((saved) => {
-      if (!saved || typeof saved !== "object") return;
-      applyTheme(saved[themeKey]);
-      cacheTheme();
-    }).catch(() => {
-    }) : Promise.resolve();
-    systemDark.addEventListener("change", () => applyTheme(theme));
-    const PREF_KEYS = ["emaoPanelTheme", "emaoDefaultAgent", "emaoDefaults", "emaoCatalogs", "emaoToolDisplay", "emaoFontSize", "emaoDensity", "emaoSharePage"];
+    const theme = createTheme(api);
+    const PREF_KEYS = ["emaoDefaultAgent", "emaoDefaults", "emaoCatalogs", "emaoToolDisplay", "emaoFontSize", "emaoDensity", "emaoSharePage"];
     const DEFAULT_FIELDS = ["model", "thought_level", "mode"];
     const TOOL_DISPLAY_TEXT = { auto: "\u5B8C\u6210\u540E\u81EA\u52A8\u6536\u8D77", expanded: "\u59CB\u7EC8\u5C55\u5F00", collapsed: "\u59CB\u7EC8\u6536\u8D77" };
     let storedPrefs = {};
     const prefs = { defaultAgent: "", defaults: /* @__PURE__ */ Object.create(null), catalogs: /* @__PURE__ */ Object.create(null), fontSize: null, toolDisplay: "auto", density: "normal", sharePage: true };
-    function normalizeMap(value, normalize) {
+    function normalizeMap(value, normalize2) {
       const result = /* @__PURE__ */ Object.create(null);
       if (!value || typeof value !== "object" || Array.isArray(value)) return result;
-      for (const [key, entry] of Object.entries(value)) {
-        if (!key || !entry || typeof entry !== "object" || Array.isArray(entry)) continue;
-        result[key] = normalize(entry);
+      for (const [key2, entry] of Object.entries(value)) {
+        if (!key2 || !entry || typeof entry !== "object" || Array.isArray(entry)) continue;
+        result[key2] = normalize2(entry);
       }
       return result;
     }
@@ -143,7 +176,7 @@
     function normalizeCatalogs(value) {
       const result = /* @__PURE__ */ Object.create(null);
       if (!value || typeof value !== "object" || Array.isArray(value)) return result;
-      for (const [key, entry] of Object.entries(value)) if (key && Array.isArray(entry)) result[key] = entry;
+      for (const [key2, entry] of Object.entries(value)) if (key2 && Array.isArray(entry)) result[key2] = entry;
       return result;
     }
     function readPrefs(stored) {
@@ -176,15 +209,11 @@
     function onStorageChanged(changes, area) {
       if (area !== "local") return;
       let changed = false;
-      for (const [key, change] of Object.entries(changes)) {
-        if (!PREF_KEYS.includes(key) || JSON.stringify(storedPrefs[key]) === JSON.stringify(change.newValue)) continue;
-        if (change.newValue === void 0) delete storedPrefs[key];
-        else storedPrefs[key] = change.newValue;
+      for (const [key2, change] of Object.entries(changes)) {
+        if (!PREF_KEYS.includes(key2) || JSON.stringify(storedPrefs[key2]) === JSON.stringify(change.newValue)) continue;
+        if (change.newValue === void 0) delete storedPrefs[key2];
+        else storedPrefs[key2] = change.newValue;
         changed = true;
-        if (key === themeKey) {
-          applyTheme(change.newValue);
-          cacheTheme();
-        }
       }
       if (!changed) return;
       readPrefs(storedPrefs);
@@ -194,9 +223,9 @@
       renderDiagnostics();
     }
     let prefQueue = Promise.resolve();
-    function applyOwnWrite(key, value) {
-      if (value === void 0) delete storedPrefs[key];
-      else storedPrefs[key] = value;
+    function applyOwnWrite(key2, value) {
+      if (value === void 0) delete storedPrefs[key2];
+      else storedPrefs[key2] = value;
       readPrefs(storedPrefs);
       renderPrefs();
       renderAgents();
@@ -204,16 +233,16 @@
       renderDiagnostics();
     }
     const unsupported = () => Error("\u6B64\u9875\u9762\u9700\u8981\u5728 Emao Browser \u6269\u5C55\u5185\u6253\u5F00\u3002");
-    function commitPref(key, value, label) {
+    function commitPref(key2, value, label) {
       const task = prefQueue.then(async () => {
         if (!hasApi) throw unsupported();
-        if (value === void 0) await api.storage.local.remove(key);
-        else await api.storage.local.set({ [key]: value });
+        if (value === void 0) await api.storage.local.remove(key2);
+        else await api.storage.local.set({ [key2]: value });
       });
       prefQueue = task.catch(() => {
       });
       return task.then(() => {
-        applyOwnWrite(key, value);
+        applyOwnWrite(key2, value);
         toast(`\u5DF2\u4FDD\u5B58\uFF1A${label}`);
       }, (error) => {
         renderPrefs();
@@ -286,10 +315,10 @@
     }
     function renderStatus(value) {
       status = value;
-      const key = value.paused ? "paused" : value.connected ? "connected" : "offline";
-      const text = { paused: "\u5DF2\u6682\u505C", connected: "\u5DF2\u8FDE\u63A5", offline: "\u672A\u8FDE\u63A5" }[key];
+      const key2 = value.paused ? "paused" : value.connected ? "connected" : "offline";
+      const text = { paused: "\u5DF2\u6682\u505C", connected: "\u5DF2\u8FDE\u63A5", offline: "\u672A\u8FDE\u63A5" }[key2];
       const pill = $("status");
-      pill.dataset.state = key;
+      pill.dataset.state = key2;
       pill.title = text;
       pill.setAttribute("aria-label", text);
       setText($("statusText"), text);
@@ -305,24 +334,24 @@
       setText($("identities"), String(value.identitiesCount ?? 0));
       setText($("connPaused"), value.paused ? "\u5DF2\u6682\u505C" : "\u6B63\u5E38");
       const conn = $("connState");
-      conn.dataset.state = key;
+      conn.dataset.state = key2;
       setText(conn, text);
       const automation = $("automationState");
-      automation.dataset.state = key;
-      setText(automation, { paused: "\u7F51\u9875\u64CD\u4F5C\u5DF2\u6682\u505C", connected: "\u7F51\u9875\u64CD\u4F5C\u6B63\u5E38", offline: "\u672A\u8FDE\u63A5" }[key]);
+      automation.dataset.state = key2;
+      setText(automation, { paused: "\u7F51\u9875\u64CD\u4F5C\u5DF2\u6682\u505C", connected: "\u7F51\u9875\u64CD\u4F5C\u6B63\u5E38", offline: "\u672A\u8FDE\u63A5" }[key2]);
       setText($("automationHintText"), {
         paused: "\u7F51\u9875\u64CD\u4F5C\u5DF2\u6682\u505C\uFF0CAgent \u7684\u9875\u9762\u64CD\u4F5C\u4F1A\u7B49\u5F85\u4F60\u6062\u590D\u3002",
         connected: "\u6682\u505C\u540E\uFF0C\u6240\u6709 Agent \u7684\u7F51\u9875\u64CD\u4F5C\u7ACB\u5373\u505C\u6B62\uFF0C\u76F4\u5230\u4F60\u6062\u590D\u3002",
         offline: "\u672A\u8FDE\u63A5\u5230\u672C\u673A\u670D\u52A1\uFF0C\u6682\u65F6\u65E0\u6CD5\u6682\u505C\u6216\u6062\u590D\u3002"
-      }[key]);
-      $("toConnection").hidden = key !== "offline";
+      }[key2]);
+      $("toConnection").hidden = key2 !== "offline";
       setText(pause, value.paused ? "\u6062\u590D\u7F51\u9875\u64CD\u4F5C" : "\u6682\u505C\u7F51\u9875\u64CD\u4F5C");
       pause.disabled = pausedPending || !value.settings;
       renderErrors();
       renderFeatures(value.features);
-      const names = Array.isArray(value.capabilities) ? [.../* @__PURE__ */ new Set(["browsers", "batch", ...value.capabilities])] : [];
-      $("toolList").hidden = !names.length;
-      setText($("toolNames"), names.join(" \xB7 "));
+      const names2 = Array.isArray(value.capabilities) ? [.../* @__PURE__ */ new Set(["browsers", "batch", ...value.capabilities])] : [];
+      $("toolList").hidden = !names2.length;
+      setText($("toolNames"), names2.join(" \xB7 "));
       renderDiagnostics();
     }
     function renderSettings(settings) {
@@ -365,7 +394,7 @@
       settingsQueue = write;
       return write;
     }
-    const save = (key, value) => writeSettings("setSettings", { settings: { [key]: value } });
+    const save = (key2, value) => writeSettings("setSettings", { settings: { [key2]: value } });
     function wireAutomation() {
       $("taskIdleMinutes").addEventListener("change", (event) => {
         void save("taskIdleMinutes", Number(event.target.value));
@@ -462,9 +491,9 @@
     let featuresKey = "";
     function renderFeatures(features) {
       const known = features && typeof features === "object" && !Array.isArray(features) ? features : null;
-      const key = JSON.stringify(known);
-      if (key === featuresKey) return;
-      featuresKey = key;
+      const key2 = JSON.stringify(known);
+      if (key2 === featuresKey) return;
+      featuresKey = key2;
       $("featureList").replaceChildren(...FEATURES.map(([name, title, sub]) => {
         const [label, tone] = !known ? ["\u8BFB\u53D6\u4E2D", ""] : known[name] ? ["\u53EF\u7528", "green"] : ["\u4E0D\u53EF\u7528", ""];
         return h(
@@ -581,8 +610,8 @@
       const found = [];
       const walk = (node, prefix2, depth) => {
         if (depth > 3) return;
-        for (const [key, item] of Object.entries(node)) {
-          const path = prefix2 ? `${prefix2}.${key}` : key;
+        for (const [key2, item] of Object.entries(node)) {
+          const path = prefix2 ? `${prefix2}.${key2}` : key2;
           if (item && typeof item === "object" && !Array.isArray(item)) {
             if (Object.keys(item).length) walk(item, path, depth + 1);
             else found.push(CAPABILITY_LABELS[path] ?? path);
@@ -981,7 +1010,6 @@
     }
     function renderPrefs() {
       const values = {
-        emaoTheme: theme,
         emaoFontSize: prefs.fontSize === null ? "default" : String(prefs.fontSize),
         emaoDensity: prefs.density,
         emaoToolDisplay: prefs.toolDisplay
@@ -994,18 +1022,11 @@
       $("sharePage").checked = prefs.sharePage;
       renderPreview();
     }
-    function saveTheme(value) {
-      applyTheme(value);
-      cacheTheme();
-      void commitPref(themeKey, theme, "\u4E3B\u9898");
-    }
     function wirePrefs() {
-      $("theme").addEventListener("click", () => saveTheme(effectiveTheme() === "dark" ? "light" : "dark"));
-      for (const input of document.querySelectorAll('input[name="emaoTheme"]')) {
-        input.addEventListener("change", () => {
-          if (input.checked) saveTheme(input.value);
-        });
-      }
+      theme.bindControls($("themeSegments"), (error) => {
+        if (error) toast(`\u4FDD\u5B58\u5931\u8D25\uFF1A${error.message}`, "error");
+        else toast("\u5DF2\u4FDD\u5B58\uFF1A\u4E3B\u9898");
+      });
       for (const input of document.querySelectorAll('input[name="emaoFontSize"]')) {
         input.addEventListener("change", () => {
           if (input.checked) void commitPref("emaoFontSize", input.value === "default" ? void 0 : Number(input.value), "\u5BF9\u8BDD\u5B57\u53F7");
@@ -1077,10 +1098,9 @@
       selectTab(decodeURIComponent(location.hash.slice(1)));
     }
     function reveal() {
-      Promise.race([themeReady, new Promise((resolve) => {
+      Promise.race([theme.ready, new Promise((resolve) => {
         setTimeout(resolve, 1200);
       })]).then(() => {
-        applyTheme(theme);
         root.dataset.ready = "";
       });
     }

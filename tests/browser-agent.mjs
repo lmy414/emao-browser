@@ -72,6 +72,8 @@ export async function verifySidebar({ context, worker, page, second, stateDir, r
     assert.equal(await worker.evaluate(() => chrome.runtime.getManifest().action.default_popup), undefined);
     for (const mode of ['light', 'dark']) {
       await sidebar.emulateMedia({ colorScheme: mode });
+      await sidebar.locator(`html[data-theme="${mode}"]`).waitFor();
+      assert.equal(await sidebar.evaluate(() => getComputedStyle(document.documentElement).colorScheme), mode);
       await sidebar.screenshot({ path: path.join(runDir, `sidebar-${mode}.png`) });
       assert.ok(await sidebar.evaluate(() => document.documentElement.scrollWidth <= innerWidth &&
         document.getElementById('send').getBoundingClientRect().right <= innerWidth));
@@ -168,8 +170,17 @@ export async function verifySidebar({ context, worker, page, second, stateDir, r
     await sidebar.getByText(/queued \(3 blocks\)/).waitFor();
     assert.equal(await sidebar.getByText('queued', { exact: true }).count(), 1);
     await sidebar.locator('#agentButton').click();
-    await sidebar.locator('#sheet .check-line input').check();
+    const carry = sidebar.locator('#sheet .check-line input');
+    await carry.check();
+    await sidebar.keyboard.press('Escape');
+    await sidebar.locator('#agentButton').click();
+    assert.equal(await carry.isChecked(), false);
+    await carry.check();
+    await sidebar.evaluate(() => chrome.storage.local.set({ emaoDensity: 'compact' }));
+    await sidebar.locator('html[data-density="compact"]').waitFor();
+    assert.ok(await carry.isChecked());
     await sidebar.locator('#sheet .row-button').filter({ hasText: 'Other agent' }).click();
+    await sidebar.evaluate(() => chrome.storage.local.remove('emaoDensity'));
     await sidebar.locator('#carried').waitFor();
     await sidebar.locator('#viewContext').click();
     assert.match(await sidebar.locator('#previewText').textContent(), /END_OF_ANSWER/);
@@ -185,6 +196,21 @@ export async function verifySidebar({ context, worker, page, second, stateDir, r
       options.on('pageerror', e => errors.push(e.message));
       await options.locator('#tab-appearance').click({ timeout: 6000 });
       assert.equal(await options.getByRole('tab').count(), 6);
+      const follow = options.getByRole('radio', { name: '跟随浏览器' });
+      assert.ok(await follow.isChecked());
+      await options.emulateMedia({ colorScheme: 'dark' });
+      await options.locator('html[data-theme="dark"]').waitFor();
+      await options.getByRole('radio', { name: '浅色', exact: true }).check();
+      await sidebar.locator('html[data-theme="light"]').waitFor();
+      await options.reload();
+      await options.locator('html[data-theme="light"][data-ready]').waitFor();
+      await follow.check();
+      await sidebar.locator('html[data-theme="dark"]').waitFor();
+      await sidebar.emulateMedia({ colorScheme: 'light' });
+      await sidebar.locator('html[data-theme="light"]').waitFor();
+      await options.emulateMedia({ colorScheme: 'light' });
+      await options.locator('html[data-theme="light"]').waitFor();
+      assert.ok(await follow.isChecked());
       await options.locator('#sharePage').uncheck();
       await options.waitForFunction(async () => (await chrome.storage.local.get('emaoSharePage')).emaoSharePage === false);
       await options.screenshot({ path: path.join(runDir, 'settings-appearance.png') });

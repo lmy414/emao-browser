@@ -156,6 +156,7 @@ label.row { cursor: pointer; }
 
 .segments { --size: 2; --index: 0; position: relative; display: grid; grid-template-columns: repeat(var(--size), minmax(0, 1fr)); flex: none; align-items: stretch; min-height: 32px; width: calc(var(--size) * 60px); padding: 2px; background: var(--panel); border-radius: var(--radius-pill); }
 .segments-three { --size: 3; }
+#panelTheme { width: 240px; }
 .segments:has(label:nth-of-type(2) input:checked) { --index: 1; }
 .segments:has(label:nth-of-type(3) input:checked) { --index: 2; }
 .segment-pill { position: absolute; inset: 2px auto 2px 2px; width: calc((100% - 4px) / var(--size)); border-radius: var(--radius-pill); background: var(--surface); box-shadow: var(--control-shadow); transform: translateX(calc(var(--index) * 100%)); }

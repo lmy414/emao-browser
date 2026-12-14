@@ -1,42 +1,10 @@
 import { normalizeSetting } from './settings.js';
+import { createTheme } from './theme.js';
 
 const api = globalThis.browser ?? globalThis.chrome;
 const root = document.documentElement;
-const systemTheme = matchMedia('(prefers-color-scheme: dark)');
-const themeKey = 'emaoPanelTheme';
-const opposite = mode => mode === 'dark' ? 'light' : 'dark';
-const themeNames = { light: '浅色', dark: '深色' };
-const readTheme = value => value === 'light' || value === 'dark' ? value : 'system';
 const node = id => document.getElementById(id);
-let theme = 'system';
-const effectiveTheme = () => theme === 'system' ? (systemTheme.matches ? 'dark' : 'light') : theme;
-
-function applyTheme(value) {
-  theme = readTheme(value);
-  const mode = effectiveTheme();
-  root.dataset.theme = mode;
-  document.querySelector('meta[name="color-scheme"]').content = mode;
-  const button = node('theme');
-  if (button) {
-    const label = `当前${themeNames[mode]}，切换至${themeNames[opposite(mode)]}`;
-    button.title = label;
-    button.setAttribute('aria-label', label);
-  }
-  const selected = node('panelTheme')?.querySelector(`input[value="${theme}"]`);
-  if (selected) selected.checked = true;
-}
-
-function cacheTheme() {
-  try { localStorage.setItem(themeKey, theme); } catch { /* Extension storage is authoritative. */ }
-}
-
-// Mirror the extension preference for the first paint.
-try { applyTheme(localStorage.getItem(themeKey)); } catch { applyTheme('system'); }
-const themeReady = api.storage.local.get(themeKey).then(saved => {
-  applyTheme(saved[themeKey]);
-  cacheTheme();
-}).catch(() => {});
-systemTheme.addEventListener('change', () => applyTheme(theme));
+const theme = createTheme(api);
 
 document.addEventListener('DOMContentLoaded', async () => {
   const basic = node('basicSettings'), advanced = node('advancedSettings'), prefix = node('groupPrefix');
@@ -179,30 +147,12 @@ document.addEventListener('DOMContentLoaded', async () => {
     } catch (error) { actionError = error.message; renderError(); }
   });
 
-  let themeWrites = Promise.resolve(), pendingThemeWrites = 0;
-  function saveTheme(value) {
-    applyTheme(value);
-    cacheTheme();
-    pendingThemeWrites++;
-    themeWrites = themeWrites.then(() => api.storage.local.set({ [themeKey]: value })).then(() => {
-      actionError = '';
-    }).catch(error => { actionError = error.message; }).finally(() => {
-      pendingThemeWrites--;
-      renderError();
-    });
-  }
-  node('theme').addEventListener('click', () => saveTheme(opposite(effectiveTheme())));
-  node('panelTheme').addEventListener('change', event => {
-    if (event.target.checked) saveTheme(event.target.value);
-  });
-  api.storage.onChanged.addListener((changes, area) => {
-    if (area !== 'local' || !changes[themeKey] || pendingThemeWrites) return;
-    applyTheme(changes[themeKey].newValue);
-    cacheTheme();
+  theme.bindControls(node('panelTheme'), error => {
+    actionError = error?.message || '';
+    renderError();
   });
 
-  await themeReady;
-  applyTheme(theme);
+  await theme.ready;
   root.dataset.ready = '';
   await refresh();
   setInterval(refresh, 1000);

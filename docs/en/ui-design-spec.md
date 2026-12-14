@@ -8,7 +8,9 @@ The Emao Browser toolbar popup, in-page virtual pointer, and floating presence b
 
 The light theme pairs a cool-gray canvas with elevated pure-white cards and recessed light-gray controls. The dark theme uses a deep charcoal canvas with lifted dark cards and a subtle top hairline highlight.
 
-The popup follows `prefers-color-scheme` by default. Clicking the top-right sun/moon button flips the active light/dark appearance in a single click. The advanced drawer exposes an **Auto / Light / Dark** selector kept in sync with the quick button in `storage.local`.
+The sidebar, settings page and popup default to **Follow browser**. They track the color scheme the browser reports through `prefers-color-scheme`. The browser draws the native sidebar header and always controls its appearance.
+
+Under **Settings → Conversation and appearance → Theme**, you can select **Light** or **Dark** or return to **Follow browser**. The sun/moon button switches to a fixed light or dark theme. The extension saves the selection in `storage.local`.
 
 | Token | Light Theme | Dark Theme (`data-theme="dark"`) |
 | --- | --- | --- |
@@ -49,7 +51,7 @@ Both `html` and `body` lock `width` and `min-width` to **408 px** so browser pop
 | Setting rows | Min height `42 px`, gap `14 px` |
 | Buttons & theme toggle | Height `36 px`, radius `999 px`; theme toggle `36 × 36 px` circle |
 | ID bar & text inputs | ID bar height `36 px`, input min height `32 px`, radius `12 px` |
-| Segmented controls | 2-way `120 px`, 3-way `180 px`, height `32 px`, pill radius `999 px` |
+| Segmented controls | 2-way `120 px`, 3-way `180 px`, theme selector `240 px`, height `32 px`, pill radius `999 px` |
 | Switches & color dots | Switch track `40 × 22 px`, color dot `18 × 18 px` |
 
 ### Configurable Settings (`storage.local`)

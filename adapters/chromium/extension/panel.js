@@ -13,8 +13,8 @@
     reuseTaskPage: true,
     taskIdleMinutes: 15
   };
-  function normalizeSetting(key, value, fallback = defaults[key]) {
-    switch (key) {
+  function normalizeSetting(key2, value, fallback = defaults[key2]) {
+    switch (key2) {
       case "groupPrefix":
         return typeof value === "string" ? Array.from(value.trim()).slice(0, 12).join("").trimEnd() || fallback : fallback;
       case "groupColor":
@@ -28,48 +28,83 @@
     }
   }
 
+  // adapters/shared/theme.js
+  var key = "emaoPanelTheme";
+  var normalize = (value) => value === "light" || value === "dark" ? value : "system";
+  var names = { light: "\u6D45\u8272", dark: "\u6DF1\u8272" };
+  var opposite = (mode) => mode === "dark" ? "light" : "dark";
+  function createTheme(api2) {
+    const browserDark = matchMedia("(prefers-color-scheme: dark)");
+    const scheme = document.querySelector('meta[name="color-scheme"]');
+    let choice = "system", button, group;
+    let writes = Promise.resolve(), pending = 0;
+    function mode() {
+      return choice === "system" ? browserDark.matches ? "dark" : "light" : choice;
+    }
+    function render() {
+      const current = mode();
+      document.documentElement.dataset.theme = current;
+      if (scheme) scheme.content = current;
+      if (!button) return;
+      const label = `${choice === "system" ? "\u8DDF\u968F\u6D4F\u89C8\u5668\uFF0C" : ""}\u5F53\u524D${names[current]}\uFF0C\u5207\u6362\u81F3${names[opposite(current)]}`;
+      button.title = label;
+      button.setAttribute("aria-label", label);
+      const radios = [...group.querySelectorAll('input[type="radio"]')];
+      const index = radios.findIndex((input) => input.value === choice);
+      radios[index].checked = true;
+      group.style.setProperty("--index", String(index));
+    }
+    function apply(value) {
+      choice = normalize(value);
+      try {
+        localStorage.setItem(key, choice);
+      } catch {
+      }
+      render();
+    }
+    try {
+      choice = normalize(localStorage.getItem(key));
+    } catch {
+    }
+    render();
+    browserDark.addEventListener("change", render);
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) render();
+    });
+    api2?.storage?.onChanged?.addListener((changes, area) => {
+      if (area === "local" && changes[key] && !pending) apply(changes[key].newValue);
+    });
+    const ready = api2?.storage?.local?.get(key).then((saved) => {
+      if (!pending) apply(saved[key]);
+    }).catch(() => {
+    }) ?? Promise.resolve();
+    function bindControls(segments, onResult) {
+      button = document.getElementById("theme");
+      group = segments;
+      render();
+      function save(value) {
+        apply(value);
+        pending++;
+        writes = writes.then(async () => {
+          if (!api2?.storage?.local) throw Error("\u6B64\u9875\u9762\u9700\u8981\u5728 Emao Browser \u6269\u5C55\u5185\u6253\u5F00\u3002");
+          await api2.storage.local.set({ [key]: value });
+        }).then(() => onResult(), (error) => onResult(error)).finally(() => {
+          pending--;
+        });
+      }
+      button.addEventListener("click", () => save(opposite(mode())));
+      group.addEventListener("change", (event) => {
+        if (event.target.checked) save(event.target.value);
+      });
+    }
+    return { ready, bindControls };
+  }
+
   // adapters/shared/panel.js
   var api = globalThis.browser ?? globalThis.chrome;
   var root = document.documentElement;
-  var systemTheme = matchMedia("(prefers-color-scheme: dark)");
-  var themeKey = "emaoPanelTheme";
-  var opposite = (mode) => mode === "dark" ? "light" : "dark";
-  var themeNames = { light: "\u6D45\u8272", dark: "\u6DF1\u8272" };
-  var readTheme = (value) => value === "light" || value === "dark" ? value : "system";
   var node = (id) => document.getElementById(id);
-  var theme = "system";
-  var effectiveTheme = () => theme === "system" ? systemTheme.matches ? "dark" : "light" : theme;
-  function applyTheme(value) {
-    theme = readTheme(value);
-    const mode = effectiveTheme();
-    root.dataset.theme = mode;
-    document.querySelector('meta[name="color-scheme"]').content = mode;
-    const button = node("theme");
-    if (button) {
-      const label = `\u5F53\u524D${themeNames[mode]}\uFF0C\u5207\u6362\u81F3${themeNames[opposite(mode)]}`;
-      button.title = label;
-      button.setAttribute("aria-label", label);
-    }
-    const selected = node("panelTheme")?.querySelector(`input[value="${theme}"]`);
-    if (selected) selected.checked = true;
-  }
-  function cacheTheme() {
-    try {
-      localStorage.setItem(themeKey, theme);
-    } catch {
-    }
-  }
-  try {
-    applyTheme(localStorage.getItem(themeKey));
-  } catch {
-    applyTheme("system");
-  }
-  var themeReady = api.storage.local.get(themeKey).then((saved) => {
-    applyTheme(saved[themeKey]);
-    cacheTheme();
-  }).catch(() => {
-  });
-  systemTheme.addEventListener("change", () => applyTheme(theme));
+  var theme = createTheme(api);
   document.addEventListener("DOMContentLoaded", async () => {
     const basic = node("basicSettings"), advanced = node("advancedSettings"), prefix = node("groupPrefix");
     const switches = [...document.querySelectorAll('input[role="switch"]')];
@@ -158,7 +193,7 @@
       settingsQueue = write;
       return write;
     }
-    const save = (key, value) => writeSettings("setSettings", { settings: { [key]: value } });
+    const save = (key2, value) => writeSettings("setSettings", { settings: { [key2]: value } });
     for (const input of switches) input.addEventListener("change", () => save(input.id, input.checked));
     for (const input of radios) input.addEventListener("change", () => {
       if (input.checked) void save(input.name, input.name === "defaultNewTabFront" ? input.value === "true" : input.value);
@@ -231,31 +266,11 @@
         renderError();
       }
     });
-    let themeWrites = Promise.resolve(), pendingThemeWrites = 0;
-    function saveTheme(value) {
-      applyTheme(value);
-      cacheTheme();
-      pendingThemeWrites++;
-      themeWrites = themeWrites.then(() => api.storage.local.set({ [themeKey]: value })).then(() => {
-        actionError = "";
-      }).catch((error2) => {
-        actionError = error2.message;
-      }).finally(() => {
-        pendingThemeWrites--;
-        renderError();
-      });
-    }
-    node("theme").addEventListener("click", () => saveTheme(opposite(effectiveTheme())));
-    node("panelTheme").addEventListener("change", (event) => {
-      if (event.target.checked) saveTheme(event.target.value);
+    theme.bindControls(node("panelTheme"), (error2) => {
+      actionError = error2?.message || "";
+      renderError();
     });
-    api.storage.onChanged.addListener((changes, area) => {
-      if (area !== "local" || !changes[themeKey] || pendingThemeWrites) return;
-      applyTheme(changes[themeKey].newValue);
-      cacheTheme();
-    });
-    await themeReady;
-    applyTheme(theme);
+    await theme.ready;
     root.dataset.ready = "";
     await refresh();
     setInterval(refresh, 1e3);

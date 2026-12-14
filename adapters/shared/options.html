@@ -371,13 +371,13 @@
           <div class="card-head"><h3>外观</h3></div>
           <div class="rows">
             <div class="row">
-              <span id="themeLabel" class="row-text">
-                <span class="row-title">界面主题</span>
-                <span class="row-sub">同时作用于侧栏、弹出面板和本页面。</span>
+              <span class="row-text">
+                <span id="themeLabel" class="row-title">界面主题</span>
+                <span id="themeHint" class="row-sub">侧栏和设置页共用主题。侧栏顶部的标题栏始终跟随浏览器。</span>
               </span>
-              <div id="themeSegments" class="segments" style="--size:3" role="radiogroup" aria-labelledby="themeLabel">
+              <div id="themeSegments" class="segments" style="--size:3;--segment-width:80px" role="radiogroup" aria-labelledby="themeLabel" aria-describedby="themeHint">
                 <span class="segment-pill" aria-hidden="true"></span>
-                <label><input type="radio" name="emaoTheme" value="system" checked><span>自动</span></label>
+                <label><input type="radio" name="emaoTheme" value="system" checked><span>跟随浏览器</span></label>
                 <label><input type="radio" name="emaoTheme" value="light"><span>浅色</span></label>
                 <label><input type="radio" name="emaoTheme" value="dark"><span>深色</span></label>
               </div>

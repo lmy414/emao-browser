@@ -14,9 +14,9 @@
   };
   var __copyProps = (to, from, except, desc) => {
     if (from && typeof from === "object" || typeof from === "function") {
-      for (let key of __getOwnPropNames(from))
-        if (!__hasOwnProp.call(to, key) && key !== except)
-          __defProp(to, key, { get: () => from[key], enumerable: !(desc = __getOwnPropDesc(from, key)) || desc.enumerable });
+      for (let key2 of __getOwnPropNames(from))
+        if (!__hasOwnProp.call(to, key2) && key2 !== except)
+          __defProp(to, key2, { get: () => from[key2], enumerable: !(desc = __getOwnPropDesc(from, key2)) || desc.enumerable });
     }
     return to;
   };
@@ -70,12 +70,12 @@
       }
       function inherit$1(original, ...objects) {
         const result = /* @__PURE__ */ Object.create(null);
-        for (const key in original) {
-          result[key] = original[key];
+        for (const key2 in original) {
+          result[key2] = original[key2];
         }
         objects.forEach(function(obj) {
-          for (const key in obj) {
-            result[key] = obj[key];
+          for (const key2 in obj) {
+            result[key2] = obj[key2];
           }
         });
         return (
@@ -594,8 +594,8 @@
         if (!mode.beforeMatch) return;
         if (mode.starts) throw new Error("beforeMatch cannot be used with starts");
         const originalMode = Object.assign({}, mode);
-        Object.keys(mode).forEach((key) => {
-          delete mode[key];
+        Object.keys(mode).forEach((key2) => {
+          delete mode[key2];
         });
         mode.keywords = originalMode.keywords;
         mode.begin = concat2(originalMode.beforeMatch, lookahead2(originalMode.begin));
@@ -672,9 +672,9 @@
         seenDeprecations[`${version2}/${message}`] = true;
       };
       var MultiClassError = new Error();
-      function remapScopeNames(mode, regexes, { key }) {
+      function remapScopeNames(mode, regexes, { key: key2 }) {
         let offset = 0;
-        const scopeNames = mode[key];
+        const scopeNames = mode[key2];
         const emit = {};
         const positions = {};
         for (let i = 1; i <= regexes.length; i++) {
@@ -682,9 +682,9 @@
           emit[i + offset] = true;
           offset += countMatchGroups(regexes[i - 1]);
         }
-        mode[key] = positions;
-        mode[key]._emit = emit;
-        mode[key]._multi = true;
+        mode[key2] = positions;
+        mode[key2]._emit = emit;
+        mode[key2]._multi = true;
       }
       function beginMultiClass(mode) {
         if (!Array.isArray(mode.begin)) return;
@@ -1567,9 +1567,9 @@
           optional,
           anyNumberOfTimes
         };
-        for (const key in MODES3) {
-          if (typeof MODES3[key] === "object") {
-            deepFreeze(MODES3[key]);
+        for (const key2 in MODES3) {
+          if (typeof MODES3[key2] === "object") {
+            deepFreeze(MODES3[key2]);
           }
         }
         Object.assign(hljs, MODES3);
@@ -13766,18 +13766,18 @@ Please report this to https://github.com/markedjs/marked.`;
   }
   function h2(tag, options, ...children) {
     const node = document.createElement(tag);
-    for (const [key, value] of Object.entries(options ?? {})) {
+    for (const [key2, value] of Object.entries(options ?? {})) {
       if (value === void 0 || value === null || value === false) continue;
-      if (key === "class") node.className = value;
-      else if (key === "text") node.textContent = String(value);
-      else if (key === "dataset") {
+      if (key2 === "class") node.className = value;
+      else if (key2 === "text") node.textContent = String(value);
+      else if (key2 === "dataset") {
         for (const [name, item] of Object.entries(value)) if (item !== void 0 && item !== null) node.dataset[name] = String(item);
-      } else if (key === "style") {
+      } else if (key2 === "style") {
         for (const [name, item] of Object.entries(value)) node.style.setProperty(name, String(item));
-      } else if (key === "on") {
+      } else if (key2 === "on") {
         for (const [name, handler] of Object.entries(value)) if (typeof handler === "function") node.addEventListener(name, handler);
-      } else if (BOOLEAN_PROPS.has(key)) node[key] = Boolean(value);
-      else node.setAttribute(key, value === true ? "" : String(value));
+      } else if (BOOLEAN_PROPS.has(key2)) node[key2] = Boolean(value);
+      else node.setAttribute(key2, value === true ? "" : String(value));
     }
     appendChildren(node, children);
     return node;
@@ -13789,7 +13789,7 @@ Please report this to https://github.com/markedjs/marked.`;
     if (className) svg.setAttribute("class", className);
     for (const [tag, attributes] of ICONS[name] ?? ICONS.other) {
       const child = document.createElementNS(SVG_NS, tag);
-      for (const [key, value] of Object.entries(attributes)) child.setAttribute(key, String(value));
+      for (const [key2, value] of Object.entries(attributes)) child.setAttribute(key2, String(value));
       svg.append(child);
     }
     return svg;
@@ -14109,8 +14109,8 @@ Please report this to https://github.com/markedjs/marked.`;
     image.src = src;
   }
   function highlightFragment(source2, language) {
-    const key = `${language}\0${source2}`;
-    const cached = highlightCache.get(key);
+    const key2 = `${language}\0${source2}`;
+    const cached = highlightCache.get(key2);
     if (cached) return cached.cloneNode(true);
     let html;
     try {
@@ -14123,7 +14123,7 @@ Please report this to https://github.com/markedjs/marked.`;
       const oldest = highlightCache.keys().next().value;
       if (oldest !== void 0) highlightCache.delete(oldest);
     }
-    highlightCache.set(key, fragment);
+    highlightCache.set(key2, fragment);
     return fragment.cloneNode(true);
   }
   function parseHighlightHtml(html) {
@@ -14492,19 +14492,19 @@ Please report this to https://github.com/markedjs/marked.`;
     }
     return options;
   }
-  function displayName(key, item) {
+  function displayName(key2, item) {
     const name = String(item.name || item.value);
-    if (key === "model") return name.split(" / ").at(-1);
+    if (key2 === "model") return name.split(" / ").at(-1);
     return localized.get(name.toLowerCase()) || name;
   }
   function updateSelectors(state2, elements) {
     const options = sessionOptions(state2);
-    for (const [key, label] of Object.entries(labels)) {
-      const button = elements[key];
-      const option = options.find((o) => categoryOf(o) === key);
+    for (const [key2, label] of Object.entries(labels)) {
+      const button = elements[key2];
+      const option = options.find((o) => categoryOf(o) === key2);
       const chosen = choices(option).find((o) => o.value === option.currentValue);
-      const name = chosen ? displayName(key, chosen) : "";
-      const text = name ? key === "thought_level" ? `\u601D\u8003 \xB7 ${name}` : name : label;
+      const name = chosen ? displayName(key2, chosen) : "";
+      const text = name ? key2 === "thought_level" ? `\u601D\u8003 \xB7 ${name}` : name : label;
       button.querySelector(".label").textContent = text;
       button.title = name ? `${label} \xB7 ${chosen.name || name}` : label;
       button.setAttribute("aria-label", button.title);
@@ -14512,11 +14512,11 @@ Please report this to https://github.com/markedjs/marked.`;
       button.classList.toggle("unavailable", !!state2.session && !option);
     }
   }
-  function renderSelector(body, key, state2, actions) {
+  function renderSelector(body, key2, state2, actions) {
     const options = sessionOptions(state2);
-    const option = options.find((o) => categoryOf(o) === key);
-    const model = key === "model";
-    const more = key === "mode" ? options.filter((o) => !Object.hasOwn(labels, categoryOf(o))) : [];
+    const option = options.find((o) => categoryOf(o) === key2);
+    const model = key2 === "model";
+    const more = key2 === "mode" ? options.filter((o) => !Object.hasOwn(labels, categoryOf(o))) : [];
     if (state2.configuring) {
       body.append(h2("p", { class: "hint", role: "status" }, "\u6B63\u5728\u4E0E Agent \u786E\u8BA4\u914D\u7F6E\u2026"));
       return;
@@ -14533,7 +14533,7 @@ Please report this to https://github.com/markedjs/marked.`;
           option ? "\u5237\u65B0" : "\u8FDE\u63A5\u5E76\u8BFB\u53D6"
         )
       ));
-    } else if (!option) body.append(h2("p", { class: "hint" }, `\u5F53\u524D Agent \u6216\u6A21\u578B\u6CA1\u6709\u63D0\u4F9B${labels[key]}\u9009\u9879\u3002`));
+    } else if (!option) body.append(h2("p", { class: "hint" }, `\u5F53\u524D Agent \u6216\u6A21\u578B\u6CA1\u6709\u63D0\u4F9B${labels[key2]}\u9009\u9879\u3002`));
     function appendChoices(target, opt, list) {
       for (const item of list) {
         const selected = item.value === opt.currentValue;
@@ -15518,8 +15518,8 @@ Please report this to https://github.com/markedjs/marked.`;
         if (!items.length) return [];
         const images = items.filter((item) => item.kind === "image");
         if (images.length && !imageSupported(capabilities)) {
-          const names = images.slice(0, 3).map((item) => `\u300C${item.name}\u300D`).join("\u3001");
-          throw Error(`\u5F53\u524D Agent \u4E0D\u652F\u6301\u56FE\u7247\u9644\u4EF6\uFF0C\u8BF7\u5148\u79FB\u9664${names}${images.length > 3 ? " \u7B49" : ""}\u3002`);
+          const names2 = images.slice(0, 3).map((item) => `\u300C${item.name}\u300D`).join("\u3001");
+          throw Error(`\u5F53\u524D Agent \u4E0D\u652F\u6301\u56FE\u7247\u9644\u4EF6\uFF0C\u8BF7\u5148\u79FB\u9664${names2}${images.length > 3 ? " \u7B49" : ""}\u3002`);
         }
         return items.map((item) => item.kind === "image" ? {
           type: "image",
@@ -15645,8 +15645,8 @@ ${item.text}`,
       return snapshot;
     }
     function togglePage(page) {
-      const key = pageKey(page);
-      const index = state2.shared.findIndex((entry) => entry.key === key);
+      const key2 = pageKey(page);
+      const index = state2.shared.findIndex((entry) => entry.key === key2);
       if (index >= 0) {
         state2.shared.splice(index, 1);
         return true;
@@ -15654,8 +15654,8 @@ ${item.text}`,
       state2.shared.push(entryFrom(page, false));
       return true;
     }
-    function removePage(key) {
-      const index = state2.shared.findIndex((entry) => entry.key === key);
+    function removePage(key2) {
+      const index = state2.shared.findIndex((entry) => entry.key === key2);
       if (index < 0) return;
       state2.shared.splice(index, 1);
     }
@@ -15698,8 +15698,10 @@ ${item.text}`,
     let origin;
     let archive = false;
     let query = "";
+    let carrySessionId = null;
     function open(name) {
       if (!current) origin = document.activeElement;
+      carrySessionId = null;
       if (name === "model") state2.modelSearch = "";
       if (name === "history") {
         query = "";
@@ -15712,6 +15714,7 @@ ${item.text}`,
     }
     function close() {
       const restoreFocus = elements.sheet.contains(document.activeElement);
+      carrySessionId = null;
       current = null;
       elements.sheet.hidden = true;
       elements.sheet.replaceChildren();
@@ -15940,7 +15943,14 @@ ${item.text}`,
       ));
     }
     function renderAgent(body) {
-      const carry = h2("input", { type: "checkbox" });
+      const sessionId = state2.session?.sessionId;
+      const carry = h2("input", {
+        type: "checkbox",
+        checked: !!sessionId && carrySessionId === sessionId,
+        on: { change: (event) => {
+          carrySessionId = event.target.checked ? sessionId : null;
+        } }
+      });
       if (state2.session && !state2.session.draft) body.append(
         h2("p", { class: "hint" }, "\u5207\u6362 Agent \u6216\u76EE\u5F55\u4F1A\u65B0\u5F00\u5BF9\u8BDD\uFF0C\u539F\u5BF9\u8BDD\u4FDD\u7559\u5728\u5386\u53F2\u4E2D\u3002"),
         h2("label", { class: "check-line" }, carry, "\u643A\u5E26\u672C\u6B21\u5BF9\u8BDD\u7684\u95EE\u7B54\u6587\u672C\uFF08\u53EF\u9884\u89C8\uFF09")
@@ -16379,7 +16389,7 @@ ${item.text}`,
     if (type === "number" || type === "boolean") return String(value);
     if (depth > 8) return "\u2026";
     if (Array.isArray(value)) return `[${value.map((item) => stableText(item, depth + 1)).join(",")}]`;
-    return `{${Object.keys(value).sort().map((key) => `${key}:${stableText(value[key], depth + 1)}`).join(",")}}`;
+    return `{${Object.keys(value).sort().map((key2) => `${key2}:${stableText(value[key2], depth + 1)}`).join(",")}}`;
   }
   function fnv(text) {
     let value = 2166136261;
@@ -16422,12 +16432,12 @@ ${item.text}`,
   function pickDuration(...sources) {
     for (const source2 of sources) {
       if (!isPlainObject(source2)) continue;
-      for (const key of MS_KEYS) {
-        const value = Number(source2[key]);
+      for (const key2 of MS_KEYS) {
+        const value = Number(source2[key2]);
         if (Number.isFinite(value) && value >= 0) return value;
       }
-      for (const key of SECOND_KEYS) {
-        const value = Number(source2[key]);
+      for (const key2 of SECOND_KEYS) {
+        const value = Number(source2[key2]);
         if (Number.isFinite(value) && value >= 0) return value * 1e3;
       }
     }
@@ -16454,7 +16464,7 @@ ${item.text}`,
   }
   function describeParams(params) {
     if (!isPlainObject(params)) return "";
-    return Object.entries(params).filter(([, value]) => value !== null && value !== void 0).slice(0, 4).map(([key, value]) => `${key}=${shortValue(value)}`).join(" \xB7 ");
+    return Object.entries(params).filter(([, value]) => value !== null && value !== void 0).slice(0, 4).map(([key2, value]) => `${key2}=${shortValue(value)}`).join(" \xB7 ");
   }
   function actionLabel(action) {
     return ACTION_LABELS[action] ?? (action ? String(action) : "\u5DE5\u5177\u8C03\u7528");
@@ -16536,28 +16546,28 @@ ${item.text}`,
         cursor = readToken(text, cursor + 3).end;
         continue;
       }
-      let key;
+      let key2;
       if (text[cursor] === '"' || text[cursor] === "'" || text[cursor] === "`") {
         const read2 = readString(text, cursor);
-        key = read2.value;
+        key2 = read2.value;
         cursor = read2.end;
       } else {
         const match = /^[A-Za-z_$][\w$]*/.exec(text.slice(cursor));
         if (!match) return null;
-        key = match[0];
+        key2 = match[0];
         cursor += match[0].length;
       }
       cursor = skipSpace(text, cursor);
       if (text[cursor] !== ":") {
         if (text[cursor] === "," || text[cursor] === "}") {
-          value[key] = null;
+          value[key2] = null;
           continue;
         }
         return null;
       }
       const read = readValue(text, cursor + 1, depth + 1);
       if (!read) return null;
-      value[key] = read.value;
+      value[key2] = read.value;
       cursor = skipSpace(text, read.end);
     }
     return null;
@@ -16625,9 +16635,9 @@ ${item.text}`,
     if (!isPlainObject(value)) return null;
     const direct = normalizeCall(value, false);
     if (direct) return direct;
-    for (const key of CALL_KEYS) {
-      if (value[key] === void 0) continue;
-      const found = fromValue(value[key], depth + 1);
+    for (const key2 of CALL_KEYS) {
+      if (value[key2] === void 0) continue;
+      const found = fromValue(value[key2], depth + 1);
       if (found) return found;
     }
     for (const text of Object.values(value)) {
@@ -16675,8 +16685,8 @@ ${item.text}`,
         value = value.structuredContent;
         continue;
       }
-      if (!Object.keys(value).some((key) => RESULT_SIGNATURE.has(key))) {
-        const next = RESULT_WRAPPERS.map((key) => value[key]).find((item) => typeof item === "string" && item.trim() || Array.isArray(item) || isPlainObject(item));
+      if (!Object.keys(value).some((key2) => RESULT_SIGNATURE.has(key2))) {
+        const next = RESULT_WRAPPERS.map((key2) => value[key2]).find((item) => typeof item === "string" && item.trim() || Array.isArray(item) || isPlainObject(item));
         if (next !== void 0) {
           value = next;
           continue;
@@ -16761,8 +16771,8 @@ ${item.text}`,
     }
   }
   function genericSummary(source2) {
-    for (const key of ["summary", "message", "result", "output", "text"]) {
-      const value = source2[key];
+    for (const key2 of ["summary", "message", "result", "output", "text"]) {
+      const value = source2[key2];
       if (typeof value === "string" && value.trim()) return firstLine(value);
     }
     return "";
@@ -16799,8 +16809,8 @@ ${item.text}`,
     const url = firstString(params.url, params.src, page.url, observed.url, source2.pageUrl, source2.url);
     const title = firstString(page.title, observed.title, source2.title, source2.targetName);
     const element = () => {
-      for (const key of ["name", "text", "query", "key"]) {
-        if (typeof params[key] === "string" && params[key].trim()) return clamp(params[key].trim(), 40);
+      for (const key2 of ["name", "text", "query", "key"]) {
+        if (typeof params[key2] === "string" && params[key2].trim()) return clamp(params[key2].trim(), 40);
       }
       if (typeof params.ref === "string" && params.ref) return `\u5143\u7D20 ${params.ref}`;
       if (typeof params.selector === "string" && params.selector) return clamp(params.selector, 40);
@@ -16826,24 +16836,24 @@ ${item.text}`,
     if (normalized.startsWith("/")) return `file://${encodeURI(normalized)}`;
     return "";
   }
-  function fileEntry(value, key, allowAny) {
+  function fileEntry(value, key2, allowAny) {
     const text = String(value ?? "").trim();
     if (!text || text.length > 1024) return null;
     const web = /^https?:\/\//i.test(text);
     const local = /^file:\/\//i.test(text) || /^[a-zA-Z]:[\\/]/.test(text) || text.startsWith("\\\\") || text.startsWith("/") || text.startsWith("~/");
     if (!web && !local) return null;
-    const imageKey = /^(image|images|screenshot)$/i.test(key);
+    const imageKey = /^(image|images|screenshot)$/i.test(key2);
     if (web && !allowAny && !IMAGE_EXT.test(text) && !imageKey) return null;
     return { path: text, name: basename2(text) || text, href: hrefFor(text), image: IMAGE_EXT.test(text) || imageKey };
   }
   function collectFiles(data) {
     const files = [];
     const seen = /* @__PURE__ */ new Set();
-    const walk = (value, key, depth) => {
+    const walk = (value, key2, depth) => {
       if (depth > 4 || files.length >= 8) return;
       if (typeof value === "string") {
-        if (!FILE_KEYS.has(key) && !IMAGE_EXT.test(value)) return;
-        const entry = fileEntry(value, key);
+        if (!FILE_KEYS.has(key2) && !IMAGE_EXT.test(value)) return;
+        const entry = fileEntry(value, key2);
         if (entry && !seen.has(entry.path)) {
           seen.add(entry.path);
           files.push(entry);
@@ -16851,7 +16861,7 @@ ${item.text}`,
         return;
       }
       if (Array.isArray(value)) {
-        for (const item of value) walk(item, key, depth + 1);
+        for (const item of value) walk(item, key2, depth + 1);
         return;
       }
       if (!isPlainObject(value)) return;
@@ -17056,14 +17066,14 @@ ${item.text}`,
     }
     function readMedia(block) {
       if (!block || typeof block !== "object" || block.type !== "image") return null;
-      const key = stableKey(block);
+      const key2 = stableKey(block);
       const data = typeof block.data === "string" ? block.data : "";
       const mime = typeof block.mimeType === "string" ? block.mimeType.toLowerCase() : "";
       if (data && data.length < 6e6 && /^image\/(png|jpeg|webp|gif)$/.test(mime) && /^[A-Za-z0-9+/=\s]+$/.test(data)) {
-        return { src: `data:${mime};base64,${data.replace(/\s+/g, "")}`, key };
+        return { src: `data:${mime};base64,${data.replace(/\s+/g, "")}`, key: key2 };
       }
       const uri = typeof block.uri === "string" ? block.uri : "";
-      return /^https?:\/\//i.test(uri) ? { src: uri, key } : null;
+      return /^https?:\/\//i.test(uri) ? { src: uri, key: key2 } : null;
     }
     function fileNode(file) {
       const label = file.name || file.path;
@@ -17087,12 +17097,12 @@ ${item.text}`,
         h2("pre", { class: "tx-code" }, h2("code", {}, clamp(entry.newText ?? "", 1200)))
       );
     }
-    function moreNode(label, preview2, text, ui, key) {
+    function moreNode(label, preview2, text, ui, key2) {
       const full = String(text ?? "");
       const code = h2("code", {}, full.slice(0, OUTPUT_PAGE));
       const details = h2(
         "details",
-        { class: "tx-more", open: ui[key] ? true : void 0 },
+        { class: "tx-more", open: ui[key2] ? true : void 0 },
         h2(
           "summary",
           { class: "tx-more-head" },
@@ -17113,7 +17123,7 @@ ${item.text}`,
         details.append(more, actionButton("copy", "\u590D\u5236\u5B8C\u6574\u5185\u5BB9", (button) => copyText2(full, button)));
       }
       details.addEventListener("toggle", () => {
-        ui[key] = details.open;
+        ui[key2] = details.open;
       });
       return details;
     }
@@ -17154,9 +17164,9 @@ ${item.text}`,
       const merged = [...current ?? []];
       const seen = new Set(merged.map((entry) => `${entry.name}|${entry.type}|${entry.url}`));
       for (const entry of incoming) {
-        const key = `${entry.name}|${entry.type}|${entry.url}`;
-        if (seen.has(key)) continue;
-        seen.add(key);
+        const key2 = `${entry.name}|${entry.type}|${entry.url}`;
+        if (seen.has(key2)) continue;
+        seen.add(key2);
         merged.push(entry);
       }
       return merged;
@@ -17791,8 +17801,8 @@ ${raw}` : content || raw;
         for (const entry of updates ?? []) {
           const update = entry?.update ?? entry;
           if (!update || typeof update !== "object") continue;
-          const key = stableKey(update);
-          replayBank.set(key, (replayBank.get(key) ?? 0) + 1);
+          const key2 = stableKey(update);
+          replayBank.set(key2, (replayBank.get(key2) ?? 0) + 1);
           render2(update);
         }
       } finally {
@@ -17805,10 +17815,10 @@ ${raw}` : content || raw;
     function applyBuffered(updates) {
       for (const update of updates ?? []) {
         if (!update || typeof update !== "object") continue;
-        const key = stableKey(update);
-        const banked = replayBank.get(key) ?? 0;
+        const key2 = stableKey(update);
+        const banked = replayBank.get(key2) ?? 0;
         if (banked > 0) {
-          replayBank.set(key, banked - 1);
+          replayBank.set(key2, banked - 1);
           continue;
         }
         render2(update);
@@ -17884,17 +17894,87 @@ ${raw}` : content || raw;
     };
   }
 
+  // adapters/shared/theme.js
+  var key = "emaoPanelTheme";
+  var normalize = (value) => value === "light" || value === "dark" ? value : "system";
+  var names = { light: "\u6D45\u8272", dark: "\u6DF1\u8272" };
+  var opposite = (mode) => mode === "dark" ? "light" : "dark";
+  function createTheme(api2) {
+    const browserDark = matchMedia("(prefers-color-scheme: dark)");
+    const scheme = document.querySelector('meta[name="color-scheme"]');
+    let choice = "system", button, group;
+    let writes = Promise.resolve(), pending = 0;
+    function mode() {
+      return choice === "system" ? browserDark.matches ? "dark" : "light" : choice;
+    }
+    function render2() {
+      const current = mode();
+      document.documentElement.dataset.theme = current;
+      if (scheme) scheme.content = current;
+      if (!button) return;
+      const label = `${choice === "system" ? "\u8DDF\u968F\u6D4F\u89C8\u5668\uFF0C" : ""}\u5F53\u524D${names[current]}\uFF0C\u5207\u6362\u81F3${names[opposite(current)]}`;
+      button.title = label;
+      button.setAttribute("aria-label", label);
+      const radios = [...group.querySelectorAll('input[type="radio"]')];
+      const index = radios.findIndex((input) => input.value === choice);
+      radios[index].checked = true;
+      group.style.setProperty("--index", String(index));
+    }
+    function apply(value) {
+      choice = normalize(value);
+      try {
+        localStorage.setItem(key, choice);
+      } catch {
+      }
+      render2();
+    }
+    try {
+      choice = normalize(localStorage.getItem(key));
+    } catch {
+    }
+    render2();
+    browserDark.addEventListener("change", render2);
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) render2();
+    });
+    api2?.storage?.onChanged?.addListener((changes, area) => {
+      if (area === "local" && changes[key] && !pending) apply(changes[key].newValue);
+    });
+    const ready = api2?.storage?.local?.get(key).then((saved) => {
+      if (!pending) apply(saved[key]);
+    }).catch(() => {
+    }) ?? Promise.resolve();
+    function bindControls(segments, onResult) {
+      button = document.getElementById("theme");
+      group = segments;
+      render2();
+      function save(value) {
+        apply(value);
+        pending++;
+        writes = writes.then(async () => {
+          if (!api2?.storage?.local) throw Error("\u6B64\u9875\u9762\u9700\u8981\u5728 Emao Browser \u6269\u5C55\u5185\u6253\u5F00\u3002");
+          await api2.storage.local.set({ [key]: value });
+        }).then(() => onResult(), (error) => onResult(error)).finally(() => {
+          pending--;
+        });
+      }
+      button.addEventListener("click", () => save(opposite(mode())));
+      group.addEventListener("change", (event) => {
+        if (event.target.checked) save(event.target.value);
+      });
+    }
+    return { ready, bindControls };
+  }
+
   // adapters/shared/sidebar.js
   var $2 = (id) => document.getElementById(id);
   var root = document.documentElement;
   var extensionApi = globalThis.browser ?? globalThis.chrome;
-  var themeKey = "emaoPanelTheme";
+  var theme = createTheme(extensionApi);
   var agentKey = "emaoSidebarAgent";
-  var systemDark = matchMedia("(prefers-color-scheme: dark)");
   var selectors = { model: $2("configButton"), thought_level: $2("effortButton"), mode: $2("modeButton") };
   var storage = extensionApi?.storage?.local;
   var preferenceKeys = [
-    themeKey,
     "emaoDefaultAgent",
     "emaoDefaults",
     "emaoCatalogs",
@@ -17907,7 +17987,6 @@ ${raw}` : content || raw;
     "paused"
   ];
   var prefs = {};
-  var readTheme = (value) => value === "light" || value === "dark" ? value : "system";
   var state = {
     agents: [],
     defaultCwd: "",
@@ -17931,7 +18010,6 @@ ${raw}` : content || raw;
     usage: null,
     banner: null
   };
-  var theme = "system";
   var joining = null;
   var panels = null;
   var transcript = null;
@@ -17945,21 +18023,14 @@ ${raw}` : content || raw;
   var cancelRequested = false;
   var pendingApprovals = /* @__PURE__ */ new Set();
   var context = createContext({ getPages });
-  function applyTheme(value) {
-    theme = readTheme(value);
-    const mode = theme === "system" ? systemDark.matches ? "dark" : "light" : theme;
-    root.dataset.theme = mode;
-    document.querySelector('meta[name="color-scheme"]')?.setAttribute("content", mode);
-  }
   function applyPreferences() {
-    applyTheme(prefs[themeKey]);
     root.dataset.density = prefs.emaoDensity || "normal";
     $2("pauseNotice").hidden = !prefs.paused;
     root.style.setProperty("--message-size", `${Math.min(18, Math.max(13, Number(prefs.emaoFontSize) || 14))}px`);
   }
-  function storeForAgent(key, value) {
-    prefs[key] = { ...prefs[key], [state.agentId]: value };
-    storage?.set({ [key]: prefs[key] }).catch((error) => fail(error, "\u504F\u597D\u4FDD\u5B58\u5931\u8D25\uFF1A"));
+  function storeForAgent(key2, value) {
+    prefs[key2] = { ...prefs[key2], [state.agentId]: value };
+    storage?.set({ [key2]: prefs[key2] }).catch((error) => fail(error, "\u504F\u597D\u4FDD\u5B58\u5931\u8D25\uFF1A"));
   }
   function loadDraftOptions() {
     const id = state.agentId;
@@ -18040,12 +18111,12 @@ ${text || "\u6CA1\u6709\u53EF\u8BFB\u6587\u5B57"}`);
     }
     const host = page ? hostOf(page.url) : "";
     const title = page?.title ?? "";
-    const key = `${host} ${title}`.toLowerCase();
-    if (/github|gitlab|gitee|codeberg/.test(key)) list.push("\u8FD9\u4E2A\u4ED3\u5E93\u7684\u8BF4\u660E\u6587\u6863\u8BB2\u4E86\u4EC0\u4E48\uFF1F", "\u5217\u51FA\u4ED3\u5E93\u91CC\u6700\u8FD1\u66F4\u65B0\u7684\u5185\u5BB9");
-    else if (/docs|developer|readthedocs|wiki|mdn|reference/.test(key)) list.push("\u6982\u62EC\u8FD9\u7BC7\u6587\u6863\u7684\u6B65\u9AA4", "\u628A\u5173\u952E\u547D\u4EE4\u6574\u7406\u6210\u6E05\u5355");
-    else if (/shop|taobao|tmall|jd|amazon|product|item|mall/.test(key)) list.push("\u8FD9\u4E2A\u5546\u54C1\u7684\u4EF7\u683C\u548C\u89C4\u683C\u662F\u4EC0\u4E48\uFF1F", "\u9875\u9762\u4E0A\u6709\u54EA\u4E9B\u4F18\u60E0\u4FE1\u606F\uFF1F");
-    else if (/news|article|blog|zhihu|weixin|medium/.test(key)) list.push("\u7528\u4E09\u53E5\u8BDD\u603B\u7ED3\u8FD9\u7BC7\u6587\u7AE0", "\u8FD9\u7BC7\u6587\u7AE0\u7684\u6838\u5FC3\u89C2\u70B9\u662F\u4EC0\u4E48\uFF1F");
-    else if (/youtube|bilibili|video|v\./.test(key)) list.push("\u8FD9\u4E2A\u89C6\u9891\u9875\u9762\u7684\u7B80\u4ECB\u548C\u8981\u70B9\u662F\u4EC0\u4E48\uFF1F");
+    const key2 = `${host} ${title}`.toLowerCase();
+    if (/github|gitlab|gitee|codeberg/.test(key2)) list.push("\u8FD9\u4E2A\u4ED3\u5E93\u7684\u8BF4\u660E\u6587\u6863\u8BB2\u4E86\u4EC0\u4E48\uFF1F", "\u5217\u51FA\u4ED3\u5E93\u91CC\u6700\u8FD1\u66F4\u65B0\u7684\u5185\u5BB9");
+    else if (/docs|developer|readthedocs|wiki|mdn|reference/.test(key2)) list.push("\u6982\u62EC\u8FD9\u7BC7\u6587\u6863\u7684\u6B65\u9AA4", "\u628A\u5173\u952E\u547D\u4EE4\u6574\u7406\u6210\u6E05\u5355");
+    else if (/shop|taobao|tmall|jd|amazon|product|item|mall/.test(key2)) list.push("\u8FD9\u4E2A\u5546\u54C1\u7684\u4EF7\u683C\u548C\u89C4\u683C\u662F\u4EC0\u4E48\uFF1F", "\u9875\u9762\u4E0A\u6709\u54EA\u4E9B\u4F18\u60E0\u4FE1\u606F\uFF1F");
+    else if (/news|article|blog|zhihu|weixin|medium/.test(key2)) list.push("\u7528\u4E09\u53E5\u8BDD\u603B\u7ED3\u8FD9\u7BC7\u6587\u7AE0", "\u8FD9\u7BC7\u6587\u7AE0\u7684\u6838\u5FC3\u89C2\u70B9\u662F\u4EC0\u4E48\uFF1F");
+    else if (/youtube|bilibili|video|v\./.test(key2)) list.push("\u8FD9\u4E2A\u89C6\u9891\u9875\u9762\u7684\u7B80\u4ECB\u548C\u8981\u70B9\u662F\u4EC0\u4E48\uFF1F");
     else if (page) list.push(`\u603B\u7ED3${host ? ` ${host}` : "\u8FD9\u4E2A\u9875\u9762"}\u7684\u8981\u70B9`, "\u8FD9\u4E2A\u9875\u9762\u4E3B\u8981\u8BB2\u4E86\u4EC0\u4E48\uFF1F", "\u63D0\u53D6\u9875\u9762\u91CC\u7684\u5173\u952E\u6570\u636E");
     else list.push("\u6211\u53EF\u4EE5\u8BA9 Agent \u505A\u4EC0\u4E48\uFF1F");
     return list.slice(0, 4);
@@ -18112,9 +18183,9 @@ ${text || "\u6CA1\u6709\u53EF\u8BFB\u6587\u5B57"}`);
     for (const page of context.state.pages) {
       const task = page.task;
       if (!task) continue;
-      const key = JSON.stringify([task.sessionId, task.taskId]);
-      if (!groups.has(key)) groups.set(key, { taskId: task.taskId, sessionId: task.sessionId, pages: [] });
-      groups.get(key).pages.push(page);
+      const key2 = JSON.stringify([task.sessionId, task.taskId]);
+      if (!groups.has(key2)) groups.set(key2, { taskId: task.taskId, sessionId: task.sessionId, pages: [] });
+      groups.get(key2).pages.push(page);
     }
     return [...groups.values()];
   }
@@ -18283,15 +18354,15 @@ ${text || "\u6CA1\u6709\u53EF\u8BFB\u6587\u5B57"}`);
     playBuffered(buffered);
     const preferences = { ...prefs.emaoDefaults?.[state.agentId], ...override };
     if (override?.model !== void 0 && override.model !== prefs.emaoDefaults?.[state.agentId]?.model) delete preferences.thought_level;
-    for (const key of ["model", "thought_level", "mode"]) {
-      if (preferences[key] === void 0 || preferences[key] === "") continue;
-      const option = sessionOptions(state).find((o) => categoryOf(o) === key);
-      if (!choices(option).some((item) => item.value === preferences[key])) {
-        throw Error(`${preferences[key]} \u5DF2\u4E0D\u53EF\u7528\u3002\u8BF7\u6838\u5BF9\u5F53\u524D\u6A21\u578B\u548C\u4F1A\u8BDD\u914D\u7F6E\u3002`);
+    for (const key2 of ["model", "thought_level", "mode"]) {
+      if (preferences[key2] === void 0 || preferences[key2] === "") continue;
+      const option = sessionOptions(state).find((o) => categoryOf(o) === key2);
+      if (!choices(option).some((item) => item.value === preferences[key2])) {
+        throw Error(`${preferences[key2]} \u5DF2\u4E0D\u53EF\u7528\u3002\u8BF7\u6838\u5BF9\u5F53\u524D\u6A21\u578B\u548C\u4F1A\u8BDD\u914D\u7F6E\u3002`);
       }
-      if (option.currentValue !== preferences[key]) {
-        await applyOption(option, preferences[key]);
-        if (sessionOptions(state).find((o) => categoryOf(o) === key)?.currentValue !== preferences[key]) {
+      if (option.currentValue !== preferences[key2]) {
+        await applyOption(option, preferences[key2]);
+        if (sessionOptions(state).find((o) => categoryOf(o) === key2)?.currentValue !== preferences[key2]) {
           throw Error("Agent \u672A\u5E94\u7528\u6240\u9009\u914D\u7F6E\uFF0C\u8BF7\u6838\u5BF9\u540E\u518D\u53D1\u9001\u3002");
         }
       }
@@ -18420,16 +18491,16 @@ ${carriedText}`
     if (isRunning() || joining || state.configuring) return;
     state.configuring = true;
     state.banner = null;
-    const key = option && categoryOf(option);
+    const key2 = option && categoryOf(option);
     const previous = sessionOptions(state).find((o) => categoryOf(o) === "thought_level")?.currentValue;
     render();
     try {
-      if (!state.session) await ensureSession(option ? { [key]: value } : void 0);
+      if (!state.session) await ensureSession(option ? { [key2]: value } : void 0);
       else if (option && option.currentValue !== value) await applyOption(option, value);
       if (option) {
         const actual = sessionOptions(state).find((o) => o.id === option.id);
         if (actual?.currentValue !== value) throw Error("Agent \u672A\u786E\u8BA4\u6240\u9009\u503C\uFF0C\u5DF2\u663E\u793A\u5F53\u524D\u914D\u7F6E\u3002");
-        if (key === "model") {
+        if (key2 === "model") {
           state.recent = [value, ...state.recent.filter((v) => v !== value)].slice(0, 5);
           storeForAgent("emaoRecent", state.recent);
           const current = sessionOptions(state).find((o) => categoryOf(o) === "thought_level")?.currentValue;
@@ -18580,12 +18651,12 @@ ${carriedText}`
     $2("taskCount").textContent = `\u4EFB\u52A1\u9875 ${context.state.pages.filter((p) => p.task).length}`;
     for (const id of ["newChat", "historyButton", "agentButton"]) $2(id).disabled = running || !!joining || state.configuring;
     for (const id of ["atButton", "selectionToggle"]) $2(id).disabled = preparing || !!joining;
-    const key = state.connection === "offline" ? "offline" : running ? "running" : state.connection === "connected" ? "connected" : "loading";
+    const key2 = state.connection === "offline" ? "offline" : running ? "running" : state.connection === "connected" ? "connected" : "loading";
     const labels2 = { offline: "\u672A\u8FDE\u63A5", running: "\u6267\u884C\u4E2D", connected: "\u5DF2\u8FDE\u63A5", loading: "\u8FDE\u63A5\u4E2D" };
-    $2("status").dataset.state = key;
-    $2("status").title = labels2[key];
+    $2("status").dataset.state = key2;
+    $2("status").title = labels2[key2];
     const statusText = $2("statusText");
-    if (statusText.textContent !== labels2[key]) statusText.textContent = labels2[key];
+    if (statusText.textContent !== labels2[key2]) statusText.textContent = labels2[key2];
     const send2 = $2("send");
     send2.classList.toggle("is-running", running);
     send2.setAttribute("aria-label", running ? "\u505C\u6B62" : "\u53D1\u9001");
@@ -18643,10 +18714,10 @@ ${carriedText}`
       panels.toggle("agent");
       void loadAgents().then(render).catch(fail);
     });
-    for (const [key, button] of Object.entries(selectors)) {
+    for (const [key2, button] of Object.entries(selectors)) {
       button.append(icon("down"));
       button.setAttribute("aria-expanded", "false");
-      button.addEventListener("click", () => panels.toggle(key));
+      button.addEventListener("click", () => panels.toggle(key2));
     }
     $2("historyButton").addEventListener("click", () => {
       panels.toggle("history");
@@ -18681,7 +18752,6 @@ ${carriedText}`
     brand.addEventListener("error", () => {
       brand.hidden = true;
     });
-    systemDark.addEventListener("change", () => applyTheme(theme));
     document.addEventListener("visibilitychange", () => {
       if (document.hidden) return;
       void Promise.all([context.refresh(), loadAgents()]).then(render).catch(() => {
@@ -18690,7 +18760,7 @@ ${carriedText}`
     if (extensionApi?.storage?.onChanged) {
       extensionApi.storage.onChanged.addListener((changes, area) => {
         if (area !== "local" || !preferenceKeys.some((k) => changes[k])) return;
-        for (const key of preferenceKeys) if (changes[key]) prefs[key] = changes[key].newValue;
+        for (const key2 of preferenceKeys) if (changes[key2]) prefs[key2] = changes[key2].newValue;
         if (changes.emaoDefaultAgent && !state.session) {
           const selected = state.agents.find((a) => a.id === prefs.emaoDefaultAgent);
           if (selected) {
@@ -18712,12 +18782,8 @@ ${carriedText}`
     else state.candidates = matched;
   }
   async function boot() {
-    try {
-      applyTheme(localStorage.getItem(themeKey));
-    } catch {
-      applyTheme("system");
-    }
     if (storage) prefs = await storage.get(preferenceKeys).catch(() => ({}));
+    await theme.ready;
     applyPreferences();
     context.setSharing(prefs.emaoSharePage !== false);
     attachments = createAttachments({
@@ -18783,8 +18849,8 @@ ${carriedText}`
           context.togglePage(page);
           render();
         },
-        removePage: (key) => {
-          context.removePage(key);
+        removePage: (key2) => {
+          context.removePage(key2);
           render();
         },
         joinSession: (session) => {

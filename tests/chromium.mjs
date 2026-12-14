@@ -152,7 +152,7 @@ try{
    await until(async()=>await storedTheme()==='system');
    await panel.emulateMedia({colorScheme:'light',reducedMotion:'reduce'});
    await panel.locator('#advancedToggle').click();
-   check('theme_selector_tracks_system_and_syncs_with_shortcut',true);
+   check('theme_selector_tracks_browser_and_syncs_with_shortcut',true);
  await panel.evaluate(()=>chrome.runtime.sendMessage({type:'setPaused',paused:true}));await assert.rejects(act({action:'fill',selector:'#title',text:'不能写'}),/暂停/);await panel.evaluate(()=>chrome.runtime.sendMessage({type:'setPaused',paused:false}));check('user_pause_respected',true);
   const activeBefore=(await worker.evaluate(()=>chrome.tabs.query({active:true,currentWindow:true})))[0].id;
   const session={clientName:'opencode',sessionId:'groups-test'};

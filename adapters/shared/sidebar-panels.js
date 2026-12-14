@@ -10,9 +10,11 @@ export function createPanels({ elements, state, context, actions }) {
   let origin;
   let archive = false;
   let query = '';
+  let carrySessionId = null;
 
   function open(name) {
     if (!current) origin = document.activeElement;
+    carrySessionId = null;
     if (name === 'model') state.modelSearch = '';
     if (name === 'history') { query = ''; archive = false; }
     current = name;
@@ -23,6 +25,7 @@ export function createPanels({ elements, state, context, actions }) {
 
   function close() {
     const restoreFocus = elements.sheet.contains(document.activeElement);
+    carrySessionId = null;
     current = null;
     elements.sheet.hidden = true;
     elements.sheet.replaceChildren();
@@ -229,7 +232,10 @@ export function createPanels({ elements, state, context, actions }) {
   }
 
   function renderAgent(body) {
-    const carry = h('input', { type: 'checkbox' });
+    // An async agent refresh can rebuild the open sheet after the user checks this box.
+    const sessionId = state.session?.sessionId;
+    const carry = h('input', { type: 'checkbox', checked: !!sessionId && carrySessionId === sessionId,
+      on: { change: event => { carrySessionId = event.target.checked ? sessionId : null; } } });
     if (state.session && !state.session.draft) body.append(
       h('p', { class: 'hint' }, '切换 Agent 或目录会新开对话，原对话保留在历史中。'),
       h('label', { class: 'check-line' }, carry, '携带本次对话的问答文本（可预览）'));

@@ -3,6 +3,7 @@
 // extension background or the native host and is written as text. Management
 // commands run only after an explicit click.
 import { categoryOf, choices } from './agent-options.js';
+import { createTheme } from './theme.js';
 
 (() => {
   const api = globalThis.browser ?? globalThis.chrome;
@@ -71,50 +72,11 @@ import { categoryOf, choices } from './agent-options.js';
     toastTimer = setTimeout(() => { node.hidden = true; }, tone === 'error' ? 4500 : 1800);
   }
 
-  // --- theme -----------------------------------------------------------------
-
-  const themeKey = 'emaoPanelTheme';
-  const systemDark = matchMedia('(prefers-color-scheme: dark)');
-  const themeNames = { light: '浅色', dark: '深色' };
-  const readTheme = value => (value === 'light' || value === 'dark' ? value : 'system');
-  let theme = 'system';
-  const effectiveTheme = () => (theme === 'system' ? (systemDark.matches ? 'dark' : 'light') : theme);
-
-  function applyTheme(value) {
-    theme = readTheme(value);
-    const mode = effectiveTheme();
-    root.dataset.theme = mode;
-    document.querySelector('meta[name="color-scheme"]')?.setAttribute('content', mode);
-    const button = $('theme');
-    if (button) {
-      const label = `当前${themeNames[mode]}，切换至${themeNames[mode === 'dark' ? 'light' : 'dark']}`;
-      button.title = label;
-      button.setAttribute('aria-label', label);
-    }
-    const segments = $('themeSegments');
-    const input = segments?.querySelector(`input[value="${theme}"]`);
-    if (input) input.checked = true;
-    syncSegment(segments);
-  }
-
-  function cacheTheme() {
-    try { localStorage.setItem(themeKey, theme); } catch { /* Extension storage stays authoritative. */ }
-  }
-
-  // Mirror the extension preference for the first paint.
-  try { applyTheme(localStorage.getItem(themeKey)); } catch { applyTheme('system'); }
-  const themeReady = hasApi
-    ? Promise.resolve(api.storage.local.get(themeKey)).then(saved => {
-      if (!saved || typeof saved !== 'object') return;
-      applyTheme(saved[themeKey]);
-      cacheTheme();
-    }).catch(() => {})
-    : Promise.resolve();
-  systemDark.addEventListener('change', () => applyTheme(theme));
+  const theme = createTheme(api);
 
   // --- preferences in extension storage --------------------------------------
 
-  const PREF_KEYS = ['emaoPanelTheme', 'emaoDefaultAgent', 'emaoDefaults', 'emaoCatalogs', 'emaoToolDisplay', 'emaoFontSize', 'emaoDensity', 'emaoSharePage'];
+  const PREF_KEYS = ['emaoDefaultAgent', 'emaoDefaults', 'emaoCatalogs', 'emaoToolDisplay', 'emaoFontSize', 'emaoDensity', 'emaoSharePage'];
   const DEFAULT_FIELDS = ['model', 'thought_level', 'mode'];
   const TOOL_DISPLAY_TEXT = { auto: '完成后自动收起', expanded: '始终展开', collapsed: '始终收起' };
   let storedPrefs = {};
@@ -180,7 +142,6 @@ import { categoryOf, choices } from './agent-options.js';
       if (change.newValue === undefined) delete storedPrefs[key];
       else storedPrefs[key] = change.newValue;
       changed = true;
-      if (key === themeKey) { applyTheme(change.newValue); cacheTheme(); }
     }
     if (!changed) return;
     readPrefs(storedPrefs);
@@ -951,7 +912,6 @@ import { categoryOf, choices } from './agent-options.js';
 
   function renderPrefs() {
     const values = {
-      emaoTheme: theme,
       emaoFontSize: prefs.fontSize === null ? 'default' : String(prefs.fontSize),
       emaoDensity: prefs.density,
       emaoToolDisplay: prefs.toolDisplay,
@@ -965,17 +925,11 @@ import { categoryOf, choices } from './agent-options.js';
     renderPreview();
   }
 
-  function saveTheme(value) {
-    applyTheme(value);
-    cacheTheme();
-    void commitPref(themeKey, theme, '主题');
-  }
-
   function wirePrefs() {
-    $('theme').addEventListener('click', () => saveTheme(effectiveTheme() === 'dark' ? 'light' : 'dark'));
-    for (const input of document.querySelectorAll('input[name="emaoTheme"]')) {
-      input.addEventListener('change', () => { if (input.checked) saveTheme(input.value); });
-    }
+    theme.bindControls($('themeSegments'), error => {
+      if (error) toast(`保存失败：${error.message}`, 'error');
+      else toast('已保存：主题');
+    });
     for (const input of document.querySelectorAll('input[name="emaoFontSize"]')) {
       input.addEventListener('change', () => {
         if (input.checked) void commitPref('emaoFontSize', input.value === 'default' ? undefined : Number(input.value), '对话字号');
@@ -1047,8 +1001,7 @@ import { categoryOf, choices } from './agent-options.js';
   // --- boot ------------------------------------------------------------------
 
   function reveal() {
-    Promise.race([themeReady, new Promise(resolve => { setTimeout(resolve, 1200); })]).then(() => {
-      applyTheme(theme);
+    Promise.race([theme.ready, new Promise(resolve => { setTimeout(resolve, 1200); })]).then(() => {
       root.dataset.ready = '';
     });
   }

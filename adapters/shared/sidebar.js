@@ -7,19 +7,18 @@ import { createAttachments } from './sidebar-attachments.js';
 import { createContext } from './sidebar-context.js';
 import { createPanels } from './sidebar-panels.js';
 import { createTranscript } from './sidebar-transcript.js';
+import { createTheme } from './theme.js';
 
 const $ = id => document.getElementById(id);
 const root = document.documentElement;
 const extensionApi = globalThis.browser ?? globalThis.chrome;
-const themeKey = 'emaoPanelTheme';
+const theme = createTheme(extensionApi);
 const agentKey = 'emaoSidebarAgent';
-const systemDark = matchMedia('(prefers-color-scheme: dark)');
 const selectors = { model: $('configButton'), thought_level: $('effortButton'), mode: $('modeButton') };
 const storage = extensionApi?.storage?.local;
-const preferenceKeys = [themeKey, 'emaoDefaultAgent', 'emaoDefaults', 'emaoCatalogs', 'emaoToolDisplay',
+const preferenceKeys = ['emaoDefaultAgent', 'emaoDefaults', 'emaoCatalogs', 'emaoToolDisplay',
   'emaoFontSize', 'emaoDensity', 'emaoSharePage', 'emaoFavorites', 'emaoRecent', 'paused'];
 let prefs = {};
-const readTheme = value => (value === 'light' || value === 'dark' ? value : 'system');
 
 const state = {
   agents: [],
@@ -42,7 +41,6 @@ const state = {
   banner: null,
 };
 
-let theme = 'system';
 let joining = null; // { sessionId, events } while a join or reconnect replay is in flight
 let panels = null;
 let transcript = null;
@@ -51,17 +49,7 @@ let preparing = false, cancelRequested = false;
 const pendingApprovals = new Set();
 const context = createContext({ getPages });
 
-// --- theme -----------------------------------------------------------------
-
-function applyTheme(value) {
-  theme = readTheme(value);
-  const mode = theme === 'system' ? (systemDark.matches ? 'dark' : 'light') : theme;
-  root.dataset.theme = mode;
-  document.querySelector('meta[name="color-scheme"]')?.setAttribute('content', mode);
-}
-
 function applyPreferences() {
-  applyTheme(prefs[themeKey]);
   root.dataset.density = prefs.emaoDensity || 'normal';
   $('pauseNotice').hidden = !prefs.paused;
   root.style.setProperty('--message-size', `${Math.min(18, Math.max(13, Number(prefs.emaoFontSize) || 14))}px`);
@@ -773,7 +761,6 @@ function wire() {
   });
   const brand = $('brand');
   brand.addEventListener('error', () => { brand.hidden = true; });
-  systemDark.addEventListener('change', () => applyTheme(theme));
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) return;
     void Promise.all([context.refresh(), loadAgents()]).then(render).catch(() => {});
@@ -801,8 +788,8 @@ async function autoAttach() {
 }
 
 async function boot() {
-  try { applyTheme(localStorage.getItem(themeKey)); } catch { applyTheme('system'); }
   if (storage) prefs = await storage.get(preferenceKeys).catch(() => ({}));
+  await theme.ready;
   applyPreferences();
   context.setSharing(prefs.emaoSharePage !== false);
   attachments = createAttachments({ button: $('attach'), container: $('attachments'), input: $('input'),

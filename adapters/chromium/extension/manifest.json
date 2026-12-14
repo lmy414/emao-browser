@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Emao Browser",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "在原生侧栏中使用 Agent，经本机 Emao Browser 服务读取页面和执行浏览器操作。",
   "permissions": [
     "tabs",
