@@ -10,8 +10,39 @@ import { ROOT } from '../lib/paths.mjs';
 import { createBroker } from '../lib/broker.mjs';
 import { agentChannel } from '../lib/agent-channel.mjs';
 import { manageAgents } from '../lib/manage-agents.mjs';
+import { createAgentSessions } from '../lib/agent-sessions.mjs';
+import { connectAgent } from '../lib/acp-agent.mjs';
 
 const prompt = text => [{ type: 'text', text }];
+test('preheat, discovery and first conversation share one handshake but separate conversations never share MCP bindings', async t => {
+  const stateDir = await fs.mkdtemp(path.join(os.tmpdir(), 'emao-preheat-'));
+  let starts = 0;
+  const service = createAgentSessions({ stateDir, emit() {}, registry: async () => [{ id: 'test', command: process.execPath,
+    args: [path.join(ROOT, 'tests/fixtures/session-agent.mjs')] }], connect: options => { starts++; return connectAgent(options); } });
+  t.after(async () => { await service.close(); await fs.rm(stateDir, { recursive: true, force: true }); });
+  const config = { agentId: 'test', browserId: 'chromium:test' };
+  await Promise.all([service.request('warm', config), service.request('warm', config)]);
+  assert.deepEqual((await service.request('sessions', config)).sessions, []);
+  const first = await service.request('new', config);
+  assert.equal(starts, 1);
+  const second = await service.request('new', config);
+  assert.equal(starts, 2);
+  assert.notEqual(first.sessionId, second.sessionId);
+});
+
+test('local preview survives restart without agent, hides page payload and supports local deletion', async t => {
+  const { open, config, restart } = await setup(t);
+  const a = open(), { sessionId } = await a.request('new', config);
+  await a.request('prompt', { sessionId, prompt: [...prompt('example'), { type: 'text', text: 'private page body', annotations: { audience: ['assistant'] } }] });
+  await restart();
+  await fs.rename(path.join(config.cwd, 'agents.json'), path.join(config.cwd, 'disabled.json'));
+  const b = open();
+  const preview = await b.request('preview', { sessionId });
+  assert.deepEqual(preview.history.map(e => e.update.content.text), ['example', 'reply 1: example (2 blocks)']);
+  await b.request('organize', { sessionId, remove: true });
+  assert.deepEqual((await b.request('sessions', { localOnly: true })).sessions, []);
+  assert.deepEqual((await b.request('preview', { sessionId })).history, []);
+});
 async function setup(t) {
   const stateDir = await fs.mkdtemp(path.join(os.tmpdir(), 'emao-sessions-'));
   const agentId = 'fixture';

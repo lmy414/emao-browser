@@ -23,7 +23,7 @@ try {
       if (command === 'sessions') {
         console.log(JSON.stringify(await channel.request('sessions', { agentId, cwd: agentId ? process.cwd() : undefined }), null, 2));
       } else {
-        if (!agentId) throw Error('用法：emao-browser acp <agentId> [sessionId]');
+        if (!agentId) throw Error('用法：mori acp <agentId> [sessionId]');
         const { runAcpProxy } = await import('../lib/acp-proxy.mjs');
         await channel.connect();
         await runAcpProxy({ agentId, sessionId, request: channel.request, subscribe: channel.subscribe });
@@ -37,7 +37,7 @@ try {
     child.on('exit',code=>{process.exitCode=code??1;});child.on('error',e=>{console.error(e.message);process.exitCode=1;});
   } else if (command === 'serve') {
     const broker = await createBroker();
-    console.log(`Emao Browser 监听 127.0.0.1:${broker.port}`);
+    console.log(`Mori 监听 127.0.0.1:${broker.port}`);
     for (const event of ['SIGINT', 'SIGTERM']) process.on(event, () => broker.close().then(() => process.exit(0)));
   } else if (command === 'endpoint' || command === 'restart') {
     const e = await (command === 'restart' ? restartBroker() : ensureBroker());

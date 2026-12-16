@@ -1,8 +1,8 @@
 {
   "manifest_version": 2,
-  "name": "Emao Browser",
-  "version": "0.3.1",
-  "description": "在原生侧栏中使用 Agent，连接本机 Emao Browser 服务执行浏览器操作。",
+  "name": "Mori",
+  "version": "0.4.0",
+  "description": "Mori 是 AI 浏览器工作区与自动化桥梁。在侧栏连接本地 ACP Agent，或让外部 Agent 通过 MCP 操作指定 Firefox 容器中的网页。",
   "browser_specific_settings": {
     "gecko": {
       "id": "browser@emaostudio.dev",
@@ -11,6 +11,7 @@
     }
   },
   "permissions": [
+    "alarms",
     "tabs",
     "tabGroups",
     "cookies",
@@ -33,13 +34,13 @@
     "persistent": true
   },
   "sidebar_action": {
-    "default_title": "Emao Agent",
+    "default_title": "Mori",
     "default_panel": "sidebar.html",
     "default_icon": "icon.svg",
     "open_at_install": false
   },
   "browser_action": {
-    "default_title": "Emao Browser — 打开 Agent 侧栏",
+    "default_title": "Mori — 打开 Agent 侧栏",
     "default_icon": "icon.svg"
   },
   "options_ui": {

@@ -1,4 +1,4 @@
-// Emao Browser sidebar: one conversation with a locally selected Agent, plus the shared page context.
+// Mori sidebar: one conversation with a locally selected Agent, plus the shared page context.
 import { request, subscribe, getPages, readContext } from './sidebar-api.js';
 import { basename, hostOf, icon } from './sidebar-dom.js';
 import { categoryOf, choices } from './agent-options.js';
@@ -8,6 +8,8 @@ import { createContext } from './sidebar-context.js';
 import { createPanels } from './sidebar-panels.js';
 import { createTranscript } from './sidebar-transcript.js';
 import { createTheme } from './theme.js';
+import { createPicker } from './sidebar-picker.js';
+import { createWorkspace } from './sidebar-workspace.js';
 
 const $ = id => document.getElementById(id);
 const root = document.documentElement;
@@ -16,7 +18,7 @@ const theme = createTheme(extensionApi);
 const agentKey = 'emaoSidebarAgent';
 const selectors = { model: $('configButton'), thought_level: $('effortButton'), mode: $('modeButton') };
 const storage = extensionApi?.storage?.local;
-const preferenceKeys = ['emaoDefaultAgent', 'emaoDefaults', 'emaoCatalogs', 'emaoToolDisplay',
+const preferenceKeys = ['autoQuote', 'emaoDefaultAgent', 'emaoDefaults', 'emaoCatalogs', 'emaoToolDisplay',
   'emaoFontSize', 'emaoDensity', 'emaoSharePage', 'emaoFavorites', 'emaoRecent', 'paused'];
 let prefs = {};
 
@@ -48,6 +50,11 @@ let attachments, carriedText = '', queuedText = '', started, ticker, historyRequ
 let preparing = false, cancelRequested = false;
 const pendingApprovals = new Set();
 const context = createContext({ getPages });
+let picker;
+const workspace = createWorkspace({ api: extensionApi, state, context, fail, preview: showPreview,
+  container: $('workspace'), button: $('spaceButton') });
+state.workspaces = workspace.records;
+state.onUnlink = render;
 
 function applyPreferences() {
   root.dataset.density = prefs.emaoDensity || 'normal';
@@ -82,7 +89,10 @@ function settings() {
   extensionApi.runtime.openOptionsPage().catch(error => fail(error, '打开设置失败：'));
 }
 
-function showPreview(title, text) {
+function showPreview(title, text, image) {
+  $('previewImage').hidden = !image;
+  if (image) $('previewImage').src = image;
+  else $('previewImage').removeAttribute('src');
   $('previewTitle').textContent = title;
   $('previewText').textContent = text;
   $('preview').showModal();
@@ -123,7 +133,7 @@ function autoGrow() {
 
 function updateSend() {
   const hasText = !!$('input').value.trim();
-  $('send').disabled = state.configuring || !!joining || (!isRunning() && (!state.agentId || (!hasText && !attachments?.count())));
+  $('send').disabled = state.configuring || !!joining || (!isRunning() && (!state.agentId || (!hasText && !attachments?.count() && !picker?.count())));
   $('queue').hidden = !isRunning() || !hasText || !!queuedText || preparing || !!attachments?.count();
 }
 
@@ -274,7 +284,22 @@ async function joinSession(meta) {
   const reconnect = state.session?.sessionId === meta.sessionId;
   state.banner = null;
   joining = { sessionId: meta.sessionId, events: [] };
+  panels.close();
   render();
+  if (!reconnect) {
+    await workspace.save();
+    clearDraft();
+    context.state.shared = [];
+    context.setSelectionOnly(false);
+    transcript.clear();
+    state.session = { ...meta, offline: true };
+    workspace.draw();
+    render();
+  }
+  const restore = reconnect ? Promise.resolve() : workspace.restore(meta.sessionId);
+  if (!reconnect) void request('preview', { sessionId: meta.sessionId, browserId: context.state.browserId }).then(({ history }) => {
+    if (state.session?.sessionId === meta.sessionId && state.session.offline && history.length) transcript.applyHistory(history);
+  }).catch(() => {});
   let result;
   try {
     result = await request('join', {
@@ -285,20 +310,20 @@ async function joinSession(meta) {
       replay: true,
     });
   } catch (error) {
+    await restore;
     joining = null;
     return fail(error, '接续会话失败：');
   }
+  await restore;
   const buffered = joining.events.filter(event => event.sessionId === result?.sessionId);
   joining = null;
   if (!reconnect) {
-    clearDraft();
-    context.state.shared = [];
-    context.setSelectionOnly(false);
-    if (context.state.sharing) {
+    if (context.state.sharing && !state.workspaces.has(meta.sessionId)) {
       for (const page of context.state.pages) if (result.pageIds?.includes(page.id)) context.togglePage(page);
     }
   }
   adoptSession(result, meta, reconnect);
+  workspace.draw();
   panels.close();
   playBuffered(buffered);
   state.candidates = [];
@@ -307,6 +332,7 @@ async function joinSession(meta) {
 }
 
 function clearDraft() {
+  picker?.clear();
   carriedText = queuedText = '';
   attachments.clear();
   $('input').value = '';
@@ -318,6 +344,8 @@ async function newSession(agent, cwd, carry = false) {
   const text = carry ? transcript.contextText() : '';
   const previous = state.session;
   joining = { events: [] };
+  await workspace.save();
+  await workspace.leave().catch(fail);
   panels.close();
   render();
   await context.refresh().catch(() => {});
@@ -336,6 +364,7 @@ async function newSession(agent, cwd, carry = false) {
   joining = null;
   state.session = null;
   state.running = false;
+  workspace.draw();
   loadDraftOptions();
   state.modes = null;
   state.commands = [];
@@ -363,6 +392,10 @@ async function switchAgent(id, cwd, carry) {
 }
 
 async function ensureSession(override) {
+  if (state.session?.offline) {
+    await joinSession(state.session);
+    if (state.session.offline) throw Error('无法接续原会话，可切换 Agent 并携带历史问答。');
+  }
   if (state.session) return state.session;
   if (!state.agentId) throw Error('没有可用的 Agent。');
   joining = { sessionId: null, events: [] };
@@ -407,7 +440,7 @@ async function ensureSession(override) {
 async function send(queued = '') {
   if (joining || isRunning() || state.configuring) return;
   const input = $('input');
-  const text = queued || input.value.trim() || (attachments.count() ? '请查看附件。' : '');
+  const text = queued || input.value.trim() || (attachments.count() || picker.count() ? '请查看附件。' : '');
   if (!text) return;
   if (context.missingCount() || (context.state.selectionOnly && !context.selectedPages().length)) {
     if (queued) restoreQueued();
@@ -420,11 +453,14 @@ async function send(queued = '') {
   render();
   let submitted = false;
   try {
-    const pages = context.selectedPages();
+    if (picker.count()) await context.refresh();
+    const pages = context.selectedPages().filter(p => !picker.count() || !context.state.shared.find(e => e.tabId === p.tabId)?.locked);
     const blocks = pages.length ? await readContext(pages, context.state.selectionOnly) : [];
     if (cancelRequested) return;
     const session = await ensureSession();
     const files = queued ? [] : await attachments.blocks(state.promptCapabilities);
+    const picked = queued ? { blocks: [], references: [] } : await picker.collect(context.state.pages, state.promptCapabilities);
+    files.push(...picked.blocks);
     if (cancelRequested) return;
     const summaries = blocks.map(b => {
       const page = pages.find(p => p.id === b._meta?.pageId);
@@ -444,6 +480,7 @@ async function send(queued = '') {
       if (input.value.trim() === text) input.value = '';
       carriedText = '';
       attachments.clear();
+      picker.clear();
     }
     autoGrow();
     transcript.addPendingUser(text);
@@ -451,12 +488,14 @@ async function send(queued = '') {
     preparing = false;
     submitted = true;
     session.draft = false;
+    session.title ||= text.slice(0, 72);
+    void workspace.save(picked.references, text.slice(0, 72));
     render();
     const result = await request('prompt', {
       sessionId: session.sessionId,
       prompt: [{ type: 'text', text, ...(summaries.length ? { _meta: { attachments: summaries } } : {}) }, ...blocks, ...files],
       browserId: context.state.browserId,
-      pageIds: blocks.map(block => block._meta?.pageId).filter(Boolean),
+      pageIds: [...new Set([...blocks, ...picked.blocks].map(block => block._meta?.pageId).filter(Boolean))],
     });
     if (result?.stopReason !== 'end_turn') restoreQueued();
     if (result?.stopReason === 'cancelled') transcript.note('已停止这次回答。');
@@ -613,10 +652,17 @@ function onEvent(event) {
   }
   else if (event.type === 'state') {
     state.running = !!event.running;
+    if (event.disconnected) {
+      state.session.offline = true;
+      const disconnected = state.session;
+      setTimeout(() => {
+        if (state.session === disconnected && disconnected.offline && !joining && !isRunning()) void joinSession(disconnected);
+      }, 2500);
+    }
     if (event.error) { restoreQueued(); state.banner = { text: event.error, tone: 'error' }; }
     if (!event.running) {
       transcript.seal();
-      void context.refresh().then(render).catch(() => {});
+      void context.refresh().then(() => { render(); return workspace.save(); }).catch(() => {});
       if (queuedText && !state.busy) void send(queuedText);
     }
     render();
@@ -677,7 +723,7 @@ function render() {
   $('carried').hidden = !carriedText;
   $('taskCount').textContent = `任务页 ${context.state.pages.filter(p => p.task).length}`;
   for (const id of ['newChat', 'historyButton', 'agentButton']) $(id).disabled = running || !!joining || state.configuring;
-  for (const id of ['atButton', 'selectionToggle']) $(id).disabled = preparing || !!joining;
+  for (const id of ['pickElement', 'atButton', 'selectionToggle']) $(id).disabled = preparing || !!joining;
   const key = state.connection === 'offline' ? 'offline' : running ? 'running' : state.connection === 'connected' ? 'connected' : 'loading';
   const labels = { offline: '未连接', running: '执行中', connected: '已连接', loading: '连接中' };
   $('status').dataset.state = key;
@@ -775,13 +821,19 @@ function wire() {
       }
       if (!state.session) loadDraftOptions();
       if (changes.emaoToolDisplay) transcript.refreshTools();
+      if (changes.autoQuote) picker.sync();
       applyPreferences(); render();
     });
   }
 }
 
 async function autoAttach() {
+  const last = state.allSessions.find(s => s.sessionId === workspace.last() && !s.archived);
+  if (last) return joinSession(last);
   const active = context.activePage();
+  const related = state.allSessions.filter(s => !s.archived && state.workspaces.get(s.sessionId)?.pages.some(p => p.url === active?.url));
+  if (related.length) { state.candidates = related; return; }
+  if (workspace.last() === null) return;
   const matched = active?.sessions ?? [];
   if (matched.length === 1) await joinSession(matched[0]);
   else state.candidates = matched;
@@ -820,19 +872,38 @@ async function boot() {
         storeForAgent('emaoFavorites', state.favorites); render();
       },
       refreshPages: () => context.refresh().then(render).catch(error => fail(error, '读取页面失败：')),
-      setSharing: value => { context.setSharing(value); render(); },
-      togglePage: page => { context.togglePage(page); render(); },
-      removePage: key => { context.removePage(key); render(); },
+      setSharing: value => { context.setSharing(value); render(); void workspace.save(); },
+      togglePage: page => { context.togglePage(page); render(); void workspace.save(); },
+      removePage: key => { context.removePage(key); render(); void workspace.save(); },
+      openWindow: session => workspace.openWindow(session.sessionId).catch(fail),
+      removeSession: async session => {
+        try {
+          if (state.session?.sessionId === session.sessionId) await newSession();
+          await request('organize', { sessionId: session.sessionId, browserId: context.state.browserId, remove: true });
+          await workspace.remove(session.sessionId);
+          await sweepSessions();
+        } catch (e) { fail(e); }
+      },
       joinSession: session => { void joinSession(session); },
       refreshSessions: cursor => sweepSessions(true, cursor).catch(error => fail(error, '读取会话失败：')),
       taskGroups, taskLink, taskAction,
     },
   });
+  picker = createPicker({ api: extensionApi, button: $('pickElement'), bar: $('references'), context,
+    prefs: () => prefs, preview: showPreview, fail, changed: updateSend, busy: () => !!joining || preparing });
   wire();
+  extensionApi.tabs.onActivated.addListener(async info => {
+    if (joining || state.session || !context.state.browserId) return;
+    const tab = await extensionApi.tabs.get(info.tabId).catch(() => null);
+    if (!tab || joining || state.session || !context.state.pages.some(p => p.tabId === tab.id)) return;
+    state.candidates = state.allSessions.filter(s => !s.archived && state.workspaces.get(s.sessionId)?.pages.some(p => p.url === tab.url));
+    render();
+  });
   render();
 
   try { subscribe(onEvent); } catch (error) { fail(error, '订阅更新失败：'); }
 
+  const loading = loadAgents().then(render).catch(error => fail(error, '读取 Agent 失败：'));
   try {
     await context.refresh();
     state.connection = 'connected';
@@ -842,9 +913,8 @@ async function boot() {
   }
   render();
   try {
-    await loadAgents();
-    await sweepSessions();
-    await autoAttach();
+    await Promise.all([loading, workspace.init(), sweepSessions()]);
+    if (!state.session && !joining && !$('input').value) await autoAttach();
   } catch (error) {
     fail(error, '读取 Agent 失败：');
   }

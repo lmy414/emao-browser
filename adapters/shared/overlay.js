@@ -137,7 +137,7 @@ function mount(preferences) {
   });
   const indicator = element('span', 'indicator');
   indicator.setAttribute('aria-hidden', 'true');
-  presence.append(indicator, element('span', 'presence-text', 'Emao Browser 正在操作'), pause);
+  presence.append(indicator, element('span', 'presence-text', 'Mori 正在操作'), pause);
   presence.hidden = true;
   layer.append(trail, pointer, presence);
   shadow.append(layer);

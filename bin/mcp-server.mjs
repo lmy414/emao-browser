@@ -113,7 +113,7 @@ export async function runMcpServer() {
   }
 
   server.registerTool('emao_browser', {
-    title: 'Emao Browser',
+    title: 'Mori',
     description: '操作已连接的浏览器。先用 browsers 发现浏览器，多个实例时指定 browserId，或用 bind/unbind 管理当前会话绑定；每个会话独立绑定，默认浏览器来自 EMAO_BROWSER_DEFAULT_BROWSER。'
       + '用 list_pages 获取精确 pageId，用 snapshot/find 获取 ref，操作时带 ref 和 revision 以校验页面版本。'
       + '连续动作优先用 batch（1-20 步）在同一工作页执行：步骤默认沿用当前 pageId 和已知 revision。默认 open 复用当前工作页；只有显式 new_page 或 newTab:true 才新建标签页。'

@@ -230,8 +230,8 @@ try {
   assert.equal(shown.closed, true);
   assert.equal(shown.pointerEvents, 'none');
   assert.equal(shown.marker, '1');
-  assert.ok(!JSON.stringify(await act('snapshot', { includeHidden: true })).includes('Emao Browser 正在操作'));
-  assert.equal((await act('find', { query: 'Emao Browser 正在操作' })).controls.length, 0);
+  assert.ok(!JSON.stringify(await act('snapshot', { includeHidden: true })).includes('Mori 正在操作'));
+  assert.equal((await act('find', { query: 'Mori 正在操作' })).controls.length, 0);
   await assert.rejects(act('click', { selector: 'emao-overlay' }), /TARGET_NOT_FOUND/);
   await firefox.content(`
     const target = document.querySelector('#overlap'); target.hidden = false;
@@ -369,7 +369,7 @@ try {
   pass('Firefox standalone settings page updates the task tab preference');
 
   await verifyMcpPage({ stateDir, browserId: main.id, pageId: page.pageId });
-  assert.equal(await evaluate("document.querySelector('#result').value"), 'Emao Browser MCP');
+  assert.equal(await evaluate("document.querySelector('#result').value"), 'Mori MCP');
   const spend = { selector: '#generate', costSummary: '0 for this local fixture', sessionId: 'spend-test' };
   mock.timers.enable({ apis: ['Date'], now: Date.now() });
   try {

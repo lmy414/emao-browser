@@ -21,7 +21,7 @@ class ClipboardBackup:
         self.kernel.GlobalFree.argtypes=[w.HGLOBAL]
         self.gdi.CopyEnhMetaFileW.argtypes=[w.HANDLE,w.LPCWSTR];self.gdi.CopyEnhMetaFileW.restype=w.HANDLE
         self.gdi.DeleteObject.argtypes=[w.HANDLE];self.gdi.DeleteEnhMetaFile.argtypes=[w.HANDLE]
-        self.window=self.user.CreateWindowExW(0,'STATIC','Emao Browser clipboard test backup',0,0,0,0,0,None,None,None,None)
+        self.window=self.user.CreateWindowExW(0,'STATIC','Mori clipboard test backup',0,0,0,0,0,None,None,None,None)
         if not self.window:raise RuntimeError('Cannot create hidden clipboard owner')
         self.data=[];self.supported=True
         self.open()

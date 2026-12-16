@@ -1,4 +1,4 @@
-// Pure helpers for the transcript: ACP payload reading, Emao Browser step parsing and text
+// Pure helpers for the transcript: ACP payload reading, Mori step parsing and text
 // formatting. Nothing here touches the DOM, so the sidebar stays thin and these stay testable.
 
 const KNOWN_ACTIONS = new Set([
@@ -413,7 +413,7 @@ function fromValue(value, depth) {
 }
 
 /**
- * Reads the Emao Browser call a tool update carries, whether the agent called the tool
+ * Reads the Mori call a tool update carries, whether the agent called the tool
  * directly or hid it inside an execute tool's code.
  *
  * @returns {{action: string, params: object, steps: object[], more: number, fromSource: boolean} | null}

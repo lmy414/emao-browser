@@ -86,7 +86,7 @@
         apply(value);
         pending++;
         writes = writes.then(async () => {
-          if (!api2?.storage?.local) throw Error("\u6B64\u9875\u9762\u9700\u8981\u5728 Emao Browser \u6269\u5C55\u5185\u6253\u5F00\u3002");
+          if (!api2?.storage?.local) throw Error("\u6B64\u9875\u9762\u9700\u8981\u5728 Mori \u6269\u5C55\u5185\u6253\u5F00\u3002");
           await api2.storage.local.set({ [key]: value });
         }).then(() => onResult(), (error) => onResult(error)).finally(() => {
           pending--;

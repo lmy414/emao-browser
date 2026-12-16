@@ -211,7 +211,7 @@
     });
     const indicator = element("span", "indicator");
     indicator.setAttribute("aria-hidden", "true");
-    presence.append(indicator, element("span", "presence-text", "Emao Browser \u6B63\u5728\u64CD\u4F5C"), pause);
+    presence.append(indicator, element("span", "presence-text", "Mori \u6B63\u5728\u64CD\u4F5C"), pause);
     presence.hidden = true;
     layer.append(trail, pointer, presence);
     shadow.append(layer);

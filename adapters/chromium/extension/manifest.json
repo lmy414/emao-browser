@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "Emao Browser",
-  "version": "0.3.1",
-  "description": "在原生侧栏中使用 Agent，经本机 Emao Browser 服务读取页面和执行浏览器操作。",
+  "name": "Mori",
+  "version": "0.4.0",
+  "description": "Mori 是 AI 浏览器工作区与自动化桥梁。在侧栏连接本地 ACP Agent，或让外部 Agent 通过 MCP 操作已登录的标签页。",
   "permissions": [
     "tabs",
     "tabGroups",
@@ -29,7 +29,7 @@
     "open_in_tab": true
   },
   "action": {
-    "default_title": "Emao Browser — 打开 Agent 侧栏",
+    "default_title": "Mori — 打开 Agent 侧栏",
     "default_icon": "icon.png"
   },
   "icons": {

@@ -32,9 +32,9 @@
   async function state(scope){return {...await tools.state(scope),...metadata,identitiesCount:connected().length,identityName:scope.name,displayName:displayName(scope),paused,capabilities,downloads:downloads.filter(d=>d.identity===scope.id).slice(-20)};}
   function actionTitle(){
     const detail=actionError||lastError;
-    if(detail)return `Emao Browser：${Array.from(detail).slice(0,160).join('')}`;
-    if(paused)return 'Emao Browser — 网页操作已暂停';
-    return 'Emao Browser — 打开 Agent 侧栏';
+    if(detail)return `Mori：${Array.from(detail).slice(0,160).join('')}`;
+    if(paused)return 'Mori — 网页操作已暂停';
+    return 'Mori — 打开 Agent 侧栏';
   }
   async function badge(){
     const online=connected().length > 0;
@@ -50,7 +50,7 @@
     actionError=String(message||'操作失败');
     clearTimeout(actionErrorTimer);
     actionErrorTimer=setTimeout(()=>{actionError='';void badge();},8000);
-    console.warn('Emao Browser：'+actionError);
+    console.warn('Mori：'+actionError);
     void badge();
   }
   function pauseTitle(value=paused){return value?'恢复此浏览器的网页操作':'暂停此浏览器的网页操作';}
@@ -144,7 +144,8 @@
       if (connections.get(scope.id) !== c) return;
       const ws=new WebSocket(`ws://127.0.0.1:${e.port}/ws/browser?token=${e.token}`);c.socket=ws;
       const timer=setTimeout(()=>{if(ws.readyState===0)ws.close();},8000);
-      ws.onopen=async()=>{clearTimeout(timer);c.connecting=false;lastError='';send(ws,{type:'hello',browserId:browserId(c.scope),name:displayName(c.scope),capabilities,state:await state(c.scope)});badge();};
+      ws.onopen=async()=>{clearTimeout(timer);c.connecting=false;lastError='';send(ws,{type:'hello',browserId:browserId(c.scope),name:displayName(c.scope),capabilities,state:await state(c.scope),
+        preheat:true,defaultAgent:(await browser.storage.local.get('emaoDefaultAgent')).emaoDefaultAgent});badge();};
       ws.onmessage=async event=>{
         let m;try{m=JSON.parse(event.data);}catch{return;}
         if(m.type==='cancel'){c.pending.get(m.id)?.abort();return;}
@@ -192,6 +193,9 @@
     });
     void refreshing.catch(() => {});
   }
+  browser.storage.onChanged.addListener((changes,area)=>{
+    if(area==='local'&&changes.emaoDefaultAgent)for(const c of connected())send(c.socket,{type:'preheat',defaultAgent:changes.emaoDefaultAgent.newValue});
+  });
   browser.runtime.onMessage.addListener((m,sender)=>{
     if(m?.type==='emao_frame_id'&&sender.id===browser.runtime.id&&sender.tab)return Promise.resolve({frameId:sender.frameId});
     // The sidebar asks which browser identity it runs in. Only extension pages may ask.

@@ -27,7 +27,7 @@ for (const adapter of ['firefox', 'camoufox']) {
 await fs.mkdir(dist, { recursive: true });
 const outputs = [];
 for (const [adapter, extension] of [['chromium', 'zip'], ['firefox', 'xpi'], ['camoufox', 'xpi']]) {
-  const filename = `emao-browser-${adapter}-${metadata.version}.${extension}`;
+  const filename = `mori-${adapter}-${metadata.version}.${extension}`;
   run(webExt, ['build', '--no-config-discovery', '--source-dir', sourceDirectory(adapter), '--artifacts-dir', dist, '--filename', filename,
     '--overwrite-dest', '--ignore-files', '**/.state/**', '**/.profiles/**', '**/native-runtime.json', '**/__pycache__/**']);
   outputs.push(filename);
@@ -39,7 +39,9 @@ for (const { path: file } of packed.files) {
 for (const adapter of ['chromium', 'firefox', 'camoufox']) {
   if (!packed.files.some(file => file.path === `adapters/${adapter}/extension/manifest.json`)) throw Error(`Missing ${adapter} extension in npm package`);
 }
-outputs.push(packed.filename);
+const companion = `mori-host-${metadata.version}.tgz`;
+await fs.rename(path.join(dist, packed.filename), path.join(dist, companion));
+outputs.push(companion);
 const hashes = await Promise.all(outputs.map(async file => {
   const data = await fs.readFile(path.join(dist, file));
   return { file, bytes: data.length, sha256: crypto.createHash('sha256').update(data).digest('hex') };

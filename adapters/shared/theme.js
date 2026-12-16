@@ -54,7 +54,7 @@ export function createTheme(api) {
       apply(value);
       pending++;
       writes = writes.then(async () => {
-        if (!api?.storage?.local) throw Error('此页面需要在 Emao Browser 扩展内打开。');
+        if (!api?.storage?.local) throw Error('此页面需要在 Mori 扩展内打开。');
         await api.storage.local.set({ [key]: value });
       }).then(() => onResult(), error => onResult(error)).finally(() => { pending--; });
     }

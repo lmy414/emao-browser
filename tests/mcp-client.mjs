@@ -42,7 +42,7 @@ export async function verifyMcpPage({ stateDir, browserId, pageId }) {
     const title = snapshot.controls.find(control => control.name === '标题');
     const save = snapshot.controls.find(control => control.name === '保存草稿');
     assert.ok(title?.ref && save?.ref);
-    await tool({ action: 'fill', pageId, ref: title.ref, revision: snapshot.revision, text: 'Emao Browser MCP' });
+    await tool({ action: 'fill', pageId, ref: title.ref, revision: snapshot.revision, text: 'Mori MCP' });
     await tool({ action: 'click', pageId, ref: save.ref, revision: snapshot.revision });
     const screenshot = await tool({ action: 'screenshot', pageId });
     assert.ok(screenshot.content.some(item => item.type === 'image' && item.mimeType === 'image/png' && item.data.length > 0));

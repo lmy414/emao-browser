@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
-  <title>Emao Browser 设置</title>
+  <title>Mori 设置</title>
   <script src="options.js"></script>
   <link rel="stylesheet" href="options.css">
 </head>
@@ -12,7 +12,7 @@
   <header class="topbar">
     <img class="brand" src="icon.svg" width="28" height="28" alt="">
     <div class="topbar-text">
-      <h1 lang="en">Emao Browser</h1>
+      <h1 lang="en">Mori</h1>
       <p id="meta" class="meta">设置</p>
     </div>
     <div id="status" class="status" data-state="loading" role="status"><span class="status-dot" aria-hidden="true"></span><span id="statusText">读取中</span></div>
@@ -42,7 +42,7 @@
         </button>
         <button class="tab" type="button" role="tab" id="tab-tools" data-section="tools" aria-controls="panel-tools" aria-selected="false" tabindex="-1">
           <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3.5l7 2.5v5.5c0 4-3 7-7 9-4-2-7-5-7-9V6z"/><path d="m9 12 2 2 4-4"/></svg>
-          <span>工具与审批</span>
+          <span>工具与审批 · MCP</span>
         </button>
         <button class="tab" type="button" role="tab" id="tab-appearance" data-section="appearance" aria-controls="panel-appearance" aria-selected="false" tabindex="-1">
           <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 6.5A2.5 2.5 0 0 1 6.5 4h11A2.5 2.5 0 0 1 20 6.5v7a2.5 2.5 0 0 1-2.5 2.5H11l-4.5 3.5V16A2.5 2.5 0 0 1 4 13.5z"/></svg>
@@ -73,6 +73,7 @@
           </div>
           <p id="agentDefaultHint" class="notice" hidden></p>
           <ul id="agentList" class="list"></ul>
+          <ul id="suggestAgents" class="list"></ul>
           <p id="agentMessage" class="message" role="status" hidden></p>
         </section>
 
@@ -84,6 +85,7 @@
               <input id="addId" class="input mono" type="text" autocomplete="off" spellcheck="false" placeholder="例如 my-agent" aria-describedby="addIdHint">
             </label>
             <p id="addIdHint" class="hint">只允许字母、数字、点、下划线和短横线，最长 64 个字符。</p>
+            <label class="field">显示名称（可选）<input id="addName" class="input" maxlength="80" placeholder="默认显示 Agent ID"></label>
             <label class="field">
               <span>可执行文件</span>
               <input id="addCommand" class="input mono" type="text" autocomplete="off" spellcheck="false" placeholder="绝对路径，或 PATH 中的命令">
@@ -92,9 +94,13 @@
               <span>参数（可选，每行一个）</span>
               <textarea id="addArgs" class="input mono" rows="2" spellcheck="false" placeholder="--acp"></textarea>
             </label>
+            <details><summary>工作目录与环境变量</summary>
+              <label class="field">工作目录<input id="addCwd" class="input mono" placeholder="本机绝对路径"></label>
+              <label class="field">环境变量（保存在本机 agents.json）<textarea id="addEnv" class="input mono" spellcheck="false" placeholder="每行一个 KEY=value"></textarea></label>
+            </details>
             <div class="command-box">
               <span class="command-label">将执行</span>
-              <code id="addPreview" class="command">emao-browser agents add &lt;id&gt; &lt;可执行文件&gt;</code>
+              <code id="addPreview" class="command">mori agents add &lt;id&gt; &lt;可执行文件&gt;</code>
             </div>
             <p id="addMessage" class="message" role="status" hidden></p>
             <div class="actions">
@@ -104,7 +110,7 @@
         </section>
 
         <section class="card">
-          <div class="card-head"><h3>ACP 注册表</h3></div>
+          <div class="card-head"><h3>Agent 市场</h3><button id="browseAgents" class="button small" type="button">浏览全部</button></div>
           <form id="registryForm" class="search">
             <label class="visually-hidden" for="registryQuery">搜索 ACP 注册表</label>
             <input id="registryQuery" class="input" type="search" autocomplete="off" placeholder="按名称、ID 或包名搜索">
@@ -203,6 +209,8 @@
                 <span class="row-sub">关闭后优先新开工作页，每个任务最多使用 3 个工作页。</span></span>
               <span class="switch"><input id="reuseTaskPage" type="checkbox" role="switch"><span class="switch-track" aria-hidden="true"></span></span>
             </label>
+            <label class="row" for="workspaceIdle"><span>非活动会话的网页休眠时间</span>
+              <select id="workspaceIdle"><option value="15">15 分钟</option><option value="30" selected>30 分钟</option><option value="60">1 小时</option><option value="0">不自动休眠</option></select></label>
             <label class="row" for="taskIdleMinutes">
               <span class="row-text"><span class="row-title">临时页回收时间</span>
                 <span class="row-sub">只回收空闲临时页。运行中、等待确认和已接管的任务保留页面。</span></span>
@@ -307,8 +315,30 @@
       <section class="panel" id="panel-tools" role="tabpanel" aria-labelledby="tab-tools" hidden>
         <header class="panel-head">
           <h2>工具与审批</h2>
-          <p>工具步骤如何显示，以及 Agent 请求执行操作时的确认方式。</p>
+          <p>让外部 Agent 连接浏览器，查看可用的操作和审批方式。</p>
         </header>
+
+        <section class="card" aria-labelledby="mcpTitle">
+          <div class="card-head"><h3 id="mcpTitle">MCP 连接器</h3>
+            <button id="copyMcp" class="button small primary" type="button" disabled>复制配置</button>
+          </div>
+          <p class="hint">保持浏览器和扩展运行，外部 Agent 就能通过 Mori 读取网页、点击和截图。侧栏可以关闭。MCP 仅提供浏览器工具，接续对话请使用 ACP 代理。</p>
+          <div class="actions">
+            <label class="select">
+              <select id="mcpFormat" aria-label="MCP 客户端配置格式">
+                <option value="json">Claude Code / Cursor · JSON</option>
+                <option value="codex">Codex · TOML</option>
+                <option value="opencode">OpenCode · JSON</option>
+                <option value="vscode">VS Code · JSON</option>
+              </select>
+              <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
+            </label>
+            <button id="refreshMcp" class="button small" type="button">重新检测</button>
+          </div>
+          <pre id="mcpConfig" class="diagnostics" tabindex="0" aria-label="MCP 启动配置"></pre>
+          <p id="mcpHint" class="hint" role="status"></p>
+          <p class="hint">合并到客户端的已有配置中，重新连接后试试“用 Mori 列出在线浏览器”。</p>
+        </section>
 
         <section class="card">
           <div class="card-head"><h3>工具步骤显示</h3></div>
@@ -357,6 +387,8 @@
         <section class="card">
           <div class="card-head"><h3>对话</h3></div>
           <div class="rows">
+            <label class="row" for="autoQuote"><span>侧栏打开时自动引用划选的文字</span>
+              <span class="switch"><input id="autoQuote" type="checkbox" role="switch" checked><span class="switch-track" aria-hidden="true"></span></span></label>
             <label class="row" for="sharePage">
               <span class="row-text">
                 <span class="row-title">新对话默认分享当前网页</span>
@@ -441,7 +473,7 @@
       <section class="panel" id="panel-connection" role="tabpanel" aria-labelledby="tab-connection" hidden>
         <header class="panel-head">
           <h2>连接与诊断</h2>
-          <p>浏览器与本机 Emao Browser 服务的连接状态。</p>
+          <p>浏览器与本机 Mori 服务的连接状态。</p>
         </header>
 
         <section class="card">

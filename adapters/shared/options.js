@@ -1,4 +1,4 @@
-// Emao Browser settings: agents, per-agent defaults, browser automation, tools,
+// Mori settings: agents, per-agent defaults, browser automation, tools,
 // appearance and connection. Every value comes from extension storage, the
 // extension background or the native host and is written as text. Management
 // commands run only after an explicit click.
@@ -163,7 +163,7 @@ import { createTheme } from './theme.js';
     renderDiagnostics();
   }
 
-  const unsupported = () => Error('此页面需要在 Emao Browser 扩展内打开。');
+  const unsupported = () => Error('此页面需要在 Mori 扩展内打开。');
 
   // Writes one preference and reports the outcome. `undefined` removes the key.
   function commitPref(key, value, label) {
@@ -431,7 +431,7 @@ import { createTheme } from './theme.js';
   function diagnosticsText() {
     const agentsText = agents.loading ? '读取中' : agents.error ? '读取失败' : String(agents.list.length);
     return [
-      'Emao Browser 诊断',
+      'Mori 诊断',
       `扩展版本：${status?.version || '—'}`,
       `浏览器：${status?.browserName || '—'}`,
       `适配器：${status?.adapter || '—'}`,
@@ -466,6 +466,40 @@ import { createTheme } from './theme.js';
     if (!result || typeof result !== 'object') throw Error('本机服务没有返回结果。');
     if (!result.ok) throw Error(result.error || '本机服务执行失败。');
     return result;
+  }
+
+  let mcpLaunch;
+  function renderMcp() {
+    if (!mcpLaunch) return;
+    const { command, args } = mcpLaunch;
+    const format = $('mcpFormat').value;
+    const json = value => JSON.stringify(value, null, 2);
+    const configs = {
+      json: json({ mcpServers: { 'emao-browser': { command, args } } }),
+      codex: `[mcp_servers.emao-browser]\ncommand = ${JSON.stringify(command)}\nargs = ${JSON.stringify(args)}`,
+      opencode: json({ mcp: { 'emao-browser': { type: 'local', command: [command, ...args] } } }),
+      vscode: json({ servers: { 'emao-browser': { type: 'stdio', command, args } } }),
+    };
+    setText($('mcpConfig'), configs[format]);
+    $('copyMcp').disabled = false;
+    showMessage($('mcpHint'), 'info', '配置使用本机路径，只在这台电脑上生效。');
+  }
+
+  async function detectMcp() {
+    if ($('refreshMcp').disabled) return;
+    $('refreshMcp').disabled = $('copyMcp').disabled = true;
+    $('mcpConfig').hidden = true;
+    mcpLaunch = null;
+    showMessage($('mcpHint'), 'info', '正在读取本机服务路径…');
+    try {
+      const result = await manage('mcpConfig');
+      if (!result.command || !Array.isArray(result.args)) throw Error('本机服务未返回启动参数。');
+      mcpLaunch = result;
+      $('mcpConfig').hidden = false;
+      renderMcp();
+    } catch (error) {
+      showMessage($('mcpHint'), 'error', `请安装或更新 Mori 本机服务后重新检测。${error.message}`);
+    } finally { $('refreshMcp').disabled = false; }
   }
 
   // Display-only quoting; the native host receives the unquoted values.
@@ -507,6 +541,7 @@ import { createTheme } from './theme.js';
     renderAgents();
     try {
       const result = await manage('list');
+      agents.detected = result.detected || [];
       const seen = new Set();
       agents.list = [];
       for (const raw of Array.isArray(result.agents) ? result.agents : []) {
@@ -599,11 +634,22 @@ import { createTheme } from './theme.js';
 
   function renderAgents() {
     const list = $('agentList');
+    $('suggestAgents').replaceChildren(...[['codex-acp', 'Codex'], ['claude-acp', 'Claude Code']]
+      .filter(([id]) => !installedAgent(id)).map(([id, name]) => h('li', { class: 'item' },
+        h('div', { class: 'item-main' }, h('strong', {}, name), h('p', { class: 'item-desc' },
+          agents.detected?.includes(id) ? '已检测到本机 CLI，需接入 ACP 适配器' : '通过官方 ACP 市场接入')),
+        h('button', { class: 'button small', type: 'button', disabled: agents.loading || agents.unavailable, on: { click: async () => {
+          try {
+            const entry = (await manage('registry', { query: id })).agents.find(a => a.id === id);
+            if (!entry?.installable) throw Error(entry?.hint || '暂时无法安装此适配器');
+            confirmInstall(entry, $('agentMessage'));
+          } catch (error) { showMessage($('agentMessage'), 'error', error.message); }
+        } } }, '接入'))));
     const retry = () => h('button', { class: 'button small', type: 'button', on: { click: () => { void loadAgents(); } } }, '重试');
     if (agents.loading) list.replaceChildren(h('li', { class: 'state' }, '正在读取已接入的 Agent…'));
     else if (agents.error) {
       list.replaceChildren(h('li', { class: 'state', 'data-tone': 'error' },
-        h('span', {}, `${agents.error}${agents.unavailable ? ' 请确认本机 Emao Browser 服务已安装并正在运行。' : ''}`), retry()));
+        h('span', {}, `${agents.error}${agents.unavailable ? ' 请确认本机 Mori 服务已安装并正在运行。' : ''}`), retry()));
     } else if (!agents.list.length) list.replaceChildren(h('li', { class: 'state' }, '还没有接入的 Agent。可以在下方添加本地 Agent，或从 ACP 注册表安装。'));
     else list.replaceChildren(...agents.list.map(agentRow));
 
@@ -664,7 +710,7 @@ import { createTheme } from './theme.js';
     confirmRun({
       title: `移除 Agent“${agent.name}”？`,
       description: '将从本机 agents.json 中移除该 Agent。已有的对话记录不会被删除。',
-      command: cli('emao-browser', 'agents', 'remove', agent.id),
+      command: cli('mori', 'agents', 'remove', agent.id),
       confirmLabel: '移除',
       danger: true,
       run: async () => {
@@ -689,7 +735,7 @@ import { createTheme } from './theme.js';
 
   function updateAddPreview() {
     const { id, command, args } = readAddForm();
-    $('addPreview').textContent = cli('emao-browser', 'agents', 'add', id || '<id>', command || '<可执行文件>', ...args);
+    $('addPreview').textContent = cli('mori', 'agents', 'add', id || '<id>', command || '<可执行文件>', ...args);
   }
 
   function requestAdd() {
@@ -697,25 +743,33 @@ import { createTheme } from './theme.js';
     const message = $('addMessage');
     if (!ID.test(id)) return showMessage(message, 'error', 'Agent ID 无效：只允许字母、数字、点、下划线和短横线，最长 64 个字符。');
     if (!command) return showMessage(message, 'error', '请填写可执行文件。');
+    const lines = $('addEnv').value.split(/\r?\n/).filter(line => line.trim());
+    if (lines.some(line => !/^[A-Za-z_][A-Za-z_0-9]*=/.test(line))) return showMessage(message, 'error', '环境变量请按 KEY=value 填写。');
+    const env = Object.fromEntries(lines.map(line => [line.slice(0, line.indexOf('=')), line.slice(line.indexOf('=') + 1)]));
+    const name = $('addName').value.trim(), cwd = $('addCwd').value.trim();
     message.hidden = true;
     confirmRun({
       title: `添加 Agent“${id}”？`,
       description: `将把“${id}”写入本机 agents.json。启动命令：${formatCommand(command, args)}`,
-      command: cli('emao-browser', 'agents', 'add', id, command, ...args),
+      command: cli('mori', 'agents', 'add', id, command, ...args),
       confirmLabel: '添加',
       run: async () => {
-        const result = await runManage('add', { id, command, args }, message, () => `已添加“${id}”。`);
+        const result = await runManage('add', { id, command, args, name, cwd, env }, message, () => `已添加“${id}”。`);
         if (!result) return;
         $('addId').value = '';
         $('addCommand').value = '';
         $('addArgs').value = '';
+        $('addName').value = $('addEnv').value = $('addCwd').value = '';
         updateAddPreview();
       },
     });
   }
 
+  function installedAgent(id) {
+    return agents.list.some(a => a.id.toLowerCase() === id.toLowerCase() || (id === 'claude-acp' && a.id === 'claude-agent-acp'));
+  }
   function registryRow(entry) {
-    const installed = agents.list.some(agent => agent.id.toLowerCase() === entry.id.toLowerCase());
+    const installed = installedAgent(entry.id);
     return h('li', { class: 'item' },
       h('div', { class: 'item-main' },
         h('div', { class: 'item-title' },
@@ -757,8 +811,11 @@ import { createTheme } from './theme.js';
     $('registryMessage').hidden = true;
     renderRegistry();
     try {
-      const result = await manage('registry', query ? { query } : {});
-      registry.items = (Array.isArray(result.agents) ? result.agents : []).map(normalizeRegistryEntry).filter(Boolean);
+      const { emaoMarket: cached } = await api.storage.local.get('emaoMarket');
+      const fresh = cached && Date.now() - cached.at < 3600000;
+      const entries = fresh ? cached.items : (await manage('registry')).agents.map(normalizeRegistryEntry).filter(Boolean);
+      if (!fresh) await api.storage.local.set({ emaoMarket: { at: Date.now(), items: entries } });
+      registry.items = entries.filter(item => [item.name, item.id, item.package, item.description].join(' ').toLowerCase().includes(query.toLowerCase()));
     } catch (error) {
       registry.items = [];
       registry.error = error.message;
@@ -767,18 +824,33 @@ import { createTheme } from './theme.js';
     renderRegistry();
   }
 
-  function confirmInstall(entry) {
+  function confirmInstall(entry, message = $('registryMessage')) {
     confirmRun({
       title: `安装“${entry.name}”？`,
-      description: '将把该 Agent 写入本机 agents.json。首次启动时，npx 会按固定版本下载并运行它的包。',
-      command: cli('emao-browser', 'agents', 'install', entry.id),
+      description: '下载固定版本，写入本机 agents.json，然后启动 Agent 测试 ACP 连接。',
+      command: entry.package || `${entry.id} ${entry.version} · Windows · SHA-256`,
       note: entry.package ? `包：${entry.package}` : '',
       confirmLabel: '安装',
-      run: () => runManage('install', { id: entry.id }, $('registryMessage'), () => `已安装“${entry.id}”。`),
+      run: async () => {
+        const result = await runManage('install', { id: entry.id, version: entry.version }, message, () => `已安装“${entry.name}”，正在测试连接…`);
+        if (!result) return;
+        await testAgent(entry);
+        const error = agents.tests.get(entry.id)?.error;
+        showMessage(message, error ? 'error' : 'ok', error || `${entry.name} 已接入，ACP 连接正常。`);
+      },
     });
   }
 
   function wireAgents() {
+    $('browseAgents').onclick = () => { $('registryQuery').value = ''; void searchRegistry(); };
+    if (hasApi) {
+      void api.storage.local.get(['autoQuote', 'workspaceIdle']).then(values => {
+        $('autoQuote').checked = values.autoQuote !== false;
+        $('workspaceIdle').value = String(values.workspaceIdle ?? 30);
+      });
+      $('autoQuote').onchange = () => api.storage.local.set({ autoQuote: $('autoQuote').checked });
+      $('workspaceIdle').onchange = () => api.storage.local.set({ workspaceIdle: Number($('workspaceIdle').value) });
+    }
     $('confirmDialog').addEventListener('close', () => {
       const run = pendingRun;
       pendingRun = null;
@@ -963,6 +1035,7 @@ import { createTheme } from './theme.js';
 
   function selectTab(name, focus = false) {
     if (!sections.includes(name)) name = sections[0];
+    if (name === 'tools' && !mcpLaunch) void detectMcp();
     for (const tab of tabs) {
       const selected = tab.dataset.section === name;
       tab.setAttribute('aria-selected', String(selected));
@@ -974,6 +1047,14 @@ import { createTheme } from './theme.js';
   }
 
   function wireTabs() {
+    $('mcpFormat').addEventListener('change', renderMcp);
+    $('refreshMcp').addEventListener('click', detectMcp);
+    $('copyMcp').addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText($('mcpConfig').textContent);
+        toast('已复制 MCP 配置');
+      } catch { toast('无法写入剪贴板，请选中配置手动复制。', 'error'); }
+    });
     const tablist = $('tablist');
     const syncOrientation = () => tablist.setAttribute('aria-orientation', narrow.matches ? 'horizontal' : 'vertical');
     narrow.addEventListener('change', syncOrientation);
@@ -1020,8 +1101,8 @@ import { createTheme } from './theme.js';
     renderDiagnostics();
     if (!hasApi) {
       agents.loading = false;
-      agents.error = '此页面需要在 Emao Browser 扩展内打开。';
-      renderStatus({ connected: false, lastError: '此页面需要在 Emao Browser 扩展内打开。' });
+      agents.error = '此页面需要在 Mori 扩展内打开。';
+      renderStatus({ connected: false, lastError: '此页面需要在 Mori 扩展内打开。' });
       renderAgents();
       reveal();
       return;

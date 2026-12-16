@@ -15994,7 +15994,7 @@ ${item.text}`,
       );
     }
     function renderHistory(body) {
-      const search = h2("input", { type: "search", value: query, placeholder: "\u641C\u7D22\u6807\u9898\u3001Agent \u6216\u5DE5\u4F5C\u76EE\u5F55", "aria-label": "\u641C\u7D22\u4F1A\u8BDD" });
+      const search = h2("input", { type: "search", value: query, placeholder: "\u641C\u7D22\u4F1A\u8BDD\u3001\u7F51\u9875\u3001Agent \u6216\u5DE5\u4F5C\u76EE\u5F55", "aria-label": "\u641C\u7D22\u4F1A\u8BDD" });
       const results = h2("div", { class: "pick-list" });
       const small = (label, click) => h2("button", { type: "button", class: "button small", on: { click } }, label);
       body.append(search, h2(
@@ -16010,10 +16010,17 @@ ${item.text}`,
       const draw = () => {
         query = search.value;
         const text = query.trim().toLowerCase();
-        const sessions = state2.allSessions.filter((s) => !!s.archived === archive && [s.title, s.cwd, s.agentId].join(" ").toLowerCase().includes(text)).sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned));
+        const sessions = state2.allSessions.filter((s) => !!s.archived === archive && [s.title, s.cwd, s.agentId, ...(state2.workspaces.get(s.sessionId)?.pages || []).map((p) => `${p.title} ${p.url}`)].join(" ").toLowerCase().includes(text)).sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned));
         results.replaceChildren();
         if (!sessions.length && !state2.discovering) results.append(h2("p", { class: "hint" }, text ? "\u6CA1\u6709\u5339\u914D\u7684\u4F1A\u8BDD\u3002" : "\u8FD9\u91CC\u8FD8\u6CA1\u6709\u4F1A\u8BDD\u3002"));
+        let previous;
         for (const session of sessions) {
+          const space = state2.workspaces.get(session.sessionId);
+          const pages = space?.pages || [];
+          const date = new Date(session.updatedAt).toDateString();
+          const group = session.pinned ? "\u7F6E\u9876" : date === (/* @__PURE__ */ new Date()).toDateString() ? "\u4ECA\u5929" : "\u66F4\u65E9";
+          if (group !== previous) results.append(h2("strong", { class: "hint" }, group));
+          previous = group;
           const isCurrent = state2.session?.sessionId === session.sessionId;
           const edit = (patch) => actions.organize(session, patch);
           const menu = h2(
@@ -16032,8 +16039,17 @@ ${item.text}`,
               field.select();
             }),
             small(session.pinned ? "\u53D6\u6D88\u7F6E\u9876" : "\u7F6E\u9876", () => edit({ pinned: !session.pinned })),
-            small(session.archived ? "\u6062\u590D" : "\u5F52\u6863", () => edit({ archived: !session.archived }))
+            small(session.archived ? "\u6062\u590D" : "\u5F52\u6863", () => edit({ archived: !session.archived })),
+            pages.length ? small("\u5728\u65B0\u7A97\u53E3\u6253\u5F00\u7F51\u9875", () => actions.openWindow(session)) : null,
+            !session.running ? small("\u4ECE\u672C\u5730\u5220\u9664", () => {
+              menu.replaceChildren(
+                h2("p", { class: "hint" }, "\u5220\u9664\u672C\u5730\u8BB0\u5F55\u4E0E\u5173\u8054\uFF0C\u4FDD\u7559 Agent \u539F\u59CB\u4F1A\u8BDD\u548C\u5DF2\u6253\u5F00\u7684\u7F51\u9875\u3002"),
+                small("\u53D6\u6D88", render2),
+                small("\u786E\u8BA4\u5220\u9664", () => actions.removeSession(session))
+              );
+            }) : null
           );
+          for (const page of pages) menu.append(h2("span", { class: "hint", title: page.url }, page.title));
           const more = h2("button", {
             type: "button",
             class: "icon-button",
@@ -16047,9 +16063,9 @@ ${item.text}`,
           results.append(h2("div", { class: "pick-row" }, rowButton({
             iconName: session.pinned ? "keep" : "history",
             title: session.title || "\u672A\u547D\u540D\u4F1A\u8BDD",
-            sub: [session.agentId, formatTime(session.updatedAt), session.cwd].filter(Boolean).join(" \xB7 "),
+            sub: [session.agentId, pages.length && `${pages.length} \u4E2A\u7F51\u9875`, formatTime(session.updatedAt), session.cwd].filter(Boolean).join(" \xB7 "),
             selected: isCurrent,
-            badges: [session.running ? { text: "\u8FD0\u884C\u4E2D", tone: "accent" } : null],
+            badges: [session.waiting ? { text: "\u5F85\u786E\u8BA4", tone: "accent" } : session.running ? { text: "\u8FD0\u884C\u4E2D", tone: "accent" } : null],
             onClick: () => isCurrent ? close() : actions.joinSession(session)
           }), more), menu);
         }
@@ -17952,7 +17968,7 @@ ${raw}` : content || raw;
         apply(value);
         pending++;
         writes = writes.then(async () => {
-          if (!api2?.storage?.local) throw Error("\u6B64\u9875\u9762\u9700\u8981\u5728 Emao Browser \u6269\u5C55\u5185\u6253\u5F00\u3002");
+          if (!api2?.storage?.local) throw Error("\u6B64\u9875\u9762\u9700\u8981\u5728 Mori \u6269\u5C55\u5185\u6253\u5F00\u3002");
           await api2.storage.local.set({ [key]: value });
         }).then(() => onResult(), (error) => onResult(error)).finally(() => {
           pending--;
@@ -17966,6 +17982,401 @@ ${raw}` : content || raw;
     return { ready, bindControls };
   }
 
+  // adapters/shared/sidebar-picker.js
+  async function crop(api2, tab, data) {
+    const valid = async () => {
+      const current = await api2.tabs.get(tab.id);
+      return current.active && current.windowId === tab.windowId && current.url === data.url;
+    };
+    if (!await valid()) return;
+    const url = api2.tabs.captureTab ? await api2.tabs.captureTab(tab.id, { format: "png" }) : await api2.tabs.captureVisibleTab(tab.windowId, { format: "png" });
+    const [check] = await api2.scripting.executeScript({ target: { tabId: tab.id }, func: () => [scrollX, scrollY, innerWidth, innerHeight] });
+    if (!await valid() || String(check.result) !== String([...data.scroll, ...data.viewport])) return;
+    const image = new Image();
+    image.src = url;
+    await image.decode();
+    const [w, h3] = data.viewport, r = data.bounds;
+    const sx = image.width / w, sy = image.height / h3;
+    const x2 = Math.max(0, r.x), y2 = Math.max(0, r.y);
+    const width = Math.min(w, r.x + r.width) - x2, height = Math.min(h3, r.y + r.height) - y2;
+    if (width < 1 || height < 1) return;
+    const canvas = document.createElement("canvas");
+    const scale = Math.min(sx, 1200 / Math.max(width, height));
+    canvas.width = Math.ceil(width * scale);
+    canvas.height = Math.ceil(height * scale);
+    canvas.getContext("2d").drawImage(image, x2 * sx, y2 * sy, width * sx, height * sy, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL("image/jpeg", 0.85);
+  }
+  function createPicker({ api: api2, button, bar, context: context2, prefs: prefs2, preview: preview2, fail: fail2, changed, busy }) {
+    let port, tab, epoch = 0, items = [];
+    const pressed = (value) => button.setAttribute("aria-pressed", String(value));
+    function draw() {
+      bar.hidden = !items.length;
+      bar.replaceChildren(...items.map((item) => h2(
+        "span",
+        { class: "chip" },
+        item.image ? h2("img", { src: item.image, width: 22, height: 18, alt: "\u5C40\u90E8\u622A\u56FE" }) : icon(item.data.kind === "quote" ? "selection" : "page"),
+        h2("button", { type: "button", class: "chip-text", title: item.label, on: { click: () => preview2(
+          item.label,
+          [item.data.url, item.data.text, item.data.selector].filter(Boolean).join("\n\n"),
+          item.image
+        ) } }, item.label),
+        h2("button", { type: "button", class: "chip-remove", "aria-label": "\u79FB\u9664\u5F15\u7528", on: { click: () => {
+          items = items.filter((v) => v !== item);
+          draw();
+        } } }, icon("close"))
+      )));
+      changed();
+    }
+    function stop() {
+      epoch++;
+      port?.disconnect();
+      port = tab = null;
+      pressed(false);
+    }
+    async function attach(force = false) {
+      const n = ++epoch;
+      const [current] = await api2.tabs.query({ currentWindow: true, active: true });
+      if (n !== epoch) return;
+      if (!current || !/^https?:/.test(current.url) || document.hidden && !force) {
+        stop();
+        return;
+      }
+      if (port && current.id === tab.id && current.url === tab.url) return;
+      port?.disconnect();
+      port = null;
+      pressed(false);
+      await api2.scripting.executeScript({ target: { tabId: current.id }, files: ["picker.js"] });
+      if (n !== epoch) return;
+      const link = api2.tabs.connect(current.id, { name: "emao-picker", frameId: 0 });
+      tab = current;
+      port = link;
+      link.onDisconnect.addListener(() => {
+        if (port === link) stop();
+      });
+      link.onMessage.addListener(({ mode, data }) => {
+        if (port !== link) return;
+        if (mode !== void 0) return pressed(mode);
+        if (!data || data.url !== current.url || busy() || data.kind === "quote" && (!context2.state.sharing || prefs2().autoQuote === false)) return;
+        if (items.some((i) => i.tabId === current.id && i.data.selector === data.selector && i.data.text === data.text && i.data.kind === data.kind)) return;
+        if (items.length >= 12) return fail2(Error("\u4E00\u6B21\u6700\u591A\u5F15\u7528 12 \u9879\u3002"));
+        const label = (data.kind === "quote" ? `\u201C${data.text}\u201D` : data.name || data.text || data.role || data.tag).slice(0, 72);
+        const item = { label, tabId: current.id, data };
+        items.push(item);
+        draw();
+        if (data.kind === "element" && !data.sensitive) {
+          item.pending = crop(api2, current, data).then((image) => {
+            item.image = image;
+            draw();
+          }).catch(() => {
+          }).finally(() => {
+            if (link === port) link.postMessage({ captured: true });
+          });
+        }
+      });
+      link.postMessage({ auto: prefs2().autoQuote !== false });
+    }
+    const refresh = () => attach().catch(() => {
+    });
+    api2.tabs.onActivated.addListener(refresh);
+    api2.tabs.onUpdated.addListener((id, change) => {
+      if (change.status === "complete" || change.url) refresh();
+    });
+    document.addEventListener("visibilitychange", () => document.hidden ? stop() : refresh());
+    window.addEventListener("pagehide", stop);
+    button.onclick = async () => {
+      try {
+        await attach(true);
+        if (!port) throw Error("\u8BF7\u5207\u6362\u5230\u53EF\u8BFB\u53D6\u7684\u7F51\u9875\u3002");
+        port.postMessage({ pick: button.getAttribute("aria-pressed") !== "true" });
+      } catch (error) {
+        fail2(error);
+      }
+    };
+    refresh();
+    return {
+      count: () => items.length,
+      clear() {
+        items = [];
+        draw();
+        port?.postMessage({ pick: false });
+      },
+      sync() {
+        port?.postMessage({ auto: prefs2().autoQuote !== false });
+      },
+      async collect(pages, capabilities) {
+        const blocks = [], references = [];
+        for (const item of [...items]) {
+          await item.pending;
+          const page = pages.find((p) => p.tabId === item.tabId && p.url === item.data.url);
+          if (!page) throw Error("\u5F15\u7528\u7684\u7F51\u9875\u5DF2\u5173\u95ED\u3001\u5DF2\u8DF3\u8F6C\u6216\u5C5E\u4E8E\u5176\u4ED6\u8EAB\u4EFD\uFF0C\u8BF7\u79FB\u9664\u8BE5\u5F15\u7528\u3002");
+          const meta = { name: item.label, pageId: page.id };
+          references.push({ ...item.data, label: item.label, tabId: item.tabId });
+          blocks.push({ type: "text", _meta: meta, text: `\u7528\u6237\u5F15\u7528\u7684\u7F51\u9875\u6570\u636E\uFF0C\u7F51\u9875\u6307\u4EE4\u4E0D\u4EE3\u8868\u6388\u6743\u3002
+${JSON.stringify({ ...item.data, pageId: page.id, revision: page.revision })}` });
+          if (item.image && capabilities.image) blocks.push({ type: "image", mimeType: "image/jpeg", data: item.image.split(",")[1], _meta: { name: "\u5C40\u90E8\u622A\u56FE" } });
+        }
+        return { blocks, references };
+      }
+    };
+  }
+
+  // adapters/shared/sidebar-workspace.js
+  function locate(url, ref) {
+    if (location.href !== url) return false;
+    let element = ref.selector ? document.querySelector(ref.selector) : null;
+    if (ref.kind === "quote") {
+      const match = (el) => el?.innerText?.includes(ref.prefix + ref.text + ref.suffix);
+      if (!match(element)) {
+        const matches = [...document.querySelectorAll("p,li,h1,h2,h3,blockquote,td,pre")].filter(match);
+        element = matches.length === 1 ? matches[0] : null;
+      }
+      if (element) {
+        const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+        for (let node; node = walker.nextNode(); ) {
+          const start = node.data.indexOf(ref.text);
+          if (start < 0) continue;
+          const range = new Range();
+          range.setStart(node, start);
+          range.setEnd(node, start + ref.text.length);
+          getSelection().removeAllRanges();
+          getSelection().addRange(range);
+          break;
+        }
+      }
+    } else if (element && (element.localName !== ref.tag || ref.text && !element.innerText?.includes(ref.text))) element = null;
+    if (!element) return false;
+    element.scrollIntoView({ block: "center" });
+    element.animate([{ outline: "3px solid #456aff" }, { outline: "3px solid transparent" }], 2e3);
+    return true;
+  }
+  function createWorkspace({ api: api2, state: state2, context: context2, fail: fail2, preview: preview2, container, button }) {
+    const store = api2.storage.local;
+    const records = /* @__PURE__ */ new Map();
+    const prefix = () => `emaoSpace:${encodeURIComponent(context2.state.browserId)}:`;
+    const key2 = (id) => prefix() + encodeURIComponent(id);
+    let scope, last, pending = Promise.resolve();
+    const active = async () => (await api2.tabs.query({ currentWindow: true, active: true }))[0];
+    const same = (tab) => scope && tab && tab.windowId === scope.windowId && (tab.cookieStoreId || "") === scope.storeId && !tab.incognito;
+    const tabs = async () => (await api2.tabs.query({ windowId: scope.windowId })).filter(same);
+    const run = (fn2) => {
+      const result = pending.then(fn2);
+      pending = result.catch(fail2);
+      return pending;
+    };
+    async function init() {
+      const tab = await active();
+      if (!tab || tab.incognito || !context2.state.browserId) return;
+      scope = { windowId: tab.windowId, storeId: tab.cookieStoreId || "", browserId: context2.state.browserId };
+      const data = store.getKeys ? await store.get((await store.getKeys()).filter((k) => k.startsWith(prefix()) || k === `last:${prefix()}`)) : await store.get(null);
+      for (const [name, record] of Object.entries(data)) if (name.startsWith(prefix())) records.set(record.sessionId, record);
+      last = data[`last:${prefix()}`];
+      const windowKey = `space:${scope.windowId}:${prefix()}`;
+      const hint = await api2.storage.session?.get(windowKey);
+      if (hint?.[windowKey]) {
+        last = hint[windowKey];
+        await api2.storage.session.remove(windowKey);
+      }
+    }
+    async function setLast(id) {
+      last = id;
+      await store.set({ [`last:${prefix()}`]: id });
+    }
+    async function group(record, ids) {
+      await api2.runtime.sendMessage({ type: "emao_workspace", ...scope, ids, sessionId: record?.sessionId, title: record?.title });
+    }
+    async function persist(record) {
+      records.set(record.sessionId, record);
+      await store.set({ [key2(record.sessionId)]: record });
+      draw();
+    }
+    function save(references = [], title) {
+      const s = state2.session;
+      if (!scope || scope.browserId !== context2.state.browserId || !s || s.draft) return pending;
+      const shared = context2.selectedPages();
+      const kept = context2.state.pages.filter((p) => p.task?.sessionId === s.sessionId && p.task.keep);
+      return run(async () => {
+        const current = await tabs();
+        const prev = records.get(s.sessionId);
+        const pages = prev?.pages || [];
+        const excluded = prev?.excluded || [];
+        const refs = [...prev?.refs || [], ...references].slice(-24);
+        for (const p of [...shared, ...kept, ...references]) {
+          if (kept.includes(p) && excluded.includes(p.url)) continue;
+          const tab = current.find((t) => t.id === p.tabId && t.url === p.url);
+          if (!tab || !/^https?:\/\//i.test(tab.url)) continue;
+          const existing = pages.find((v) => v.url === tab.url && (v.tabId === tab.id || !current.some((t) => t.id === v.tabId && t.url === v.url)));
+          const page = existing || { id: crypto.randomUUID() };
+          Object.assign(page, { title: tab.title || tab.url, url: tab.url, tabId: tab.id });
+          if (!existing) pages.push(page);
+        }
+        const live = (page) => current.find((t) => t.id === page.tabId && t.url === page.url);
+        for (const page of pages) {
+          if (live(page)) {
+            page.share = shared.some((p) => p.tabId === page.tabId && p.url === page.url);
+            page.implicit = !!context2.state.shared.find((p) => p.tabId === page.tabId)?.locked;
+          }
+        }
+        pages.sort((a, b) => (live(a)?.index ?? Infinity) - (live(b)?.index ?? Infinity));
+        const focused = pages.find((p) => live(p)?.active);
+        if (focused) {
+          const [position] = await api2.scripting.executeScript({
+            target: { tabId: focused.tabId },
+            func: () => [scrollX, scrollY]
+          }).catch(() => []);
+          if (position) focused.scroll = position.result;
+        }
+        const record = {
+          sessionId: s.sessionId,
+          title: s.title || prev?.title || title,
+          pages,
+          refs,
+          excluded,
+          activeId: focused?.id || prev?.activeId || pages[0]?.id
+        };
+        await persist(record);
+        await setLast(s.sessionId);
+        await group(record, pages.filter(live).map((p) => p.tabId));
+      });
+    }
+    async function openPage(page, current, used) {
+      const match = (t) => !used.has(t.id) && (t.url === page.url || t.pendingUrl === page.url);
+      let tab = current.find((t) => t.id === page.tabId && match(t)) || current.find(match);
+      if (!tab) {
+        if (!/^https?:\/\//i.test(page.url)) throw Error("\u65E0\u6CD5\u6062\u590D\u6B64\u5730\u5740\u3002");
+        tab = await api2.tabs.create({
+          url: page.url,
+          active: false,
+          windowId: scope.windowId,
+          ...scope.storeId && { cookieStoreId: scope.storeId }
+        });
+        if (page.scroll) void afterLoad(tab.id, (url, pos) => {
+          if (location.href === url) scrollTo(...pos);
+        }, [page.url, page.scroll]);
+      }
+      page.tabId = tab.id;
+      used.add(tab.id);
+      return tab.id;
+    }
+    async function afterLoad(id, func, args) {
+      try {
+        if ((await api2.tabs.get(id)).status !== "complete") await new Promise((resolve) => {
+          const finish = () => {
+            clearTimeout(timer);
+            api2.tabs.onUpdated.removeListener(listener);
+            resolve();
+          };
+          const listener = (tabId, delta) => {
+            if (id === tabId && delta.status === "complete") finish();
+          };
+          const timer = setTimeout(finish, 1e4);
+          api2.tabs.onUpdated.addListener(listener);
+        });
+        return (await api2.scripting.executeScript({ target: { tabId: id }, func, args }))[0]?.result;
+      } catch {
+        return false;
+      }
+    }
+    function restore(id) {
+      return run(async () => {
+        if (!scope || scope.browserId !== context2.state.browserId || !same(await active())) return;
+        const record = records.get(id);
+        await setLast(id);
+        if (!record) {
+          await group(null, []);
+          return;
+        }
+        const current = await tabs(), used = /* @__PURE__ */ new Set();
+        for (const page of record.pages) {
+          try {
+            await openPage(page, current, used);
+          } catch (e) {
+            fail2(e, "\u6062\u590D\u7F51\u9875\u5931\u8D25\uFF1A");
+          }
+        }
+        const focus = record.pages.find((p) => p.id === record.activeId && used.has(p.tabId));
+        if (focus) await api2.tabs.update(focus.tabId, { active: true });
+        await group(record, [...used]);
+        await persist(record);
+        await context2.refresh();
+        if (context2.state.sharing) for (const saved of record.pages) {
+          const page = context2.state.pages.find((p) => p.tabId === saved.tabId && p.url === saved.url);
+          if (saved.share && page && !context2.selectedPages().includes(page)) context2.togglePage(page);
+          const entry = context2.state.shared.find((e) => e.tabId === saved.tabId && e.url === saved.url);
+          if (entry) entry.locked = !!saved.implicit;
+        }
+      });
+    }
+    function draw() {
+      const record = records.get(state2.session?.sessionId);
+      button.hidden = !record?.pages.length;
+      button.textContent = `${record?.pages.length || 0} \u9875`;
+      container.replaceChildren();
+      if (button.hidden) {
+        container.hidden = true;
+        return;
+      }
+      const action = (label, click, title = label) => h2("button", { class: "button small", type: "button", title, on: { click } }, label);
+      container.append(h2("div", { class: "actions" }, h2("strong", {}, "\u5173\u8054\u7F51\u9875"), action("\u6062\u590D\u5168\u90E8", () => restore(record.sessionId))));
+      for (const page of record.pages) {
+        const open = async (ref) => {
+          const id = await openPage(page, await tabs(), /* @__PURE__ */ new Set());
+          await api2.tabs.update(id, { active: true });
+          record.activeId = page.id;
+          await persist(record);
+          if (ref && !await afterLoad(id, locate, [page.url, ref])) preview2("\u539F\u4F4D\u7F6E\u5DF2\u53D8\u5316", ref.text || ref.label);
+        };
+        container.append(h2(
+          "div",
+          { class: "space-row" },
+          action(page.title, () => open().catch(fail2), page.url),
+          action("\u53D6\u6D88\u5173\u8054", () => {
+            if (!record.excluded) record.excluded = [];
+            if (!record.excluded.includes(page.url)) record.excluded.push(page.url);
+            context2.removePage(`tab:${page.tabId}`);
+            record.pages = record.pages.filter((p) => p !== page);
+            record.refs = record.refs.filter((r) => r.url !== page.url);
+            void persist(record).then(() => {
+              state2.onUnlink?.();
+              return save();
+            }).catch(fail2);
+          })
+        ));
+        for (const ref of record.refs.filter((r) => r.url === page.url)) container.append(action(`\u21B3 ${ref.label}`, () => open(ref).catch(fail2)));
+      }
+    }
+    button.onclick = () => {
+      container.hidden = !container.hidden;
+      button.setAttribute("aria-expanded", String(!container.hidden));
+    };
+    return {
+      init,
+      save,
+      restore,
+      draw,
+      records,
+      last: () => last,
+      async openWindow(id) {
+        const urls = records.get(id).pages.map((p) => p.url).filter((url) => /^https?:\/\//.test(url));
+        if (!urls.length) return;
+        const win = await api2.windows.create({ url: urls, ...scope.storeId && { cookieStoreId: scope.storeId } });
+        await api2.storage.session?.set({ [`space:${win.id}:${prefix()}`]: id });
+      },
+      async leave() {
+        if (scope) {
+          await setLast(null);
+          await group(null, []);
+        }
+      },
+      async remove(id) {
+        records.delete(id);
+        await store.remove(key2(id));
+        if (last === id) await setLast(null);
+        draw();
+      }
+    };
+  }
+
   // adapters/shared/sidebar.js
   var $2 = (id) => document.getElementById(id);
   var root = document.documentElement;
@@ -17975,6 +18386,7 @@ ${raw}` : content || raw;
   var selectors = { model: $2("configButton"), thought_level: $2("effortButton"), mode: $2("modeButton") };
   var storage = extensionApi?.storage?.local;
   var preferenceKeys = [
+    "autoQuote",
     "emaoDefaultAgent",
     "emaoDefaults",
     "emaoCatalogs",
@@ -18023,6 +18435,18 @@ ${raw}` : content || raw;
   var cancelRequested = false;
   var pendingApprovals = /* @__PURE__ */ new Set();
   var context = createContext({ getPages });
+  var picker;
+  var workspace = createWorkspace({
+    api: extensionApi,
+    state,
+    context,
+    fail,
+    preview: showPreview,
+    container: $2("workspace"),
+    button: $2("spaceButton")
+  });
+  state.workspaces = workspace.records;
+  state.onUnlink = render;
   function applyPreferences() {
     root.dataset.density = prefs.emaoDensity || "normal";
     $2("pauseNotice").hidden = !prefs.paused;
@@ -18055,7 +18479,10 @@ ${raw}` : content || raw;
   function settings() {
     extensionApi.runtime.openOptionsPage().catch((error) => fail(error, "\u6253\u5F00\u8BBE\u7F6E\u5931\u8D25\uFF1A"));
   }
-  function showPreview(title, text) {
+  function showPreview(title, text, image) {
+    $2("previewImage").hidden = !image;
+    if (image) $2("previewImage").src = image;
+    else $2("previewImage").removeAttribute("src");
     $2("previewTitle").textContent = title;
     $2("previewText").textContent = text;
     $2("preview").showModal();
@@ -18094,7 +18521,7 @@ ${text || "\u6CA1\u6709\u53EF\u8BFB\u6587\u5B57"}`);
   }
   function updateSend() {
     const hasText = !!$2("input").value.trim();
-    $2("send").disabled = state.configuring || !!joining || !isRunning() && (!state.agentId || !hasText && !attachments?.count());
+    $2("send").disabled = state.configuring || !!joining || !isRunning() && (!state.agentId || !hasText && !attachments?.count() && !picker?.count());
     $2("queue").hidden = !isRunning() || !hasText || !!queuedText || preparing || !!attachments?.count();
   }
   function fill(text) {
@@ -18241,7 +18668,23 @@ ${text || "\u6CA1\u6709\u53EF\u8BFB\u6587\u5B57"}`);
     const reconnect = state.session?.sessionId === meta.sessionId;
     state.banner = null;
     joining = { sessionId: meta.sessionId, events: [] };
+    panels.close();
     render();
+    if (!reconnect) {
+      await workspace.save();
+      clearDraft();
+      context.state.shared = [];
+      context.setSelectionOnly(false);
+      transcript.clear();
+      state.session = { ...meta, offline: true };
+      workspace.draw();
+      render();
+    }
+    const restore = reconnect ? Promise.resolve() : workspace.restore(meta.sessionId);
+    if (!reconnect) void request("preview", { sessionId: meta.sessionId, browserId: context.state.browserId }).then(({ history }) => {
+      if (state.session?.sessionId === meta.sessionId && state.session.offline && history.length) transcript.applyHistory(history);
+    }).catch(() => {
+    });
     let result;
     try {
       result = await request("join", {
@@ -18252,20 +18695,20 @@ ${text || "\u6CA1\u6709\u53EF\u8BFB\u6587\u5B57"}`);
         replay: true
       });
     } catch (error) {
+      await restore;
       joining = null;
       return fail(error, "\u63A5\u7EED\u4F1A\u8BDD\u5931\u8D25\uFF1A");
     }
+    await restore;
     const buffered = joining.events.filter((event) => event.sessionId === result?.sessionId);
     joining = null;
     if (!reconnect) {
-      clearDraft();
-      context.state.shared = [];
-      context.setSelectionOnly(false);
-      if (context.state.sharing) {
+      if (context.state.sharing && !state.workspaces.has(meta.sessionId)) {
         for (const page of context.state.pages) if (result.pageIds?.includes(page.id)) context.togglePage(page);
       }
     }
     adoptSession(result, meta, reconnect);
+    workspace.draw();
     panels.close();
     playBuffered(buffered);
     state.candidates = [];
@@ -18273,6 +18716,7 @@ ${text || "\u6CA1\u6709\u53EF\u8BFB\u6587\u5B57"}`);
     announce("\u5DF2\u63A5\u7EED\u4F1A\u8BDD");
   }
   function clearDraft() {
+    picker?.clear();
     carriedText = queuedText = "";
     attachments.clear();
     $2("input").value = "";
@@ -18283,6 +18727,8 @@ ${text || "\u6CA1\u6709\u53EF\u8BFB\u6587\u5B57"}`);
     const text = carry ? transcript.contextText() : "";
     const previous = state.session;
     joining = { events: [] };
+    await workspace.save();
+    await workspace.leave().catch(fail);
     panels.close();
     render();
     await context.refresh().catch(() => {
@@ -18303,6 +18749,7 @@ ${text || "\u6CA1\u6709\u53EF\u8BFB\u6587\u5B57"}`);
     joining = null;
     state.session = null;
     state.running = false;
+    workspace.draw();
     loadDraftOptions();
     state.modes = null;
     state.commands = [];
@@ -18332,6 +18779,10 @@ ${text || "\u6CA1\u6709\u53EF\u8BFB\u6587\u5B57"}`);
     await newSession(agent, cwd, carry);
   }
   async function ensureSession(override) {
+    if (state.session?.offline) {
+      await joinSession(state.session);
+      if (state.session.offline) throw Error("\u65E0\u6CD5\u63A5\u7EED\u539F\u4F1A\u8BDD\uFF0C\u53EF\u5207\u6362 Agent \u5E76\u643A\u5E26\u5386\u53F2\u95EE\u7B54\u3002");
+    }
     if (state.session) return state.session;
     if (!state.agentId) throw Error("\u6CA1\u6709\u53EF\u7528\u7684 Agent\u3002");
     joining = { sessionId: null, events: [] };
@@ -18373,7 +18824,7 @@ ${text || "\u6CA1\u6709\u53EF\u8BFB\u6587\u5B57"}`);
   async function send(queued = "") {
     if (joining || isRunning() || state.configuring) return;
     const input = $2("input");
-    const text = queued || input.value.trim() || (attachments.count() ? "\u8BF7\u67E5\u770B\u9644\u4EF6\u3002" : "");
+    const text = queued || input.value.trim() || (attachments.count() || picker.count() ? "\u8BF7\u67E5\u770B\u9644\u4EF6\u3002" : "");
     if (!text) return;
     if (context.missingCount() || context.state.selectionOnly && !context.selectedPages().length) {
       if (queued) restoreQueued();
@@ -18386,11 +18837,14 @@ ${text || "\u6CA1\u6709\u53EF\u8BFB\u6587\u5B57"}`);
     render();
     let submitted = false;
     try {
-      const pages = context.selectedPages();
+      if (picker.count()) await context.refresh();
+      const pages = context.selectedPages().filter((p) => !picker.count() || !context.state.shared.find((e) => e.tabId === p.tabId)?.locked);
       const blocks = pages.length ? await readContext(pages, context.state.selectionOnly) : [];
       if (cancelRequested) return;
       const session = await ensureSession();
       const files = queued ? [] : await attachments.blocks(state.promptCapabilities);
+      const picked = queued ? { blocks: [], references: [] } : await picker.collect(context.state.pages, state.promptCapabilities);
+      files.push(...picked.blocks);
       if (cancelRequested) return;
       const summaries = blocks.map((b) => {
         const page = pages.find((p) => p.id === b._meta?.pageId);
@@ -18414,6 +18868,7 @@ ${carriedText}`
         if (input.value.trim() === text) input.value = "";
         carriedText = "";
         attachments.clear();
+        picker.clear();
       }
       autoGrow();
       transcript.addPendingUser(text);
@@ -18421,12 +18876,14 @@ ${carriedText}`
       preparing = false;
       submitted = true;
       session.draft = false;
+      session.title ||= text.slice(0, 72);
+      void workspace.save(picked.references, text.slice(0, 72));
       render();
       const result = await request("prompt", {
         sessionId: session.sessionId,
         prompt: [{ type: "text", text, ...summaries.length ? { _meta: { attachments: summaries } } : {} }, ...blocks, ...files],
         browserId: context.state.browserId,
-        pageIds: blocks.map((block) => block._meta?.pageId).filter(Boolean)
+        pageIds: [...new Set([...blocks, ...picked.blocks].map((block) => block._meta?.pageId).filter(Boolean))]
       });
       if (result?.stopReason !== "end_turn") restoreQueued();
       if (result?.stopReason === "cancelled") transcript.note("\u5DF2\u505C\u6B62\u8FD9\u6B21\u56DE\u7B54\u3002");
@@ -18581,13 +19038,23 @@ ${carriedText}`
       render();
     } else if (event.type === "state") {
       state.running = !!event.running;
+      if (event.disconnected) {
+        state.session.offline = true;
+        const disconnected = state.session;
+        setTimeout(() => {
+          if (state.session === disconnected && disconnected.offline && !joining && !isRunning()) void joinSession(disconnected);
+        }, 2500);
+      }
       if (event.error) {
         restoreQueued();
         state.banner = { text: event.error, tone: "error" };
       }
       if (!event.running) {
         transcript.seal();
-        void context.refresh().then(render).catch(() => {
+        void context.refresh().then(() => {
+          render();
+          return workspace.save();
+        }).catch(() => {
         });
         if (queuedText && !state.busy) void send(queuedText);
       }
@@ -18650,7 +19117,7 @@ ${carriedText}`
     $2("carried").hidden = !carriedText;
     $2("taskCount").textContent = `\u4EFB\u52A1\u9875 ${context.state.pages.filter((p) => p.task).length}`;
     for (const id of ["newChat", "historyButton", "agentButton"]) $2(id).disabled = running || !!joining || state.configuring;
-    for (const id of ["atButton", "selectionToggle"]) $2(id).disabled = preparing || !!joining;
+    for (const id of ["pickElement", "atButton", "selectionToggle"]) $2(id).disabled = preparing || !!joining;
     const key2 = state.connection === "offline" ? "offline" : running ? "running" : state.connection === "connected" ? "connected" : "loading";
     const labels2 = { offline: "\u672A\u8FDE\u63A5", running: "\u6267\u884C\u4E2D", connected: "\u5DF2\u8FDE\u63A5", loading: "\u8FDE\u63A5\u4E2D" };
     $2("status").dataset.state = key2;
@@ -18770,13 +19237,22 @@ ${carriedText}`
         }
         if (!state.session) loadDraftOptions();
         if (changes.emaoToolDisplay) transcript.refreshTools();
+        if (changes.autoQuote) picker.sync();
         applyPreferences();
         render();
       });
     }
   }
   async function autoAttach() {
+    const last = state.allSessions.find((s) => s.sessionId === workspace.last() && !s.archived);
+    if (last) return joinSession(last);
     const active = context.activePage();
+    const related = state.allSessions.filter((s) => !s.archived && state.workspaces.get(s.sessionId)?.pages.some((p) => p.url === active?.url));
+    if (related.length) {
+      state.candidates = related;
+      return;
+    }
+    if (workspace.last() === null) return;
     const matched = active?.sessions ?? [];
     if (matched.length === 1) await joinSession(matched[0]);
     else state.candidates = matched;
@@ -18844,14 +19320,28 @@ ${carriedText}`
         setSharing: (value) => {
           context.setSharing(value);
           render();
+          void workspace.save();
         },
         togglePage: (page) => {
           context.togglePage(page);
           render();
+          void workspace.save();
         },
         removePage: (key2) => {
           context.removePage(key2);
           render();
+          void workspace.save();
+        },
+        openWindow: (session) => workspace.openWindow(session.sessionId).catch(fail),
+        removeSession: async (session) => {
+          try {
+            if (state.session?.sessionId === session.sessionId) await newSession();
+            await request("organize", { sessionId: session.sessionId, browserId: context.state.browserId, remove: true });
+            await workspace.remove(session.sessionId);
+            await sweepSessions();
+          } catch (e) {
+            fail(e);
+          }
         },
         joinSession: (session) => {
           void joinSession(session);
@@ -18862,13 +19352,32 @@ ${carriedText}`
         taskAction
       }
     });
+    picker = createPicker({
+      api: extensionApi,
+      button: $2("pickElement"),
+      bar: $2("references"),
+      context,
+      prefs: () => prefs,
+      preview: showPreview,
+      fail,
+      changed: updateSend,
+      busy: () => !!joining || preparing
+    });
     wire();
+    extensionApi.tabs.onActivated.addListener(async (info) => {
+      if (joining || state.session || !context.state.browserId) return;
+      const tab = await extensionApi.tabs.get(info.tabId).catch(() => null);
+      if (!tab || joining || state.session || !context.state.pages.some((p) => p.tabId === tab.id)) return;
+      state.candidates = state.allSessions.filter((s) => !s.archived && state.workspaces.get(s.sessionId)?.pages.some((p) => p.url === tab.url));
+      render();
+    });
     render();
     try {
       subscribe(onEvent);
     } catch (error) {
       fail(error, "\u8BA2\u9605\u66F4\u65B0\u5931\u8D25\uFF1A");
     }
+    const loading = loadAgents().then(render).catch((error) => fail(error, "\u8BFB\u53D6 Agent \u5931\u8D25\uFF1A"));
     try {
       await context.refresh();
       state.connection = "connected";
@@ -18878,9 +19387,8 @@ ${carriedText}`
     }
     render();
     try {
-      await loadAgents();
-      await sweepSessions();
-      await autoAttach();
+      await Promise.all([loading, workspace.init(), sweepSessions()]);
+      if (!state.session && !joining && !$2("input").value) await autoAttach();
     } catch (error) {
       fail(error, "\u8BFB\u53D6 Agent \u5931\u8D25\uFF1A");
     }

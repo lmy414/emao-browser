@@ -1,5 +1,5 @@
 // Transcript model: turns ACP session updates into a compact, de-duplicated message list.
-// Tool calls become grouped steps, and an Emao Browser call hidden inside an execute tool is
+// Tool calls become grouped steps, and an Mori call hidden inside an execute tool is
 // read as its own action, target, result, duration and files.
 import { h, icon, renderMarkdown } from './sidebar-dom.js';
 import {

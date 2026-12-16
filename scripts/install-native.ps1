@@ -63,10 +63,10 @@ $hostName = 'com.emaostudio.browser'
 $launcherPath = Join-Path $nativeDirectory 'emao-browser-host.cmd'
 [IO.File]::WriteAllText($launcherPath, ('@echo off' + "`r`n" + '"' + $browserNode + '" "' + (Join-Path $browserRoot 'bin\native-host.mjs') + '"' + "`r`n"), $utf8)
 $manifestPath = Join-Path $nativeDirectory "$hostName.json"
-$nativeManifest = @{name=$hostName;description='Emao Browser native connection';path=$launcherPath;type='stdio';allowed_origins=@("chrome-extension://$extensionId/")}
+$nativeManifest = @{name=$hostName;description='Mori native connection';path=$launcherPath;type='stdio';allowed_origins=@("chrome-extension://$extensionId/")}
 [IO.File]::WriteAllText($manifestPath, ($nativeManifest | ConvertTo-Json -Depth 4), $utf8)
 $firefoxManifestPath = Join-Path $nativeDirectory "$hostName.firefox.json"
-$firefoxManifest = @{name=$hostName;description='Emao Browser native connection';path=$launcherPath;type='stdio';allowed_extensions=@('browser@emaostudio.dev')}
+$firefoxManifest = @{name=$hostName;description='Mori native connection';path=$launcherPath;type='stdio';allowed_extensions=@('browser@emaostudio.dev')}
 [IO.File]::WriteAllText($firefoxManifestPath, ($firefoxManifest | ConvertTo-Json -Depth 4), $utf8)
 $browserUserSid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
 $vendors = @('Google\Chrome','Microsoft\Edge','Chromium','Mozilla')
@@ -84,6 +84,6 @@ if ($resolvedPython) { $runtimeConfig.python = $resolvedPython }
 if ($resolvedFirefox) { $runtimeConfig.firefox = $resolvedFirefox }
 [IO.File]::WriteAllText($runtimePath, ($runtimeConfig | ConvertTo-Json), $utf8)
 
-Write-Host "Emao Browser native connections registered. Chromium extension ID: $extensionId"
+Write-Host "Mori native connections registered. Chromium extension ID: $extensionId"
 if ($resolvedFirefox) { Write-Host "Firefox runtime: $resolvedFirefox" }
 if ($resolvedPython) { Write-Host "Python runtime: $resolvedPython" }

@@ -3,6 +3,7 @@ globalThis.createEmaoBrowserTools = ({ nativeInput, nativeMessage, nativeAction,
   const {createTabGroups,groupedActions,createOverlayController,createTaskTabs,taskActions}=EmaoExtensionTools;
   const groups=createTabGroups(browser),overlay=createOverlayController(browser,EMAO_GECKO_TARGET);
   const taskTabs=createTaskTabs(browser,{close:tabId=>groups.close(tabId)});
+  EmaoExtensionTools.installWorkspaceTabs(browser,groups,taskTabs);
   const features={tabGroups:groups.supported,overlay:true,nativeInput,taskTabs:true};
   const own=browser.runtime.getURL('');const pageId=id=>epoch+'-t'+id;let focusWindow=null;
   const identityOf=scope=>scope?.cookieStoreId??'';

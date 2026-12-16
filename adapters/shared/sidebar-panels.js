@@ -266,7 +266,7 @@ export function createPanels({ elements, state, context, actions }) {
   }
 
   function renderHistory(body) {
-    const search = h('input', { type: 'search', value: query, placeholder: '搜索标题、Agent 或工作目录', 'aria-label': '搜索会话' });
+    const search = h('input', { type: 'search', value: query, placeholder: '搜索会话、网页、Agent 或工作目录', 'aria-label': '搜索会话' });
     const results = h('div', { class: 'pick-list' });
     const small = (label, click) => h('button', { type: 'button', class: 'button small', on: { click } }, label);
     body.append(search, h('div', { class: 'actions' },
@@ -277,11 +277,18 @@ export function createPanels({ elements, state, context, actions }) {
       query = search.value;
       const text = query.trim().toLowerCase();
       const sessions = state.allSessions.filter(s => !!s.archived === archive &&
-        [s.title, s.cwd, s.agentId].join(' ').toLowerCase().includes(text))
+        [s.title, s.cwd, s.agentId, ...(state.workspaces.get(s.sessionId)?.pages || []).map(p => `${p.title} ${p.url}`)].join(' ').toLowerCase().includes(text))
         .sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned));
       results.replaceChildren();
       if (!sessions.length && !state.discovering) results.append(h('p', { class: 'hint' }, text ? '没有匹配的会话。' : '这里还没有会话。'));
+      let previous;
       for (const session of sessions) {
+        const space = state.workspaces.get(session.sessionId);
+        const pages = space?.pages || [];
+        const date = new Date(session.updatedAt).toDateString();
+        const group = session.pinned ? '置顶' : date === new Date().toDateString() ? '今天' : '更早';
+        if (group !== previous) results.append(h('strong', { class: 'hint' }, group));
+        previous = group;
         const isCurrent = state.session?.sessionId === session.sessionId;
         const edit = patch => actions.organize(session, patch);
         const menu = h('div', { class: 'actions history-actions', hidden: true },
@@ -291,13 +298,19 @@ export function createPanels({ elements, state, context, actions }) {
             field.onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) save(); };
             menu.replaceChildren(field, small('保存', save)); field.select();
           }), small(session.pinned ? '取消置顶' : '置顶', () => edit({ pinned: !session.pinned })),
-          small(session.archived ? '恢复' : '归档', () => edit({ archived: !session.archived })));
+          small(session.archived ? '恢复' : '归档', () => edit({ archived: !session.archived })),
+          pages.length ? small('在新窗口打开网页', () => actions.openWindow(session)) : null,
+          !session.running ? small('从本地删除', () => {
+            menu.replaceChildren(h('p', { class: 'hint' }, '删除本地记录与关联，保留 Agent 原始会话和已打开的网页。'),
+              small('取消', render), small('确认删除', () => actions.removeSession(session)));
+          }) : null);
+        for (const page of pages) menu.append(h('span', { class: 'hint', title: page.url }, page.title));
         const more = h('button', { type: 'button', class: 'icon-button', 'aria-label': `管理 ${session.title || '会话'}`,
           'aria-expanded': 'false', on: { click: () => { menu.hidden = !menu.hidden; more.setAttribute('aria-expanded', String(!menu.hidden)); } } }, '•••');
         results.append(h('div', { class: 'pick-row' }, rowButton({
           iconName: session.pinned ? 'keep' : 'history', title: session.title || '未命名会话',
-          sub: [session.agentId, formatTime(session.updatedAt), session.cwd].filter(Boolean).join(' · '),
-          selected: isCurrent, badges: [session.running ? { text: '运行中', tone: 'accent' } : null],
+          sub: [session.agentId, pages.length && `${pages.length} 个网页`, formatTime(session.updatedAt), session.cwd].filter(Boolean).join(' · '),
+          selected: isCurrent, badges: [session.waiting ? { text: '待确认', tone: 'accent' } : session.running ? { text: '运行中', tone: 'accent' } : null],
           onClick: () => isCurrent ? close() : actions.joinSession(session),
         }), more), menu);
       }

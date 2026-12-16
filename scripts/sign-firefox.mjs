@@ -18,8 +18,8 @@ const distDir = path.join(ROOT, 'dist');
 const signedDir = path.join(distDir, 'signed');
 const firefoxDir = path.join(ROOT, 'adapters', 'firefox', 'extension');
 const webExt = path.join(ROOT, 'node_modules', 'web-ext', 'bin', 'web-ext.js');
-const unsignedXpi = `emao-browser-firefox-${metadata.version}.xpi`;
-const sourceZipPath = path.join(distDir, `emao-browser-firefox-source-${metadata.version}.zip`);
+const unsignedXpi = `mori-firefox-${metadata.version}.xpi`;
+const sourceZipPath = path.join(distDir, `mori-firefox-source-${metadata.version}.zip`);
 
 function run(command, args, options = {}) {
   const result = spawnSync(command, args, {
@@ -56,7 +56,7 @@ async function createSourceArchive() {
     await copyTree(path.join(ROOT, 'adapters', 'shared'), path.join(stageDir, 'adapters', 'shared'));
     await copyTree(path.join(ROOT, 'adapters', 'gecko', 'extension'), path.join(stageDir, 'adapters', 'gecko', 'extension'));
 
-    const buildNotes = `# Building Emao Browser (Firefox) from Source
+    const buildNotes = `# Building Mori (Firefox) from Source
 
 ## Environment
 - Node.js >= 22.19.0 (tested with ${process.version})
@@ -78,6 +78,7 @@ The built Firefox extension matches:
 - \`adapters/shared/options.js\` -> \`options.js\`
 - \`adapters/shared/sidebar.js\` (including \`lib/agent-channel.mjs\`, Marked and Highlight.js) -> \`sidebar.js\`
 - \`adapters/shared/page-tools.js\` -> \`page-tools.js\`
+- \`adapters/shared/picker.js\` (including @medv/finder and dom-accessibility-api) -> \`picker.js\`
 - \`adapters/shared/overlay.js\` -> \`overlay.js\`
 - \`adapters/shared/extension-tools.js\` -> \`extension-tools.js\`
 - \`node_modules/dom-accessibility-api\` -> \`vendor/accessibility.js\`
@@ -85,9 +86,9 @@ The built Firefox extension matches:
 Background scripts, icons, HTML and CSS are copied from \`adapters/gecko/extension/\` and \`adapters/shared/\`. Third-party licenses are included in vendor/.
 
 ## Architecture & Privacy Note for Reviewers
-This extension is a local-only bridge for the Emao Browser companion host (\`com.emaostudio.browser\`).
-It only discovers and connects to a user-started localhost broker on \`127.0.0.1\` using a per-session random bearer token.
-The side panel sends prompts, selected page text and attachments to the local broker when the user sends a message. The selected ACP agent may use a remote model. Settings uses native messaging for local agent management, including user-initiated queries to the official ACP Registry. Emao has no hosted service or analytics.
+The native host (\`com.emaostudio.browser\`) discovers or starts a broker on \`127.0.0.1\`. The extension uses a random token to connect. On connection, the broker can initialize the default local ACP agent.
+When the user sends a message, the sidebar passes the prompt, shared page content, references, available element crops and attachments to the local agent through the broker. The agent may use a remote model. The host caches visible conversation text locally. The extension stores linked page URLs, titles and recent references locally to restore workspaces.
+External MCP clients can use the separate local stdio server to operate browser tabs even with the sidebar closed. Settings requests local launch paths for the MCP configuration and uses native messaging for agent management, including user-initiated registry searches and adapter installation. Mori has no hosted service or analytics.
 `;
     await fs.writeFile(path.join(stageDir, 'AMO_BUILD.md'), buildNotes, 'utf8');
     await fs.mkdir(distDir, { recursive: true });

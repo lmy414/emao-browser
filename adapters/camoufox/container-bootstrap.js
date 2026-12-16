@@ -1,5 +1,5 @@
 // Native Firefox containers are the source of identity membership and names.
-// This adapter attaches stable Camoufox fingerprints and Emao Browser identity IDs.
+// This adapter attaches stable Camoufox fingerprints and Mori identity IDs.
 const done = arguments[arguments.length - 1];
 const saved = arguments[0], rootIdentity = arguments[1], options = arguments[2];
 (async () => {
@@ -22,7 +22,7 @@ const saved = arguments[0], rootIdentity = arguments[1], options = arguments[2];
     let record = records.get(native.userContextId);
     if (!record) {
       const preset = pool.shift();
-      if (!preset) throw Error('没有可用的独立指纹预设，无法为新身份连接 Emao Browser');
+      if (!preset) throw Error('没有可用的独立指纹预设，无法为新身份连接 Mori');
       record = {...preset,id:'id-'+Services.uuid.generateUUID().toString().replace(/[{}-]/g,'').slice(0,20),userContextId:native.userContextId};
       records.set(native.userContextId,record);
     }
@@ -63,7 +63,7 @@ const saved = arguments[0], rootIdentity = arguments[1], options = arguments[2];
           const record=records.get(native.userContextId);if(record)record.deleted=true;
         }else attach(native);
         persist();manager.error=null;
-      } catch(error) {manager.error=error.message;Services.console.logStringMessage('Emao Browser identity: '+error.message);}
+      } catch(error) {manager.error=error.message;Services.console.logStringMessage('Mori identity: '+error.message);}
     },topic);
   }
   persist();await C.save();
@@ -75,7 +75,7 @@ const saved = arguments[0], rootIdentity = arguments[1], options = arguments[2];
         if(context)cookies[record.userContextId]=context.getCookies().filter(c=>c.expires===-1);
       }
       save(options.path,cookies);persist();
-    }catch(error){Services.console.logStringMessage('Emao Browser checkpoint: '+error.message);}
+    }catch(error){Services.console.logStringMessage('Mori checkpoint: '+error.message);}
   },'quit-application-granted');
   done({ok:true,records:[...records.values()]});
 })().catch(e=>done({ok:false,error:e.message}));

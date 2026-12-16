@@ -15,7 +15,7 @@ const runDir=await fs.mkdtemp(path.join(os.tmpdir(),'emao-chromium-')),stateDir=
 const report={startedAt:new Date().toISOString(),checks:[]};
 const check=(name,condition)=>{assert.ok(condition,name);report.checks.push({name,pass:true});console.log('PASS '+name);};
 const until=async(fn,ms=30000)=>{const end=Date.now()+ms;while(Date.now()<end){const v=await fn();if(v)return v;await new Promise(r=>setTimeout(r,100));}throw Error('等待超时');};
-const html=`<!doctype html><meta charset="utf-8"><title>Emao Browser local fixture</title><h1>浏览器扩展测试</h1><label>标题<input id="title"></label><label>密码<input id="secret" type="password" value="PRIVATE_SECRET"></label><button id="save" onclick="document.querySelector('#result').textContent=document.querySelector('#title').value">保存草稿</button><output id="result"></output><span id="generate-label">立即生成</span><button id="generate" aria-labelledby="generate-label" onclick="this.dataset.clicked='yes'">开始</button><label>选择<select id="select"><option value="a">第一项</option><option value="b">第二项</option></select></label><label><input type="checkbox" id="check">同意</label><div id="rich" contenteditable="true" aria-label="正文" style="border:1px solid;padding:12px">初稿</div><input type="file" id="upload" aria-label="附件"><div id="drop" role="button" aria-label="拖放附件" style="padding:20px" ondragover="event.preventDefault()" ondrop="event.preventDefault();this.textContent=event.dataTransfer.files[0].name">拖放附件</div><iframe src="/frame" title="嵌套表单"></iframe><iframe srcdoc='<label>空白框架<input id="inside"></label>' title="srcdoc"></iframe><a download="fixture.txt" href="/download" id="download">下载文件</a><div style="height:1800px;background:linear-gradient(white,#eef)"></div><script>window.pageOnly=42</script>`;
+const html=`<!doctype html><meta charset="utf-8"><title>Mori local fixture</title><h1>浏览器扩展测试</h1><label>标题<input id="title"></label><label>密码<input id="secret" type="password" value="PRIVATE_SECRET"></label><button id="save" onclick="document.querySelector('#result').textContent=document.querySelector('#title').value">保存草稿</button><output id="result"></output><span id="generate-label">立即生成</span><button id="generate" aria-labelledby="generate-label" onclick="this.dataset.clicked='yes'">开始</button><label>选择<select id="select"><option value="a">第一项</option><option value="b">第二项</option></select></label><label><input type="checkbox" id="check">同意</label><div id="rich" contenteditable="true" aria-label="正文" style="border:1px solid;padding:12px">初稿</div><input type="file" id="upload" aria-label="附件"><div id="drop" role="button" aria-label="拖放附件" style="padding:20px" ondragover="event.preventDefault()" ondrop="event.preventDefault();this.textContent=event.dataTransfer.files[0].name">拖放附件</div><iframe src="/frame" title="嵌套表单"></iframe><iframe srcdoc='<label>空白框架<input id="inside"></label>' title="srcdoc"></iframe><a download="fixture.txt" href="/download" id="download">下载文件</a><div style="height:1800px;background:linear-gradient(white,#eef)"></div><script>window.pageOnly=42</script>`;
 const server=http.createServer((req,res)=>{if(req.url==='/download'){res.writeHead(200,{'Content-Type':'text/plain','Content-Disposition':'attachment; filename="fixture.txt"'});res.end('download fixture');return;}res.writeHead(200,{'Content-Type':'text/html;charset=utf-8',...(req.url?.startsWith('/overlay')?{'Content-Security-Policy':"require-trusted-types-for 'script'; trusted-types 'none'; style-src 'none'"}:{})});res.end(req.url?.startsWith('/frame')?'<label>框架输入<input id="inside"></label>':html);});
 await new Promise(r=>server.listen(0,'127.0.0.1',r));const url=`http://127.0.0.1:${server.address().port}/fixture`;
 let context,endpoint;
@@ -207,8 +207,8 @@ try{
   const mounted=await until(host);
   check('overlay_has_one_closed_shadow_host_under_trusted_types',mounted.closed&&mounted.pointerEvents==='none'&&mounted.marker==='1'&&mounted.count===1);
   const observation=await visual({action:'snapshot',includeHidden:true});
-  const matches=await visual({action:'find',query:'Emao Browser 正在操作'});
-  check('snapshot_find_exclude_overlay',!JSON.stringify(observation).includes('Emao Browser 正在操作')&&matches.controls.length===0);
+  const matches=await visual({action:'find',query:'Mori 正在操作'});
+  check('snapshot_find_exclude_overlay',!JSON.stringify(observation).includes('Mori 正在操作')&&matches.controls.length===0);
   await assert.rejects(visual({action:'click',selector:'emao-overlay'}),/TARGET_NOT_FOUND/);
   await visual({action:'click',selector:'#save'});
   check('overlay_does_not_occlude_browser_click',await visualPage.locator('#result').textContent()==='严格 CSP');
@@ -411,12 +411,21 @@ try{
    await visualPage.bringToFront();
    await visual({action:'hover',selector:'#save'});
    await until(async()=>{const state=await internals();return state?.motion==='snappy'&&state.visible&&state.pointer;});
-   const activeVisual=visual({action:'evaluate',script:'new Promise(resolve=>setTimeout(resolve,4000))'});
+   // Keep the action alive until both storage updates reach the overlay. A fixed
+   // four-second action can expire while the background panel is throttled.
+   const activeVisual=visual({action:'evaluate',script:`new Promise(resolve=>{
+     const finish=()=>{delete document.documentElement.dataset.visualReady;resolve(true)};
+     window.addEventListener('emao-test-finish',finish,{once:true});
+     document.documentElement.dataset.visualReady='yes';
+     setTimeout(finish,15000);
+   })`});
+   await visualPage.waitForSelector('html[data-visual-ready=yes]');
    await panel.locator('#showPresenceBar').uncheck();
    await panel.locator('#pointerMotion input[value=off]').check();
    await until(async()=>{const state=await internals();return state?.motion==='off'&&!state.visible&&state.pointer;},2500);
    await panel.locator('#showPresenceBar').check();
-   await until(async()=>(await internals())?.visible);
+   await until(async()=>(await internals())?.visible,5000);
+   await visualPage.evaluate(()=>window.dispatchEvent(new Event('emao-test-finish')));
    await activeVisual;
    await panel.locator('#showPresenceBar').uncheck();
    await until(async()=>!(await panelStatus()).settings.showPresenceBar);
@@ -437,7 +446,7 @@ try{
   check('overlay_pause_cancels_active_action_and_pauses_browser',(await call({action:'status'})).paused);
   await panel.evaluate(()=>chrome.runtime.sendMessage({type:'setPaused',paused:false}));
   const aborter=new AbortController();const waiting=requestAt(endpoint,{action:'wait',browserId,pageId:p.id,timeout:5000},aborter.signal);const cancelled=assert.rejects(waiting);await new Promise(r=>setTimeout(r,100));aborter.abort();await cancelled;const started=Date.now();await act({action:'fill',selector:'#title',text:'取消后继续'});check('cancelled_wait_releases_browser_queue',Date.now()-started<1500);
-  await verifyMcpPage({stateDir,browserId,pageId:p.id});check('mcp_controls_real_browser',await page.locator('#result').textContent()==='Emao Browser MCP');
+  await verifyMcpPage({stateDir,browserId,pageId:p.id});check('mcp_controls_real_browser',await page.locator('#result').textContent()==='Mori MCP');
  report.pass=true;
 }catch(e){report.pass=false;report.error=e.stack;console.error(e);process.exitCode=1;}
  finally{await context?.close();await endpoint?.close();await new Promise(r=>server.close(r));await fs.writeFile(path.join(runDir,'report.json'),JSON.stringify(report,null,2));console.log('Report: '+path.join(runDir,'report.json'));}

@@ -135,7 +135,7 @@ try{
   await call(a,{...spendClick,confirmId:confirmation.confirmId});
   check('approved_spend_click_dispatches',await evaluate(a,mcpPage,"document.querySelector('#generate').dataset.clicked")==='yes');
   await verifyMcpPage({stateDir,browserId:await browserId(a),pageId:mcpPage});
-  check('mcp_controls_camoufox',await evaluate(a,mcpPage,"document.querySelector('#result').textContent")==='Emao Browser MCP');
+  check('mcp_controls_camoufox',await evaluate(a,mcpPage,"document.querySelector('#result').textContent")==='Mori MCP');
   await call(a,{action:'close_page',pageId:mcpPage});
  await chrome({action:'native_rename',userContextId:ca.userContextId,name:'松间生活店改名'});await until(async()=>(await chrome({action:'status'})).identities.some(i=>i.id===a&&i.name==='松间生活店改名'));check('rename_preserves_identity_and_fingerprint',(await evaluate(a,pa,fpScript)).cores===fa.cores);
   check('rename_updates_broker_browser_name',!!await until(async()=>(await requestAt(endpoint,{action:'browsers'})).browsers.find(v=>v.id.endsWith(':'+a)&&v.name.endsWith('松间生活店改名'))));

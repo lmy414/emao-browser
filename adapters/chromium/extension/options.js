@@ -78,7 +78,7 @@
         apply(value);
         pending++;
         writes = writes.then(async () => {
-          if (!api?.storage?.local) throw Error("\u6B64\u9875\u9762\u9700\u8981\u5728 Emao Browser \u6269\u5C55\u5185\u6253\u5F00\u3002");
+          if (!api?.storage?.local) throw Error("\u6B64\u9875\u9762\u9700\u8981\u5728 Mori \u6269\u5C55\u5185\u6253\u5F00\u3002");
           await api.storage.local.set({ [key]: value });
         }).then(() => onResult(), (error) => onResult(error)).finally(() => {
           pending--;
@@ -232,7 +232,7 @@
       renderDefaults();
       renderDiagnostics();
     }
-    const unsupported = () => Error("\u6B64\u9875\u9762\u9700\u8981\u5728 Emao Browser \u6269\u5C55\u5185\u6253\u5F00\u3002");
+    const unsupported = () => Error("\u6B64\u9875\u9762\u9700\u8981\u5728 Mori \u6269\u5C55\u5185\u6253\u5F00\u3002");
     function commitPref(key2, value, label) {
       const task = prefQueue.then(async () => {
         if (!hasApi) throw unsupported();
@@ -507,7 +507,7 @@
     function diagnosticsText() {
       const agentsText = agents.loading ? "\u8BFB\u53D6\u4E2D" : agents.error ? "\u8BFB\u53D6\u5931\u8D25" : String(agents.list.length);
       return [
-        "Emao Browser \u8BCA\u65AD",
+        "Mori \u8BCA\u65AD",
         `\u6269\u5C55\u7248\u672C\uFF1A${status?.version || "\u2014"}`,
         `\u6D4F\u89C8\u5668\uFF1A${status?.browserName || "\u2014"}`,
         `\u9002\u914D\u5668\uFF1A${status?.adapter || "\u2014"}`,
@@ -538,6 +538,42 @@
       if (!result || typeof result !== "object") throw Error("\u672C\u673A\u670D\u52A1\u6CA1\u6709\u8FD4\u56DE\u7ED3\u679C\u3002");
       if (!result.ok) throw Error(result.error || "\u672C\u673A\u670D\u52A1\u6267\u884C\u5931\u8D25\u3002");
       return result;
+    }
+    let mcpLaunch;
+    function renderMcp() {
+      if (!mcpLaunch) return;
+      const { command, args } = mcpLaunch;
+      const format = $("mcpFormat").value;
+      const json = (value) => JSON.stringify(value, null, 2);
+      const configs = {
+        json: json({ mcpServers: { "emao-browser": { command, args } } }),
+        codex: `[mcp_servers.emao-browser]
+command = ${JSON.stringify(command)}
+args = ${JSON.stringify(args)}`,
+        opencode: json({ mcp: { "emao-browser": { type: "local", command: [command, ...args] } } }),
+        vscode: json({ servers: { "emao-browser": { type: "stdio", command, args } } })
+      };
+      setText($("mcpConfig"), configs[format]);
+      $("copyMcp").disabled = false;
+      showMessage($("mcpHint"), "info", "\u914D\u7F6E\u4F7F\u7528\u672C\u673A\u8DEF\u5F84\uFF0C\u53EA\u5728\u8FD9\u53F0\u7535\u8111\u4E0A\u751F\u6548\u3002");
+    }
+    async function detectMcp() {
+      if ($("refreshMcp").disabled) return;
+      $("refreshMcp").disabled = $("copyMcp").disabled = true;
+      $("mcpConfig").hidden = true;
+      mcpLaunch = null;
+      showMessage($("mcpHint"), "info", "\u6B63\u5728\u8BFB\u53D6\u672C\u673A\u670D\u52A1\u8DEF\u5F84\u2026");
+      try {
+        const result = await manage("mcpConfig");
+        if (!result.command || !Array.isArray(result.args)) throw Error("\u672C\u673A\u670D\u52A1\u672A\u8FD4\u56DE\u542F\u52A8\u53C2\u6570\u3002");
+        mcpLaunch = result;
+        $("mcpConfig").hidden = false;
+        renderMcp();
+      } catch (error) {
+        showMessage($("mcpHint"), "error", `\u8BF7\u5B89\u88C5\u6216\u66F4\u65B0 Mori \u672C\u673A\u670D\u52A1\u540E\u91CD\u65B0\u68C0\u6D4B\u3002${error.message}`);
+      } finally {
+        $("refreshMcp").disabled = false;
+      }
     }
     const quote = (value) => /[\s"']/.test(value) ? `"${value.replace(/"/g, '\\"')}"` : value;
     const formatCommand = (command, args = []) => [command, ...args].filter(Boolean).map(quote).join(" ");
@@ -574,6 +610,7 @@
       renderAgents();
       try {
         const result = await manage("list");
+        agents.detected = result.detected || [];
         const seen = /* @__PURE__ */ new Set();
         agents.list = [];
         for (const raw of Array.isArray(result.agents) ? result.agents : []) {
@@ -684,6 +721,24 @@
     }
     function renderAgents() {
       const list = $("agentList");
+      $("suggestAgents").replaceChildren(...[["codex-acp", "Codex"], ["claude-acp", "Claude Code"]].filter(([id2]) => !installedAgent(id2)).map(([id2, name]) => h(
+        "li",
+        { class: "item" },
+        h("div", { class: "item-main" }, h("strong", {}, name), h(
+          "p",
+          { class: "item-desc" },
+          agents.detected?.includes(id2) ? "\u5DF2\u68C0\u6D4B\u5230\u672C\u673A CLI\uFF0C\u9700\u63A5\u5165 ACP \u9002\u914D\u5668" : "\u901A\u8FC7\u5B98\u65B9 ACP \u5E02\u573A\u63A5\u5165"
+        )),
+        h("button", { class: "button small", type: "button", disabled: agents.loading || agents.unavailable, on: { click: async () => {
+          try {
+            const entry = (await manage("registry", { query: id2 })).agents.find((a) => a.id === id2);
+            if (!entry?.installable) throw Error(entry?.hint || "\u6682\u65F6\u65E0\u6CD5\u5B89\u88C5\u6B64\u9002\u914D\u5668");
+            confirmInstall(entry, $("agentMessage"));
+          } catch (error) {
+            showMessage($("agentMessage"), "error", error.message);
+          }
+        } } }, "\u63A5\u5165")
+      )));
       const retry = () => h("button", { class: "button small", type: "button", on: { click: () => {
         void loadAgents();
       } } }, "\u91CD\u8BD5");
@@ -692,7 +747,7 @@
         list.replaceChildren(h(
           "li",
           { class: "state", "data-tone": "error" },
-          h("span", {}, `${agents.error}${agents.unavailable ? " \u8BF7\u786E\u8BA4\u672C\u673A Emao Browser \u670D\u52A1\u5DF2\u5B89\u88C5\u5E76\u6B63\u5728\u8FD0\u884C\u3002" : ""}`),
+          h("span", {}, `${agents.error}${agents.unavailable ? " \u8BF7\u786E\u8BA4\u672C\u673A Mori \u670D\u52A1\u5DF2\u5B89\u88C5\u5E76\u6B63\u5728\u8FD0\u884C\u3002" : ""}`),
           retry()
         ));
       } else if (!agents.list.length) list.replaceChildren(h("li", { class: "state" }, "\u8FD8\u6CA1\u6709\u63A5\u5165\u7684 Agent\u3002\u53EF\u4EE5\u5728\u4E0B\u65B9\u6DFB\u52A0\u672C\u5730 Agent\uFF0C\u6216\u4ECE ACP \u6CE8\u518C\u8868\u5B89\u88C5\u3002"));
@@ -752,7 +807,7 @@
       confirmRun({
         title: `\u79FB\u9664 Agent\u201C${agent.name}\u201D\uFF1F`,
         description: "\u5C06\u4ECE\u672C\u673A agents.json \u4E2D\u79FB\u9664\u8BE5 Agent\u3002\u5DF2\u6709\u7684\u5BF9\u8BDD\u8BB0\u5F55\u4E0D\u4F1A\u88AB\u5220\u9664\u3002",
-        command: cli("emao-browser", "agents", "remove", agent.id),
+        command: cli("mori", "agents", "remove", agent.id),
         confirmLabel: "\u79FB\u9664",
         danger: true,
         run: async () => {
@@ -775,31 +830,39 @@
     }
     function updateAddPreview() {
       const { id, command, args } = readAddForm();
-      $("addPreview").textContent = cli("emao-browser", "agents", "add", id || "<id>", command || "<\u53EF\u6267\u884C\u6587\u4EF6>", ...args);
+      $("addPreview").textContent = cli("mori", "agents", "add", id || "<id>", command || "<\u53EF\u6267\u884C\u6587\u4EF6>", ...args);
     }
     function requestAdd() {
       const { id, command, args } = readAddForm();
       const message = $("addMessage");
       if (!ID.test(id)) return showMessage(message, "error", "Agent ID \u65E0\u6548\uFF1A\u53EA\u5141\u8BB8\u5B57\u6BCD\u3001\u6570\u5B57\u3001\u70B9\u3001\u4E0B\u5212\u7EBF\u548C\u77ED\u6A2A\u7EBF\uFF0C\u6700\u957F 64 \u4E2A\u5B57\u7B26\u3002");
       if (!command) return showMessage(message, "error", "\u8BF7\u586B\u5199\u53EF\u6267\u884C\u6587\u4EF6\u3002");
+      const lines = $("addEnv").value.split(/\r?\n/).filter((line) => line.trim());
+      if (lines.some((line) => !/^[A-Za-z_][A-Za-z_0-9]*=/.test(line))) return showMessage(message, "error", "\u73AF\u5883\u53D8\u91CF\u8BF7\u6309 KEY=value \u586B\u5199\u3002");
+      const env = Object.fromEntries(lines.map((line) => [line.slice(0, line.indexOf("=")), line.slice(line.indexOf("=") + 1)]));
+      const name = $("addName").value.trim(), cwd = $("addCwd").value.trim();
       message.hidden = true;
       confirmRun({
         title: `\u6DFB\u52A0 Agent\u201C${id}\u201D\uFF1F`,
         description: `\u5C06\u628A\u201C${id}\u201D\u5199\u5165\u672C\u673A agents.json\u3002\u542F\u52A8\u547D\u4EE4\uFF1A${formatCommand(command, args)}`,
-        command: cli("emao-browser", "agents", "add", id, command, ...args),
+        command: cli("mori", "agents", "add", id, command, ...args),
         confirmLabel: "\u6DFB\u52A0",
         run: async () => {
-          const result = await runManage("add", { id, command, args }, message, () => `\u5DF2\u6DFB\u52A0\u201C${id}\u201D\u3002`);
+          const result = await runManage("add", { id, command, args, name, cwd, env }, message, () => `\u5DF2\u6DFB\u52A0\u201C${id}\u201D\u3002`);
           if (!result) return;
           $("addId").value = "";
           $("addCommand").value = "";
           $("addArgs").value = "";
+          $("addName").value = $("addEnv").value = $("addCwd").value = "";
           updateAddPreview();
         }
       });
     }
+    function installedAgent(id) {
+      return agents.list.some((a) => a.id.toLowerCase() === id.toLowerCase() || id === "claude-acp" && a.id === "claude-agent-acp");
+    }
     function registryRow(entry) {
-      const installed = agents.list.some((agent) => agent.id.toLowerCase() === entry.id.toLowerCase());
+      const installed = installedAgent(entry.id);
       return h(
         "li",
         { class: "item" },
@@ -868,8 +931,11 @@
       $("registryMessage").hidden = true;
       renderRegistry();
       try {
-        const result = await manage("registry", query ? { query } : {});
-        registry.items = (Array.isArray(result.agents) ? result.agents : []).map(normalizeRegistryEntry).filter(Boolean);
+        const { emaoMarket: cached } = await api.storage.local.get("emaoMarket");
+        const fresh = cached && Date.now() - cached.at < 36e5;
+        const entries = fresh ? cached.items : (await manage("registry")).agents.map(normalizeRegistryEntry).filter(Boolean);
+        if (!fresh) await api.storage.local.set({ emaoMarket: { at: Date.now(), items: entries } });
+        registry.items = entries.filter((item) => [item.name, item.id, item.package, item.description].join(" ").toLowerCase().includes(query.toLowerCase()));
       } catch (error) {
         registry.items = [];
         registry.error = error.message;
@@ -877,17 +943,35 @@
       registry.loading = false;
       renderRegistry();
     }
-    function confirmInstall(entry) {
+    function confirmInstall(entry, message = $("registryMessage")) {
       confirmRun({
         title: `\u5B89\u88C5\u201C${entry.name}\u201D\uFF1F`,
-        description: "\u5C06\u628A\u8BE5 Agent \u5199\u5165\u672C\u673A agents.json\u3002\u9996\u6B21\u542F\u52A8\u65F6\uFF0Cnpx \u4F1A\u6309\u56FA\u5B9A\u7248\u672C\u4E0B\u8F7D\u5E76\u8FD0\u884C\u5B83\u7684\u5305\u3002",
-        command: cli("emao-browser", "agents", "install", entry.id),
+        description: "\u4E0B\u8F7D\u56FA\u5B9A\u7248\u672C\uFF0C\u5199\u5165\u672C\u673A agents.json\uFF0C\u7136\u540E\u542F\u52A8 Agent \u6D4B\u8BD5 ACP \u8FDE\u63A5\u3002",
+        command: entry.package || `${entry.id} ${entry.version} \xB7 Windows \xB7 SHA-256`,
         note: entry.package ? `\u5305\uFF1A${entry.package}` : "",
         confirmLabel: "\u5B89\u88C5",
-        run: () => runManage("install", { id: entry.id }, $("registryMessage"), () => `\u5DF2\u5B89\u88C5\u201C${entry.id}\u201D\u3002`)
+        run: async () => {
+          const result = await runManage("install", { id: entry.id, version: entry.version }, message, () => `\u5DF2\u5B89\u88C5\u201C${entry.name}\u201D\uFF0C\u6B63\u5728\u6D4B\u8BD5\u8FDE\u63A5\u2026`);
+          if (!result) return;
+          await testAgent(entry);
+          const error = agents.tests.get(entry.id)?.error;
+          showMessage(message, error ? "error" : "ok", error || `${entry.name} \u5DF2\u63A5\u5165\uFF0CACP \u8FDE\u63A5\u6B63\u5E38\u3002`);
+        }
       });
     }
     function wireAgents() {
+      $("browseAgents").onclick = () => {
+        $("registryQuery").value = "";
+        void searchRegistry();
+      };
+      if (hasApi) {
+        void api.storage.local.get(["autoQuote", "workspaceIdle"]).then((values) => {
+          $("autoQuote").checked = values.autoQuote !== false;
+          $("workspaceIdle").value = String(values.workspaceIdle ?? 30);
+        });
+        $("autoQuote").onchange = () => api.storage.local.set({ autoQuote: $("autoQuote").checked });
+        $("workspaceIdle").onchange = () => api.storage.local.set({ workspaceIdle: Number($("workspaceIdle").value) });
+      }
       $("confirmDialog").addEventListener("close", () => {
         const run = pendingRun;
         pendingRun = null;
@@ -1061,6 +1145,7 @@
     }
     function selectTab(name, focus = false) {
       if (!sections.includes(name)) name = sections[0];
+      if (name === "tools" && !mcpLaunch) void detectMcp();
       for (const tab of tabs) {
         const selected = tab.dataset.section === name;
         tab.setAttribute("aria-selected", String(selected));
@@ -1074,6 +1159,16 @@
       }
     }
     function wireTabs() {
+      $("mcpFormat").addEventListener("change", renderMcp);
+      $("refreshMcp").addEventListener("click", detectMcp);
+      $("copyMcp").addEventListener("click", async () => {
+        try {
+          await navigator.clipboard.writeText($("mcpConfig").textContent);
+          toast("\u5DF2\u590D\u5236 MCP \u914D\u7F6E");
+        } catch {
+          toast("\u65E0\u6CD5\u5199\u5165\u526A\u8D34\u677F\uFF0C\u8BF7\u9009\u4E2D\u914D\u7F6E\u624B\u52A8\u590D\u5236\u3002", "error");
+        }
+      });
       const tablist = $("tablist");
       const syncOrientation = () => tablist.setAttribute("aria-orientation", narrow.matches ? "horizontal" : "vertical");
       narrow.addEventListener("change", syncOrientation);
@@ -1118,8 +1213,8 @@
       renderDiagnostics();
       if (!hasApi) {
         agents.loading = false;
-        agents.error = "\u6B64\u9875\u9762\u9700\u8981\u5728 Emao Browser \u6269\u5C55\u5185\u6253\u5F00\u3002";
-        renderStatus({ connected: false, lastError: "\u6B64\u9875\u9762\u9700\u8981\u5728 Emao Browser \u6269\u5C55\u5185\u6253\u5F00\u3002" });
+        agents.error = "\u6B64\u9875\u9762\u9700\u8981\u5728 Mori \u6269\u5C55\u5185\u6253\u5F00\u3002";
+        renderStatus({ connected: false, lastError: "\u6B64\u9875\u9762\u9700\u8981\u5728 Mori \u6269\u5C55\u5185\u6253\u5F00\u3002" });
         renderAgents();
         reveal();
         return;

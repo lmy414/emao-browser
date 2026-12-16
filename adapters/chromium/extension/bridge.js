@@ -1,5 +1,5 @@
 import { run as legacy, cdp, mouseClick, pressKey, setSignal, setPaused, isPaused } from './legacy.js';
-import { createTabGroups, groupedActions, createOverlayController, createSettingsStore, settingsChanged, createTaskTabs, taskActions } from './extension-tools.js';
+import { createTabGroups, groupedActions, createOverlayController, createSettingsStore, settingsChanged, createTaskTabs, taskActions, installWorkspaceTabs } from './extension-tools.js';
 
 const epoch = crypto.randomUUID(), revisions = new Map(), contexts = new Map(), running = new Map();
 const adapter = 'chromium', browserName = navigator.userAgent.includes('Edg/') ? 'Edge' : 'Chrome';
@@ -8,6 +8,7 @@ const groups = createTabGroups(chrome), overlay = createOverlayController(chrome
 const settingsStore = createSettingsStore(chrome, adapter);
 // Chromium exposes a single identity, so every page belongs to the same scope.
 const taskTabs = createTaskTabs(chrome, { close: tabId => groups.close(tabId) });
+installWorkspaceTabs(chrome, groups, taskTabs);
 const features = { tabGroups: groups.supported, overlay: true, taskTabs: true };
 const menuIds = { settings: 'emao-settings', pause: 'emao-pause', reconnect: 'emao-reconnect' };
 let socket, connecting = false, lastError = '', actionError = '', actionErrorTimer, browserId, queue = Promise.resolve(), activeSignal;
@@ -20,9 +21,9 @@ async function state() {
 }
 function actionTitle() {
   const detail = actionError || lastError;
-  if (detail) return `Emao Browser：${Array.from(detail).slice(0, 160).join('')}`;
-  if (isPaused()) return 'Emao Browser — 网页操作已暂停';
-  return 'Emao Browser — 打开 Agent 侧栏';
+  if (detail) return `Mori：${Array.from(detail).slice(0, 160).join('')}`;
+  if (isPaused()) return 'Mori — 网页操作已暂停';
+  return 'Mori — 打开 Agent 侧栏';
 }
 function badge() {
   const online = socket?.readyState === 1;
@@ -34,7 +35,7 @@ function reportError(message) {
   actionError = String(message || '操作失败');
   clearTimeout(actionErrorTimer);
   actionErrorTimer = setTimeout(() => { actionError = ''; badge(); }, 8000);
-  console.warn('Emao Browser：' + actionError);
+  console.warn('Mori：' + actionError);
   badge();
 }
 function syncMenus(value = isPaused()) {
@@ -100,7 +101,8 @@ async function connect() {
     if (!Number.isInteger(endpoint.port) || !/^[a-f0-9]{64}$/.test(endpoint.token)) throw Error('无效连接配置');
     const ws = new WebSocket(`ws://127.0.0.1:${endpoint.port}/ws/browser?token=${endpoint.token}`); socket = ws;
     const timeout = setTimeout(() => { if (ws.readyState === 0) ws.close(); }, 8000);
-    ws.onopen = async () => { clearTimeout(timeout); connecting = false; lastError = ''; badge(); ws.send(JSON.stringify({ type: 'hello', browserId, name: browserName, state: await state(), capabilities })); };
+    ws.onopen = async () => { clearTimeout(timeout); connecting = false; lastError = ''; badge(); ws.send(JSON.stringify({ type: 'hello', browserId, name: browserName, state: await state(), capabilities,
+      preheat: true, defaultAgent: (await chrome.storage.local.get('emaoDefaultAgent')).emaoDefaultAgent })); };
     ws.onmessage = event => {
       let m; try { m = JSON.parse(event.data); } catch { return; }
       if (m.type === 'cancel') { running.get(m.id)?.abort(); return; }
@@ -119,6 +121,10 @@ async function connect() {
 chrome.alarms.create('emao-browser-keepalive', { periodInMinutes: 0.5 });
 chrome.alarms.onAlarm.addListener(() => { if (socket?.readyState === 1) socket.send(JSON.stringify({ type: 'ping' })); else connect(); });
 chrome.runtime.onStartup.addListener(connect);
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === 'local' && changes.emaoDefaultAgent && socket?.readyState === 1)
+    socket.send(JSON.stringify({ type: 'preheat', defaultAgent: changes.emaoDefaultAgent.newValue }));
+});
 chrome.runtime.onStartup.addListener(createMenus);
 chrome.runtime.onInstalled.addListener(createMenus);
 chrome.action.onClicked.addListener(openAgentSidebar);
@@ -272,7 +278,7 @@ async function evaluate(p, a) {
     if (!context) throw Error('FRAME_NOT_FOUND：无法证明脚本目标框架，请重新 snapshot。');
     const world = a.world || 'isolated';
     if (!['isolated','main'].includes(world)) throw Error('INVALID_WORLD');
-    const id = world === 'main' ? context.id : (await cdp(p.tabId, 'Page.createIsolatedWorld', { frameId: context.auxData.frameId, worldName: 'Emao Browser automation' })).executionContextId;
+    const id = world === 'main' ? context.id : (await cdp(p.tabId, 'Page.createIsolatedWorld', { frameId: context.auxData.frameId, worldName: 'Mori automation' })).executionContextId;
     const r = await cdp(p.tabId, 'Runtime.evaluate', { contextId: id, expression: `(async()=>{const v=(${a.script});return typeof v==='function'?await v():await v;})()`, returnByValue: true, awaitPromise: true, userGesture: true });
     if (r.exceptionDetails) throw Error(`EVALUATION_FAILED：${r.exceptionDetails.exception?.description || r.exceptionDetails.text}；脚本可能已有副作用，禁止自动重放。`);
     return { result: r.result?.value ?? null, world, frameId };

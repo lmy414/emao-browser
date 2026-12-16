@@ -1,18 +1,18 @@
 {
   "name": "@emaostudio/browser",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "private": true,
   "type": "module",
   "author": "Mirror (Emao Studio)",
   "license": "MIT",
-  "description": "Browser agent sidebar, shared ACP sessions and MCP automation for Chromium, Firefox and Camoufox",
-  "homepage": "https://github.com/lmy414/emao-browser#readme",
+  "description": "Mori — AI Browser Workspace & Automation Bridge. Chat with local ACP agents or control your existing Chrome, Edge, Firefox or Camoufox browser via MCP.",
+  "homepage": "https://github.com/lmy414/mori#readme",
   "repository": {
     "type": "git",
-    "url": "https://github.com/lmy414/emao-browser.git"
+    "url": "https://github.com/lmy414/mori.git"
   },
   "bugs": {
-    "url": "https://github.com/lmy414/emao-browser/issues"
+    "url": "https://github.com/lmy414/mori/issues"
   },
   "keywords": [
     "browser-automation",
@@ -25,6 +25,8 @@
     "webextension"
   ],
   "bin": {
+    "mori": "./bin/emao-browser.mjs",
+    "mori-mcp": "./bin/mcp-server.mjs",
     "emao-browser": "./bin/emao-browser.mjs",
     "emao-browser-mcp": "./bin/mcp-server.mjs"
   },
@@ -66,8 +68,10 @@
   },
   "dependencies": {
     "@agentclientprotocol/sdk": "2.15.0",
+    "@medv/finder": "4.0.2",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "dom-accessibility-api": "0.7.1",
+    "extract-zip": "2.0.1",
     "highlight.js": "11.12.0",
     "marked": "18.4.1",
     "ws": "8.22.0",

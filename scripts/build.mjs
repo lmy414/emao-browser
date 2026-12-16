@@ -29,7 +29,8 @@ for (const name of licenses) {
 await build({ ...browserBundle, entryPoints: [require.resolve('dom-accessibility-api')], format: 'iife',
   globalName: 'EmaoA11y', outfile: path.join(chromium, 'vendor/accessibility.js'), legalComments: 'inline' });
 await fs.copyFile(path.join(ROOT, 'node_modules/dom-accessibility-api/LICENSE.md'), path.join(chromium, 'vendor/dom-accessibility-api-LICENSE.md'));
-for (const name of ['page-tools.js', 'overlay.js']) {
+await fs.copyFile(path.join(ROOT, 'node_modules/@medv/finder/LICENSE'), path.join(chromium, 'vendor/finder-LICENSE.txt'));
+for (const name of ['page-tools.js', 'overlay.js', 'picker.js']) {
   await build({ ...browserBundle, entryPoints: [path.join(shared, name)], format: 'iife', outfile: path.join(chromium, name) });
 }
 const extensionTools = { ...browserBundle, entryPoints: [path.join(shared, 'extension-tools.js')] };
@@ -37,8 +38,8 @@ await build({ ...extensionTools, format: 'esm', outfile: path.join(chromium, 'ex
 const geckoTools = (await build({ ...extensionTools, format: 'iife', globalName: 'EmaoExtensionTools', write: false })).outputFiles[0].contents;
 
 const variants = {
-  firefox: { title: manifest.name, description: '连接本机 Emao Browser 服务，在指定浏览器容器内执行自动化操作。' },
-  camoufox: { title: `${manifest.name} — Camoufox`, description: '连接本机 Emao Browser 服务，在指定 Camoufox 身份内执行浏览器操作。' },
+  firefox: { title: manifest.name, description: manifest.description },
+  camoufox: { title: `${manifest.name} — Camoufox`, description: 'Mori 是 AI 浏览器工作区与自动化桥梁。在侧栏连接本地 ACP Agent，或让外部 Agent 通过 MCP 操作指定 Camoufox 身份下的网页。' },
 };
 for (const [target, { title, description }] of Object.entries(variants)) {
   const output = path.join(ROOT, 'adapters', target, 'extension');
@@ -46,7 +47,7 @@ for (const [target, { title, description }] of Object.entries(variants)) {
   for (const file of ['background.js', 'browser-tools.js', 'icon.svg']) {
     await fs.copyFile(path.join(gecko, file), path.join(output, file));
   }
-  for (const file of [...sharedAssets, 'LICENSE', 'panel.js', 'options.js', 'sidebar.js', 'page-tools.js', 'overlay.js',
+  for (const file of [...sharedAssets, 'LICENSE', 'panel.js', 'options.js', 'sidebar.js', 'page-tools.js', 'overlay.js', 'picker.js', 'vendor/finder-LICENSE.txt',
     'vendor/accessibility.js', 'vendor/dom-accessibility-api-LICENSE.md', ...licenses.map(name => `vendor/${name}-LICENSE.txt`)]) {
     await fs.copyFile(path.join(chromium, file), path.join(output, file));
   }

@@ -124,5 +124,23 @@ export function createTabGroups(api) {
     });
   }
 
-  return { supported, join, close };
+  function switchWorkspace({ windowId, storeId: identity, sessionId, title, previous, ids }) {
+    return serial(async () => {
+      const tabs = await api.tabs.query({ windowId });
+      for (const group of managed.values()) {
+        if (group.windowId !== windowId || group.cookieStoreId !== identity) continue;
+        const groupTabs = members(tabs, group.id);
+        if (!groupTabs.length || groupTabs.some(t => storeId(t) !== identity || t.pinned)) continue;
+        const current = group.key === JSON.stringify([windowId, identity, sessionId]);
+        const shared = groupTabs.some(t => ids.includes(t.id));
+        const leaving = previous.sessionId && previous.sessionId !== sessionId && group.key === JSON.stringify([windowId, identity, previous.sessionId]);
+        if (!current && !shared && !leaving) continue;
+        const collapsed = !current && !shared && !groupTabs.some(t => t.active || !previous.ids.includes(t.id));
+        const update = { collapsed };
+        if (current && title) update.title = title.slice(0, 28);
+        await api.tabGroups.update(group.id, update).catch(() => {});
+      }
+    });
+  }
+  return { supported, join, close, switchWorkspace };
 }

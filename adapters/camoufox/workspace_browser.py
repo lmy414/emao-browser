@@ -1,4 +1,4 @@
-"""One native Camoufox window with persistent Emao Browser identities.
+"""One native Camoufox window with persistent Mori identities.
 
 The chrome adapter registers native containers with Camoufox's fingerprint
 registry and resolves exact tabs for native input. Observations and normal DOM
