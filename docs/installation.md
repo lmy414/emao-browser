@@ -2,7 +2,7 @@
 
 # Mori 安装与配置指南
 
-本页介绍 0.4.0 预览版。先检查安装目录中 `package.json` 的 `version`。如果克隆的源码或下载的安装包仍为 0.3.1，请按 [v0.3.1 安装指南](https://github.com/lmy414/mori/blob/v0.3.1/docs/installation.md)操作。设置页的 MCP 连接器从 0.4.0 开始提供。
+本页适用于 [Mori v0.4.0](https://github.com/lmy414/mori/releases/tag/v0.4.0)。如果你继续使用 Emao Browser v0.3.1，请查看 [v0.3.1 安装指南](https://github.com/lmy414/mori/blob/v0.3.1/docs/installation.md)。设置页的 MCP 连接器从 0.4.0 开始提供。
 
 Mori 需要本机服务和浏览器扩展。两者装好后，就可以[连接侧栏 Agent](usage.md#选择-agent)或[让外部 MCP 客户端操作浏览器](mcp.md)。可以只用其中一种方式。
 
@@ -94,7 +94,7 @@ Firefox 扩展 ID 为 `browser@emaostudio.dev`。开启 Firefox 容器（Multi-A
 
 #### 方式一：安装已签名的 XPI
 
-1. 在 [GitHub Releases](https://github.com/lmy414/mori/releases) 查找与本机服务版本匹配、经 Mozilla 签名的 Firefox XPI。若当前源码版本还没有签名包，请按下节临时加载。
+1. 下载 [Mozilla 签名的 Firefox v0.4.0 扩展](https://github.com/lmy414/mori/releases/download/v0.4.0/mori-firefox-0.4.0-signed.xpi)。其他版本请在 [GitHub Releases](https://github.com/lmy414/mori/releases) 选择与本机服务版本匹配的 `-signed.xpi` 文件。
 2. 在 Firefox 打开 `about:addons`，点击右上角齿轮图标，选择“从文件安装附加组件”并选中该文件（或直接将 `.xpi` 文件拖入 Firefox 窗口）。
 
 #### 方式二：临时加载（本地开发调试）

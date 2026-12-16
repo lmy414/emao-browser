@@ -25,9 +25,9 @@
 
 ---
 
-Mori 支持 Windows 上的 Chrome、Edge、Firefox 和 Camoufox。使用已发布的 **v0.3.1** 时，请查看 [v0.3.1 安装指南](https://github.com/lmy414/mori/blob/v0.3.1/docs/installation.md)。
+Mori 支持 Windows 上的 Chrome、Edge、Firefox 和 Camoufox。从 Emao Browser 升级时，原有扩展 ID、设置和会话都会保留。
 
-**0.4.0 预览版** · [首次安装](docs/installation.md) · [从旧版升级](docs/installation.md#从旧版升级) · [配置 MCP](docs/mcp.md) · [接续会话](docs/agent-sessions.md)
+**[下载 v0.4.0](https://github.com/lmy414/mori/releases/tag/v0.4.0)** · [首次安装](docs/installation.md) · [从旧版升级](docs/installation.md#从旧版升级) · [配置 MCP](docs/mcp.md) · [接续会话](docs/agent-sessions.md)
 
 Mori 的侧栏和设置页基于 [Tone UI](https://github.com/realchendahuang/tonenote) 构建。官方组件样式、Vanilla 运行时和 Headless SDK 随扩展一起安装。[查看界面实现](docs/ui-design-spec.md) · [设置页截图](docs/assets/mori-settings.png)
 

@@ -25,9 +25,9 @@
 
 ---
 
-Mori works with Chrome, Edge, Firefox, and Camoufox on Windows. For the **v0.3.1 release**, use the [v0.3.1 installation guide](https://github.com/lmy414/mori/blob/v0.3.1/docs/en/installation.md).
+Mori works with Chrome, Edge, Firefox, and Camoufox on Windows. Existing Emao Browser installations keep their extension IDs, settings and conversations.
 
-**0.4.0 preview** · [Install](docs/en/installation.md) · [Upgrade](docs/en/installation.md#upgrade-an-existing-installation) · [Configure MCP](docs/en/mcp.md) · [Resume a session](docs/en/agent-sessions.md)
+**[Download v0.4.0](https://github.com/lmy414/mori/releases/tag/v0.4.0)** · [Install](docs/en/installation.md) · [Upgrade](docs/en/installation.md#upgrade-an-existing-installation) · [Configure MCP](docs/en/mcp.md) · [Resume a session](docs/en/agent-sessions.md)
 
 Mori’s sidebar and settings are built with [Tone UI](https://github.com/realchendahuang/tonenote). The official component styles, Vanilla runtime and Headless SDK ship with the extension. [How the UI works](docs/en/ui-design-spec.md) · [Settings screenshot](docs/assets/mori-settings.png)
 

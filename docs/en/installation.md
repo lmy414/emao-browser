@@ -2,7 +2,7 @@
 
 # Mori Installation & Setup
 
-This guide covers the 0.4.0 preview. Check `version` in `package.json` first. If your checkout or download is still on 0.3.1, follow the [v0.3.1 installation guide](https://github.com/lmy414/mori/blob/v0.3.1/docs/en/installation.md). The MCP connector in Settings requires 0.4.0 or later.
+This guide covers [Mori v0.4.0](https://github.com/lmy414/mori/releases/tag/v0.4.0). If you are staying on Emao Browser v0.3.1, follow the [v0.3.1 installation guide](https://github.com/lmy414/mori/blob/v0.3.1/docs/en/installation.md). The MCP connector in Settings requires 0.4.0 or later.
 
 Mori needs a local host and a browser extension. Once installed, you can [connect a sidebar agent](usage.md#shared-agent-conversations), [automate the browser from an external MCP client](mcp.md), or use both.
 
@@ -94,7 +94,7 @@ The Gecko extension ID is `browser@emaostudio.dev`. When Firefox Multi-Account C
 
 #### Option 1: Install a Mozilla-signed XPI
 
-1. Check [GitHub Releases](https://github.com/lmy414/mori/releases) for a Mozilla-signed Firefox XPI matching the host version. If the source version has no signed build yet, use the temporary installation below.
+1. Download the [Mozilla-signed Firefox extension for v0.4.0](https://github.com/lmy414/mori/releases/download/v0.4.0/mori-firefox-0.4.0-signed.xpi). For other versions, choose the `-signed.xpi` matching your host version on [GitHub Releases](https://github.com/lmy414/mori/releases).
 2. Open `about:addons` in Firefox, click the gear icon, and select **Install Add-on From File** (or drag the `.xpi` file into Firefox).
 
 #### Option 2: Temporary Loading (Local Development)
