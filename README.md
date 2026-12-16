@@ -1,19 +1,20 @@
 <p align="center">
-  <img src="adapters/chromium/extension/icon.svg" width="76" height="76" alt="Emao Browser" />
+  <img src="docs/assets/mori.svg" width="76" height="76" alt="Mori" />
 </p>
 
-<h1 align="center">Emao Browser</h1>
+<h1 align="center">Mori</h1>
 
 <p align="center">
-  A browser agent sidebar with shared ACP conversations and MCP automation for Chrome, Edge, Firefox, and Camoufox.
+  <strong>AI Browser Workspace &amp; Automation Bridge</strong><br>
+  Work with a local agent in the sidebar, or let an external MCP client operate the browser you already use.
 </p>
 
 <p align="center">
-  <a href="https://github.com/lmy414/emao-browser/releases/latest"><img src="https://img.shields.io/github/v/release/lmy414/emao-browser?color=3b5cf6&label=Release" alt="Release" /></a>
+  <a href="https://github.com/lmy414/mori/releases/latest"><img src="https://img.shields.io/github/v/release/lmy414/mori?color=3b5cf6&label=Release" alt="Release" /></a>
   <a href="docs/en/installation.md#firefox"><img src="https://img.shields.io/badge/Firefox-XPI-FF7139?logo=firefoxbrowser&logoColor=white" alt="Firefox XPI" /></a>
   <a href="docs/en/installation.md#chromium-chrome--edge"><img src="https://img.shields.io/badge/Chromium-Chrome%20%2F%20Edge-3b5cf6?logo=googlechrome&logoColor=white" alt="Chromium" /></a>
   <a href="docs/en/installation.md#camoufox"><img src="https://img.shields.io/badge/Camoufox-Multi--Identity-161823" alt="Camoufox" /></a>
-  <a href="docs/en/installation.md#connect-an-mcp-client"><img src="https://img.shields.io/badge/MCP-Stdio%20Server-176a3c" alt="MCP Server" /></a>
+  <a href="docs/en/mcp.md"><img src="https://img.shields.io/badge/MCP-Stdio%20Server-176a3c" alt="MCP Server" /></a>
   <img src="https://img.shields.io/badge/Node.js-%3E%3D22.19-339933?logo=nodedotjs&logoColor=white" alt="Node.js >= 22.19" />
 </p>
 
@@ -23,10 +24,21 @@
 
 ---
 
-Click the extension icon to open the sidebar, choose a local Agent Client Protocol (ACP) agent, and ask about the current page. Use `@` to add tabs or share only selected text. [Connect a local ACP client](docs/en/usage.md#shared-agent-conversations) to continue the same conversation. The standalone MCP (Model Context Protocol) server also works with clients that only need browser tools.
+Mori works with Chrome, Edge, Firefox, and Camoufox on Windows. For the **v0.3.1 release**, use the [v0.3.1 installation guide](https://github.com/lmy414/mori/blob/v0.3.1/docs/en/installation.md).
+
+**0.4.0 preview** · [Install](docs/en/installation.md) · [Upgrade](docs/en/installation.md#upgrade-an-existing-installation) · [Configure MCP](docs/en/mcp.md) · [Resume a session](docs/en/agent-sessions.md)
+
+| Goal | How to get started |
+| --- | --- |
+| Ask an agent about a page | Connect a local agent via the Agent Client Protocol (ACP) in the sidebar. Highlight text, pick an element, or add tabs with `@`. Reopen a conversation to restore linked tabs. |
+| Control the browser from an external agent | [Connect an MCP client](docs/en/mcp.md) to inspect signed-in pages, fill forms, and capture screenshots even when the sidebar is closed. |
+| Continue the same chat in a terminal and the sidebar | Connect a local ACP client to [Mori’s ACP proxy](docs/en/agent-sessions.md) and join the same session in the same working directory. MCP alone provides browser tools. |
 
 ## Key Features
 
+- **Page references**. Highlight a passage or pick an element. Hold Shift to select several. Preview references before sending. Agents with image support can also receive cropped screenshots when available.
+- **Conversation workspaces**. Search history by page title or URL. Reopening a conversation reuses matching tabs and opens missing pages. Mori attempts to discard eligible inactive tabs after 30 idle minutes.
+- **Local agents**. Connect Codex, Claude Code, OpenCode, or a custom ACP command in Settings. Mori starts the default agent and negotiates its capabilities when the browser connects to the local service.
 - **Unified multi-engine bridge**: One `emao_browser` tool and local protocol across Chromium (Chrome, Edge), Firefox, and Camoufox.
 - **Semantic snapshots and version checks**: Computes accessible roles, names, context, and states with `dom-accessibility-api`. Every action validates `pageId` and `revision` to avoid clicking stale elements or the wrong tab.
 - **Automatic tab grouping**: Newly opened tabs and first-interacted ungrouped tabs are grouped into the current session's `AI` group. Pinned tabs and existing user groups stay untouched. Firefox and Camoufox isolate groups per container identity.
@@ -38,15 +50,11 @@ Click the extension icon to open the sidebar, choose a local Agent Client Protoc
 ## Architecture
 
 ```text
-Sidebar and local ACP clients → Session service → Your agent
-                                                    ↓
-MCP clients / CLI / Agent browser tools
-        │  stdio (MCP) or HTTP POST /api/browser (Bearer Token)
-        ▼
-Local Broker (127.0.0.1, random port + 64-hex token)
-        ▲  WebSocket /ws/browser
-        │  Endpoint discovery via Native Messaging (com.emaostudio.browser)
-Chromium / Firefox / Camoufox Browser Extension
+Sidebar ─────────────────────┐
+Local ACP client → ACP proxy ┴→ Session service → Local agent
+
+External client or local agent → MCP server (stdio) ┐
+CLI ────────────────────────────────────────────────┴→ Local broker → Browser extension
 ```
 
 The broker binds strictly to `127.0.0.1`, authenticates every local HTTP and WebSocket request with a random token, validates `chrome-extension://` and `moz-extension://` origins, and serializes actions per browser identity.
@@ -61,14 +69,16 @@ The broker binds strictly to `127.0.0.1`, authenticates every local HTTP and Web
 
 ### 2. Install and Build
 
+These steps use the source checkout. If you already have `mori-host-0.4.0.tgz`, [install the host package](docs/en/installation.md#use-the-host-package) to skip the build.
+
 ```powershell
-git clone https://github.com/lmy414/emao-browser.git
-cd emao-browser
-npm install
+git clone https://github.com/lmy414/mori.git
+cd mori
+npm ci
 npm run build
 ```
 
-`npm run build` bundles shared popup, page-semantics, and overlay modules into `adapters/chromium/extension` and generates `adapters/firefox/extension` and `adapters/camoufox/extension`.
+`npm run build` bundles the sidebar, settings, picker and page scripts in `adapters/chromium/extension` and generates `adapters/firefox/extension` and `adapters/camoufox/extension`.
 
 ### 3. Register the Native Messaging Host
 
@@ -80,9 +90,9 @@ This registers `com.emaostudio.browser` under `HKCU` for Chrome, Edge, Chromium,
 
 ### 4. Load the Browser Extension
 
-- **Chrome / Edge**: Open `chrome://extensions` or `edge://extensions`, enable **Developer mode**, click **Load unpacked**, and select `adapters/chromium/extension` (or extract the Chromium `.zip` from [GitHub Releases](https://github.com/lmy414/emao-browser/releases/latest)).
-- **Firefox** release builds require a `-signed.xpi` from [GitHub Releases](https://github.com/lmy414/emao-browser/releases). See the [Installation Guide](docs/en/installation.md#firefox) for temporary development installs.
-- **Camoufox**: After installing Python dependencies, launch a workspace with `node bin/emao-browser.mjs camoufox workspace`; the extension loads automatically.
+- For **Chrome or Edge**, open `chrome://extensions` or `edge://extensions`, enable **Developer mode**, click **Load unpacked** and select `adapters/chromium/extension` from the same installation.
+- **Firefox** requires a Mozilla-signed XPI for persistent installation on the release channel. Check [Releases](https://github.com/lmy414/mori/releases) for a matching signed build or [temporarily load the source build](docs/en/installation.md#firefox).
+- **Camoufox** loads the extension automatically when you launch `node bin/emao-browser.mjs camoufox workspace` after [setting up Python and the engine](docs/en/installation.md#camoufox).
 
 ### 5. Verify and Connect an MCP Client
 
@@ -92,24 +102,32 @@ Check connected browsers:
 node bin/emao-browser.mjs status
 ```
 
-Add the following entry to any MCP client that supports `mcpServers`, replacing `<path-to-emao-browser>` with your local repository path:
+For sidebar chat, choose an agent under **设置 → Agent 管理**. To control the browser from an external client, open **设置 → 工具与审批 · MCP → MCP 连接器**. Choose your client's format, merge the configuration into its existing settings, and reconnect.
+
+For manual setup, replace `<path-to-mori>` with the absolute path to your checkout in this `mcpServers` example.
 
 ```json
 {
   "mcpServers": {
     "emao-browser": {
       "command": "node",
-      "args": ["<path-to-emao-browser>/bin/mcp-server.mjs"]
+      "args": ["<path-to-mori>/bin/mcp-server.mjs"]
     }
   }
 }
 ```
 
-Once connected, the client discovers the `emao_browser` tool and automatically starts or reuses the local broker on the first browser action.
+The client discovers the `emao_browser` tool. Keep the browser running with the extension enabled, close the sidebar, and try this prompt in your external agent.
+
+> Use Mori to list connected browsers. If there are several, ask me to choose one. Then list its open tabs with titles and URLs.
 
 ## Common CLI Commands
 
 ```powershell
+node bin/emao-browser.mjs agents list           # List ACP agents
+node bin/emao-browser.mjs sessions              # List known conversations
+node bin/emao-browser.mjs acp opencode          # Launch the ACP proxy for a local client
+node bin/emao-browser.mjs restart               # Restart the broker when idle
 node bin/emao-browser.mjs status                # Inspect broker and connected browsers
 node bin/emao-browser.mjs browsers              # List all connected browsers and identities
 node bin/emao-browser.mjs serve                 # Run the local broker in the foreground
@@ -118,13 +136,15 @@ node bin/emao-browser.mjs camoufox workspace    # Launch a Camoufox multi-identi
 node bin/emao-browser.mjs call '{"action":"browsers"}'
 ```
 
-Both the CLI and MCP server accept `--state-dir <dir>` or `EMAO_BROWSER_STATE_DIR` to override the default `~/.emaostudio/browser` state directory.
+After `npm link`, use `mori` in place of `node bin/emao-browser.mjs` and `mori-mcp` for the MCP server. The original `emao-browser` and `emao-browser-mcp` commands still work. Both the CLI and MCP server accept `--state-dir <dir>` or `EMAO_BROWSER_STATE_DIR` to override the default `~/.emaostudio/browser` state directory.
 
 ## Documentation
 
 | Document | Description |
 | --- | --- |
 | [Installation & Setup](docs/en/installation.md) | Native Messaging registration, Chrome/Edge/Firefox/Camoufox setup, environment variables, and MCP client config |
+| [MCP Connector](docs/en/mcp.md) | Claude Code, Cursor, Codex, OpenCode and VS Code setup, first call and troubleshooting |
+| [Sessions & Workspaces](docs/en/agent-sessions.md) | ACP proxy, session continuity, linked pages, idle tabs and task cleanup |
 | [Usage Guide](docs/en/usage.md) | `emao_browser` workflow, full action reference, semantic snapshots, tab groups, overlay settings, and spend guard |
 | [Local Protocol](docs/en/protocol.md) | Broker HTTP/WebSocket endpoints, Native Messaging handshake, identity isolation, cancellation, and pause rules |
 | [UI & Visual Design Spec](docs/en/ui-design-spec.md) | Sidebar, settings, theme tokens and synchronized pointer easing curves |
@@ -133,4 +153,4 @@ Both the CLI and MCP server accept `--state-dir <dir>` or `EMAO_BROWSER_STATE_DI
 
 ## License
 
-Emao Browser is available under the [MIT License](LICENSE).
+Mori is available under the [MIT License](LICENSE).

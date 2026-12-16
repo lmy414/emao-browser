@@ -1,8 +1,8 @@
 <p align="right"><strong>English</strong> · <a href="../usage.md">简体中文</a></p>
 
-# Usage Guide
+# Mori Usage Guide
 
-This guide covers the `emao_browser` MCP tool and `emao-browser` CLI: recommended workflow, full action reference, semantic snapshots, tab groups, visual overlay settings, spend confirmation, and engine capability differences.
+Start with [installation](installation.md) or [upgrade an existing checkout](installation.md#upgrade-an-existing-installation). For sidebar chat, [choose an agent](#shared-agent-conversations). For browser control from an external client, [copy the MCP configuration](mcp.md) and follow the workflow below.
 
 ## Recommended Workflow
 
@@ -21,38 +21,72 @@ Example tool call:
   "pageId": "<pageId>",
   "revision": 1,
   "ref": "<ref>",
-  "text": "Hello from Emao Browser"
+  "text": "Hello from Mori"
 }
 ```
 
-## Action Reference
+## Shared Agent Conversations
 
-### Shared Agent Conversations
+Sign in with your agent first. Click the Mori toolbar icon, open **设置 → Agent 管理** and choose **接入** for Codex or Claude Code. Search **Agent 市场** for other ACP agents. Confirming an installation downloads the adapter and tests the handshake. A successful handshake verifies protocol compatibility. Model authentication is a separate step.
 
-After updating, run `npm ci`, `npm run build`, then `node bin/emao-browser.mjs restart` once browser tasks have finished. Reload the extension and reconnect MCP clients.
+You can also use the CLI from the repository root.
 
 ```powershell
 node bin/emao-browser.mjs agents list
 node bin/emao-browser.mjs agents registry codex
 node bin/emao-browser.mjs agents install codex-acp
 node bin/emao-browser.mjs agents add my-agent C:\Tools\my-agent.exe acp
+node bin/emao-browser.mjs agents remove my-agent
 node bin/emao-browser.mjs sessions
+node bin/emao-browser.mjs sessions opencode
 node bin/emao-browser.mjs acp opencode
 ```
 
-Registry installation records a pinned npx command in `~/.emaostudio/browser/agents.json`. The first launch downloads the package. Use `agents add` for other distributions. Sign in through your agent first.
+For npm distributions, CLI installation records a pinned npx command in `~/.emaostudio/browser/agents.json`. The first launch downloads the package. Windows also supports ZIP and EXE distributions with a SHA-256 checksum. Use `agents add` for other local executables. Custom agent settings accept one argument per line and environment variables in `KEY=value` format.
 
-Click the extension icon to open the sidebar. Open Settings to register a local command, browse the ACP Registry or test the agent connection. A successful handshake does not verify model authentication. Sign in through the agent if needed.
+### Models and workspaces
 
-Choose the model, reasoning effort and mode below the composer. The first explicit connection loads available choices. Emao hides drafts until the first prompt, though the agent may record them earlier. Changes to the model keep the conversation and can reset the effort level. Switching agents or directories creates a new conversation with an optional copy of the previous questions and answers. Search, rename, pin and archive conversations in History. These labels are local to Emao.
+When the extension connects, Mori tries to start the default agent and negotiate its capabilities. Select the agent and working directory in the footer. Use `@` to add a page and ask for a summary to check the first turn.
+
+Choose the model, reasoning effort and mode below the composer. The first explicit connection loads available choices. Mori hides drafts until the first prompt, though the agent may record them earlier. Changes to the model keep the conversation and can reset the effort level. Switching agents or directories creates a new conversation with an optional copy of the previous questions and answers. Search, rename, pin and archive conversations in History. These labels are local to Mori.
+
+Search **会话** by title, URL, agent or working directory. Opening a conversation reuses matching tabs in the same window and container and opens missing pages. Click the page count to locate a reference or choose **取消关联** to unlink a page. See [Sessions and Workspaces](agent-sessions.md) for local history, removal and tab recovery.
+
+### References and approvals
+
+With the sidebar open and sharing enabled, highlight a passage to quote it. Disable automatic quotes under **对话与外观**. Click **选元素** to pick a component. Hold Shift for multiple selections and press Esc to exit. Preview or remove references before sending. Each message accepts up to 12 references.
+
+An element reference includes text, role, position and a selector. Agents with image support can receive a crop of the visible element. Mori skips the crop for sensitive selections. A tab switch, scroll or resize during capture can also prevent a crop.
 
 Use `@` to change the selected tabs and click their titles for a preview. Sending a message reads each selected page's title, URL and up to 12,000 characters of visible text or selected text. The plus button adds text files, images and screenshots. Image input requires agent support. Your agent may forward content to its model provider.
 
 Expand tool steps to inspect arguments and results. You can copy Markdown replies or individual code blocks. Queue one follow-up while a turn runs. Closing the sidebar discards unsent drafts and queued text. Stop cancels the current turn. Taking over a task suspends its browser actions. Right-click the extension icon to pause all automation in this browser.
 
+### Connect a local ACP client
+
 Configure your local ACP client to launch `node` with the absolute path to `bin/emao-browser.mjs`, `acp` and the agent ID. Use the same working directory and select the same conversation in both clients. Append a session ID from `sessions` to attach clients that only support creating a session. Closing the sidebar leaves the agent running. Pending approvals can be handled from either entry point.
 
 Independent agents may require releasing a writer lock before resuming. MCP alone provides browser tasks without chat history. Agents that ignore ACP-supplied MCP servers need their own browser tool configuration.
+
+## Batches and working tabs
+
+Use `batch` for 1 to 20 steps on one browser. A stable `taskId` links multiple calls. This example opens a working page, waits for a heading and reads the result.
+
+```json
+{
+  "action": "batch",
+  "taskId": "read",
+  "steps": [
+    {"action":"open", "url":"https://example.org/"},
+    {"action":"wait", "selector":"h1", "timeout":5000},
+    {"action":"snapshot"}
+  ]
+}
+```
+
+Steps inherit the current `pageId` and known `revision`. On failure or confirmation, inspect `completed`, `stopped` and `observation`. After approval, retry only the pending click and submit the remaining steps separately. Finish with `task_end` and list result pages in `keepPageIds`.
+
+## Action Reference
 
 ### Discovery & Session Binding
 
@@ -148,6 +182,7 @@ Open Settings from the sidebar, then choose Browser Automation. The extension sa
 | Auto tab grouping | Group new tabs and first-interacted ungrouped tabs into a session group | On |
 | Prefer reusing task pages | Turn off to open fresh working pages up to the three-page task limit | On |
 | Idle cleanup | Reclaim abandoned temporary pages after 5, 15, 30 or 60 idle minutes | 15 minutes |
+| Inactive workspace tabs | Discard eligible background pages while keeping tabs. Choose 15, 30 or 60 minutes, or disable | 30 minutes |
 | Default new tab mode | Open new tabs in the background or foreground | Background |
 | Virtual pointer & trail | Render the pointer, motion trail, and target highlight on active tabs | On (Chromium / Firefox), Off (Camoufox) |
 | Hide overlay on screenshot | Temporarily hide the overlay while taking screenshots | On |

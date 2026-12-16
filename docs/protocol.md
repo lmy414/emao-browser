@@ -1,38 +1,55 @@
 <p align="right"><a href="en/protocol.md">English</a> · <strong>简体中文</strong></p>
 
-# 本地通信协议
+# Mori 本地通信协议
 
-本页描述 Emao Browser 本机 Broker、浏览器扩展、Native Messaging 宿主和客户端之间的通信协议与安全边界。
+侧栏和 ACP 代理通过 `/ws/agent` 连接会话服务。独立的 [MCP 服务](mcp.md)通过标准输入输出接收工具调用，再向 `/api/browser` 发起 HTTP 请求。浏览器扩展通过 `/ws/browser` 执行动作。`/ws/agent` 和 `/api/browser` 都是 Mori 内部接口。
 
 ## 连接与鉴权
 
 ### 端点发现
 
-浏览器扩展通过 Native Messaging 宿主 `com.emaostudio.browser` 发送 `{"action": "endpoint"}`。宿主调用 `ensureBroker()` 复用或启动 Broker，并返回监听端口和 64 位十六进制随机令牌。
+浏览器扩展向 Native Messaging 宿主 `com.emaostudio.browser` 发送 `{"action":"endpoint"}`。宿主调用 `ensureBroker()` 复用或启动 Broker，返回监听端口和 64 个十六进制字符组成的随机令牌。
 
 连接信息写入 `~/.emaostudio/browser/endpoint.json`，可通过环境变量 `EMAO_BROWSER_STATE_DIR` 或命令行参数 `--state-dir` 覆盖状态目录。
 
+设置页另用 `{"action":"manage_agents","operation":"mcpConfig"}` 获取启动配置。成功响应包含 `ok`、`command` 和 `args`。命令是当前 Node.js 的绝对路径，参数依次为 MCP 脚本的绝对路径、`--state-dir` 和状态目录。复制的配置不包含 Broker 令牌或 Agent 环境变量。
+
 ### 通道定义
 
-Broker 只监听 `127.0.0.1`，所有 HTTP 与 WebSocket 通道都需要 Bearer 令牌或查询参数令牌校验，并限制 Origin 只能为空、`chrome-extension://[a-p]{32}` 或 `moz-extension://[a-f0-9-]+`：
+Broker 只监听 `127.0.0.1`。HTTP 请求使用 `Authorization: Bearer <token>`，WebSocket 握手使用 `token` 查询参数。`Origin` 允许为空，或匹配 `chrome-extension://[a-p]{32}`、`moz-extension://[a-f0-9-]+`。
 
 | 通道 | 方法 / 协议 | 用途 |
 | --- | --- | --- |
-| `/health` | `GET` | 返回 `service: "emao-browser"`、`protocolVersion: 1`、`pid`、`features`、`clients` 和 `pendingRequests` |
-| `/api/browser` | `POST` | MCP 服务端和 CLI 提交浏览器动作 |
-| `/shutdown` | `POST` | 优雅关闭本机 Broker |
+| `/health` | `GET` | 返回 `service: "emao-browser"`、`protocolVersion: 1`、`agentProtocol: 1`、`pid`、`features`、`clients`、`pendingRequests` 和 `busy` |
+| `/api/browser` | `POST` | MCP 服务端和 CLI 提交 JSON 动作，请求体上限为 24 MiB |
+| `/shutdown` | `POST` | 关闭本机 Broker |
 | `/ws/browser?token=<token>` | `WebSocket` | 浏览器扩展建立长连接，接收指令并返回回执 |
 | `/ws/client?token=<token>` | `WebSocket` | 本机客户端订阅在线浏览器清单，实时接收 `inventory` 推送 |
+| `/ws/agent?token=<token>` | `WebSocket` | 侧栏和 ACP 代理管理会话、提交消息、接收更新和处理审批 |
+
+### 会话通道
+
+请求包含字符串 `id`、`method` 和可选的 `params`。例如，`{"id":"s1","method":"sessions","params":{}}` 查询本地会话。响应带有相同的 `id` 和 `result` 或 `error`。主动推送的消息使用 `{"event":{...}}`，事件类型包括 `update`、`state`、`permission`、`resolved` 和 `metadata`。
+
+`new` 或 `join` 成功后，连接订阅返回的 `sessionId`。带扩展来源的连接每次只订阅一个会话，不能通过 `mcpServers` 指定本机命令。`prompt`、`cancel`、`permission`、`config` 和 `mode` 需要先订阅会话。`detach` 只取消订阅。`preview` 可读取本地缓存，`organize` 管理标题、置顶、归档和本地删除。`pages` 查询关联页面，`task` 接受 `task_keep`、`task_pause` 和 `task_cleanup`。
+
+### 会话与任务标识
+
+MCP 服务优先读取 `EMAO_AGENT_SESSION_ID`，其次读取调用元数据 `_meta["ai.opencode/sessionID"]`，最后使用进程启动时生成的 UUID。`bind` 和 `unbind` 按这个标识管理默认浏览器。同一进程缺少会话元数据时，多个对话会共用默认绑定。已关联浏览器身份的 ACP 会话不能通过传入其他 `browserId` 切换身份。
+
+任务由 `browserId`、`sessionId` 和 `taskId` 共同确定。省略 `taskId` 时使用 `default`。一次 `batch` 在同一队列内运行 1 至 20 个步骤。步骤不能嵌套批量请求或覆盖会话和浏览器。失败和确认处理见[批量操作与标签页](usage.md#批量操作与标签页)。
 
 ### 浏览器注册（`hello`）
 
-扩展连上 `/ws/browser` 后先发送 `hello` 帧：
+扩展须在连接后 5 秒内发送 `hello`。注册成功后，Broker 返回 `ready`。设置 `preheat: true` 可以请求预先连接默认 Agent。更换默认 Agent 后，扩展可单独发送 `preheat` 帧。下面是简化的注册请求。
 
 ```json
 {
   "type": "hello",
   "browserId": "chromium:<持久化实例UUID>",
   "name": "Edge",
+  "preheat": true,
+  "defaultAgent": "opencode",
   "capabilities": ["list_pages", "snapshot", "fill"],
   "state": {
     "identity": "default",
@@ -45,7 +62,7 @@ Broker 只监听 `127.0.0.1`，所有 HTTP 与 WebSocket 通道都需要 Bearer 
 
 - Chromium：`chromium:<实例UUID>`
 - Firefox：`firefox:<实例UUID>:<身份ID>`
-- Camoufox：`camoufox:<工作区ID>:<身份ID>`
+- Camoufox：`camoufox:<扩展实例UUID>:<身份ID>`
 
 Firefox 默认身份为 `default`（对应 `firefox-default` 存储）。开启容器后，扩展通过 `contextualIdentities.query` 自动发现每个容器（例如 `firefox-container-5`），为每个身份建立独立连接。跨身份访问其他容器的 `pageId` 会返回 `IDENTITY_MISMATCH`。
 
@@ -103,7 +120,7 @@ Broker 为每个 `browserId` 维护独立的串行队列，保证同一浏览器
 | `overlay` | boolean | 覆盖本次操作的覆层开关，默认遵循扩展设置（Chromium 和 Firefox 开启，Camoufox 关闭） |
 | `showOverlay` | boolean | 覆盖本次 `screenshot` 的覆层显隐，默认遵循扩展设置（隐藏） |
 
-自动分组按窗口、容器（`cookieStoreId`）和 `sessionId` 隔离。固定页、用户已有分组和纯读取动作不会被重新分组。`status.settings` 返回全部 8 项扩展设置，`status.features` 返回 `tabGroups`、`overlay` 和 `nativeInput` 能力标识。
+自动分组按窗口、容器（`cookieStoreId`）和 `sessionId` 隔离。固定页、用户已有分组和纯读取动作不会触发重新分组。指定 `browserId` 调用 `status` 时，`settings` 包含 `reuseTaskPage` 和 `taskIdleMinutes` 等自动化设置，`features` 报告浏览器能力。扩展单独保存工作区休眠时间 `workspaceIdle`。
 
 ## 文件、剪贴板与花费门禁
 
@@ -116,7 +133,7 @@ Broker 为每个 `browserId` 维护独立的串行队列，保证同一浏览器
 
 暂停状态持久化保存在浏览器扩展的 `storage.local` 中，断线重连后不会自动解除暂停。可通过以下方式触发暂停：
 
-- 扩展工具栏弹窗的“暂停网页操作”按钮。
+- 扩展图标右键菜单或设置页中的“暂停网页操作”。
 - 页面悬浮状态条上的“暂停”按钮（同时取消正在进行的动作）。
 - Chromium 关闭顶部调试提示条时自动触发暂停。
 - 本机 CLI 调用 `setPaused` 管理动作。

@@ -1,32 +1,41 @@
 <p align="right"><strong>English</strong> · <a href="../development.md">简体中文</a></p>
 
-# Development, Testing & Release
+# Mori Development, Testing & Release
 
-This guide covers repository structure, extension builds, regression tests, packaging, Firefox AMO signing, and troubleshooting.
+Follow the [installation guide](installation.md) to prepare Windows, Node.js 22.19.0 or later and a browser. Run commands from the repository root. Sidebar ACP sessions and the independent stdio MCP server share the [local broker](protocol.md).
 
 ## Repository Layout
 
 ```text
-emao-browser/
+mori/
 ├── bin/
-│   ├── emao-browser.mjs        # CLI entry point (status, browsers, serve, mcp, camoufox, call)
+│   ├── emao-browser.mjs        # mori CLI including agents, sessions, acp, mcp and restart
 │   ├── mcp-server.mjs          # Standard stdio MCP server (@modelcontextprotocol/sdk + zod)
-│   └── native-host.mjs         # Native Messaging host (endpoint discovery & system clipboard)
+│   └── native-host.mjs         # Endpoint discovery, agent management, MCP launch details and clipboard
 ├── lib/
 │   ├── broker.mjs              # Local HTTP/WebSocket broker, FIFO queues, and routing
+│   ├── acp-agent.mjs           # Local agent connection through the ACP SDK
+│   ├── acp-proxy.mjs           # Stdio ACP proxy for external clients
+│   ├── agent-channel.mjs       # Shared sidebar and proxy session channel
+│   ├── agent-sessions.mjs      # Session index, text cache, prompt queue and permissions
+│   ├── agent-warmup.mjs        # Default agent connection and retry policy
+│   ├── agent-registry.mjs      # Discovery, registry queries and installation
+│   ├── manage-agents.mjs       # Native settings requests including mcpConfig
+│   ├── batch.mjs               # Sequential actions and stop conditions
 │   ├── client.mjs              # Broker discovery, auto-launch, and HTTP client
 │   ├── connection.mjs          # /ws/client inventory subscriber with reconnect
 │   ├── files.mjs               # File validation, MIME detection, and no-overwrite writes
 │   ├── paths.mjs               # State directory and environment variable resolution
 │   └── spend-guard.mjs         # Spend keyword detection and 60 s single-use confirmId store
 ├── adapters/
-│   ├── shared/                 # Shared source (settings, popup UI, tab groups, page semantics, overlay)
+│   ├── shared/                 # Sidebar, settings, picker, workspaces, task tabs and overlay
 │   ├── chromium/extension/     # Chromium MV3 extension source and built assets
 │   ├── gecko/extension/        # Shared Gecko MV2 core for Firefox and Camoufox
 │   └── camoufox/               # Camoufox Python companion (containers, fingerprints, Marionette input)
 ├── scripts/
 │   ├── build.mjs               # esbuild bundler generating Firefox and Camoufox extension directories
 │   ├── install-native.ps1      # Windows Native Messaging registration and local runtime config
+│   ├── sign-firefox.mjs        # AMO source archive, build notes and signing submission
 │   └── package.mjs             # web-ext lint/build, npm pack, and SHA-256 manifest generator
 ├── tests/                      # Unit tests, startup checks, and real-browser regressions
 └── docs/                       # Bilingual documentation (docs/ and docs/en/)
@@ -37,18 +46,22 @@ emao-browser/
 ## Build & Lint
 
 ```powershell
+npm ci             # First install or after lockfile changes
 npm run build      # Bundle shared scripts and generate all three extension targets
 npm run lint:ext   # Validate Firefox and Camoufox extensions with web-ext
 ```
 
-`lint:ext` requires 0 errors. Two minimum-version notices for `tabGroups` (introduced in Firefox 139 while `strict_min_version` is `128.0`) are expected.
+Rebuild and reload after editing `sidebar-picker.js` or `picker.js`. `sidebar-workspace.js` saves and restores pages, `workspace-tabs.js` handles grouping and discard, and `task-tabs.js` manages temporary tab cleanup. After host changes, wait for tasks to finish, run `node bin/emao-browser.mjs restart` and reconnect clients.
+
+`lint:ext` requires zero errors for both Gecko targets. The 0.4.0 checks also report minimum-version notices for `tabGroups` and warnings about `data_collection_permissions` compatibility and dynamic `innerHTML` assignment. Review the reported source locations when investigating warnings.
 
 ## Test Suite
 
 ```powershell
-npm test               # Broker, inventory client, tab groups, settings, cursor curve, and stdio MCP unit tests
+npm test               # ACP proxy, sessions, registry, MCP, batches, task tabs and workspaces
 npm run test:startup   # Cold MCP startup, broker recovery, and subscription cleanup
-npm run test:chromium  # Real Chrome / Edge extension regression including native popup layout checks
+npm run test:opencode  # Requires OpenCode on PATH and uses a local model fixture for ACP sessions
+npm run test:chromium  # Chrome or Edge sidebar, picker, settings, workspace and page actions
 npm run test:firefox   # Real Firefox multi-container, tab groups, overlay, and clipboard regression
 npm run test:camoufox  # Real Camoufox multi-identity fingerprints, Draft.js/React input, and persistence regression
 ```
@@ -70,13 +83,13 @@ npm run package
 
 `scripts/package.mjs` runs `build`, `web-ext lint`, extension packaging, and `npm pack`, producing under `dist/`:
 
-- `emao-browser-chromium-<version>.zip`
-- `emao-browser-firefox-<version>.xpi` (unsigned)
-- `emao-browser-camoufox-<version>.xpi` (unsigned)
-- `emaostudio-browser-<version>.tgz`
+- `mori-chromium-<version>.zip`
+- `mori-firefox-<version>.xpi` (unsigned)
+- `mori-camoufox-<version>.xpi` (unsigned)
+- `mori-host-<version>.tgz`
 - `sha256.json`
 
-The packaging step verifies that no `.state/`, `.profiles/`, tokens, or private runtime files enter the tarball.
+Packaging checks for all three extension manifests and rejects `.state/`, `.profiles/`, `native-runtime.json` and `node_modules/` in the npm archive. The host package includes both READMEs and `docs/`. Inspect the file list with `tar -tf dist/mori-host-0.4.0.tgz` before release.
 
 ### Signing for Release Firefox
 
@@ -84,7 +97,7 @@ To install persistently on standard release Firefox, sign the unlisted XPI throu
 
 1. Create API credentials on the [AMO API Keys page](https://addons.mozilla.org/developers/addon/api/key/) and accept the AMO distribution agreement.
 2. Export `WEB_EXT_API_KEY` and `WEB_EXT_API_SECRET` in your current shell.
-3. Bump `version` in `package.json`, then run:
+3. Synchronize versions in `package.json`, the lockfile and the Chromium and Gecko source manifests. Run `amo:prepare` for local inspection. Run `sign:firefox` when ready to submit.
 
 ```powershell
 npm run amo:prepare   # Build unsigned XPI and reproducible AMO source archive
@@ -93,7 +106,7 @@ npm run sign:firefox  # Submit to the unlisted channel with source archive attac
 
 To submit to the public store, run `npm run sign:firefox -- --channel=listed`. Credentials can also be placed in the git-ignored local file `.state/amo.json`.
 
-Signed XPI artifacts download to `dist/signed/`. If review requests readable source code, include `--upload-source-code <archive>`. Firefox and Camoufox share the extension ID `browser@emaostudio.dev`, so each submission requires a unique version number.
+`amo:prepare` includes `AMO_BUILD.md` in `dist/mori-firefox-source-<version>.zip`. `sign:firefox` uploads that archive by default. Signed XPI artifacts download to `dist/signed/`. Firefox and Camoufox share the extension ID `browser@emaostudio.dev`, so each submission requires a unique version number.
 
 ## Troubleshooting
 

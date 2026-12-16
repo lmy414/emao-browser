@@ -1,8 +1,8 @@
 <p align="right"><strong>English</strong> · <a href="../protocol.md">简体中文</a></p>
 
-# Local Protocol
+# Mori Local Protocol
 
-This document specifies the local communication protocol and security boundaries between the Emao Browser broker, browser extensions, Native Messaging host, and local clients.
+The sidebar and ACP proxy connect to the session service over `/ws/agent`. The independent [MCP server](mcp.md) receives tool calls over stdio and submits HTTP requests to `/api/browser`. Browser extensions execute actions over `/ws/browser`. Both `/ws/agent` and `/api/browser` are internal Mori interfaces.
 
 ## Connection & Authentication
 
@@ -12,27 +12,44 @@ Browser extensions send `{"action": "endpoint"}` to the Native Messaging host `c
 
 Endpoint metadata is stored in `~/.emaostudio/browser/endpoint.json`. Override the state directory with `EMAO_BROWSER_STATE_DIR` or `--state-dir`.
 
+Settings sends `{"action":"manage_agents","operation":"mcpConfig"}` to obtain launch information. A successful reply includes `ok`, `command` and `args`. The command is the absolute path to the running Node.js executable. Arguments are the absolute MCP script path, `--state-dir` and the state directory. The copied configuration excludes the broker token and agent environment variables.
+
 ### Endpoints
 
-The broker listens only on `127.0.0.1`. Every HTTP and WebSocket request requires a valid token, and `Origin` must be empty, `chrome-extension://[a-p]{32}`, or `moz-extension://[a-f0-9-]+`:
+The broker listens only on `127.0.0.1`. HTTP requires `Authorization: Bearer <token>`. WebSocket handshakes use the `token` query parameter. `Origin` must be empty or match `chrome-extension://[a-p]{32}` or `moz-extension://[a-f0-9-]+`.
 
 | Path | Method / Protocol | Purpose |
 | --- | --- | --- |
-| `/health` | `GET` | Returns `service: "emao-browser"`, `protocolVersion: 1`, `pid`, `features`, `clients`, and `pendingRequests` |
-| `/api/browser` | `POST` | Executes browser actions for MCP servers and CLI calls |
+| `/health` | `GET` | Returns `service: "emao-browser"`, `protocolVersion: 1`, `agentProtocol: 1`, `pid`, `features`, `clients`, `pendingRequests` and `busy` |
+| `/api/browser` | `POST` | Accepts JSON browser actions from MCP and CLI clients, up to 24 MiB per request |
 | `/shutdown` | `POST` | Gracefully shuts down the local broker |
 | `/ws/browser?token=<token>` | `WebSocket` | Persistent browser extension channel receiving commands and sending results |
 | `/ws/client?token=<token>` | `WebSocket` | Inventory subscription channel pushing `inventory` updates on connect, disconnect, pause, or rename |
+| `/ws/agent?token=<token>` | `WebSocket` | Sidebar and ACP proxy channel for sessions, prompts, updates and permissions |
+
+### Session channel
+
+Requests carry a string `id`, a string `method` and optional `params`. For example, `{"id":"s1","method":"sessions","params":{}}` lists local sessions. A reply contains the same `id` and either `result` or `error`. Push messages wrap an `event` whose type is `update`, `state`, `permission`, `resolved` or `metadata`.
+
+Successful `new` and `join` requests subscribe the connection to the returned `sessionId`. Extension connections subscribe to one session at a time and cannot supply local commands through `mcpServers`. The methods `prompt`, `cancel`, `permission`, `config` and `mode` require a subscription. `detach` removes the subscription. Use `preview` for cached history and `organize` for titles, pins, archives and local removal. `pages` lists associated pages. `task` accepts `task_keep`, `task_pause` and `task_cleanup`.
+
+### Session and task identifiers
+
+The MCP server uses `EMAO_AGENT_SESSION_ID` first, then `_meta["ai.opencode/sessionID"]`, then a UUID generated at process startup. `bind` and `unbind` use this ID to manage the default browser. Conversations sharing one process without session metadata share a binding. An ACP session tied to one browser identity cannot switch identities by passing another `browserId`.
+
+Tasks are scoped by `browserId`, `sessionId` and `taskId`. An omitted `taskId` defaults to `default`. A `batch` runs 1 to 20 steps in the same queue. Steps cannot nest batches or override the session or browser. See [Batches and working tabs](usage.md#batches-and-working-tabs) for failures and confirmations.
 
 ### Browser Registration (`hello`)
 
-After opening `/ws/browser`, each extension connection sends a `hello` frame:
+The extension sends `hello` within five seconds of connecting. The broker replies with `ready` on registration. Setting `preheat: true` requests a connection to the default agent. The extension can send a separate `preheat` frame when the default changes. This is a shortened registration example.
 
 ```json
 {
   "type": "hello",
   "browserId": "chromium:<persistent-instance-uuid>",
   "name": "Edge",
+  "preheat": true,
+  "defaultAgent": "opencode",
   "capabilities": ["list_pages", "snapshot", "fill"],
   "state": {
     "identity": "default",
@@ -45,7 +62,7 @@ After opening `/ws/browser`, each extension connection sends a `hello` frame:
 
 - Chromium: `chromium:<instance-uuid>`
 - Firefox: `firefox:<instance-uuid>:<identity-id>`
-- Camoufox: `camoufox:<workspace-id>:<identity-id>`
+- Camoufox: `camoufox:<extension-instance-uuid>:<identity-id>`
 
 Firefox registers a `default` identity (`firefox-default`) plus every container discovered via `contextualIdentities.query` (such as `firefox-container-5`). Each identity maintains its own WebSocket connection; accessing a `pageId` from another container returns `IDENTITY_MISMATCH`.
 
@@ -103,7 +120,7 @@ Reliability guarantees:
 | `overlay` | boolean | Overrides visual overlay for the call (default: enabled on Chromium/Firefox, disabled on Camoufox) |
 | `showOverlay` | boolean | Overrides overlay hiding during `screenshot` (default: hidden) |
 
-Automatic tab groups are scoped by window, `cookieStoreId`, and `sessionId`. Pinned tabs, existing user groups, and read-only actions are never regrouped. `status.settings` reports all 8 live extension settings; `status.features` reports `tabGroups`, `overlay`, and `nativeInput`.
+Automatic tab groups are scoped by window, `cookieStoreId` and `sessionId`. Pinned tabs, existing user groups and read-only actions do not trigger regrouping. With a `browserId`, `status` returns automation settings including `reuseTaskPage` and `taskIdleMinutes`, plus browser capabilities in `features`. The extension stores the workspace discard interval `workspaceIdle` separately.
 
 ## Files, Clipboard & Spend Guard
 
@@ -116,7 +133,7 @@ Automatic tab groups are scoped by window, `cookieStoreId`, and `sessionId`. Pin
 
 Pause state persists in `storage.local` and is not cleared on reconnect. Pause can be triggered by:
 
-- Clicking **Pause** in the toolbar popup.
+- Choosing **暂停网页操作** from the extension context menu or Settings.
 - Clicking **Pause** on the in-page presence bar (also cancels the active action).
 - Dismissing Chromium's debugger info bar.
 - Calling `setPaused` via the local CLI.

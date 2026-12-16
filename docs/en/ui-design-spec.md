@@ -1,8 +1,8 @@
 <p align="right"><strong>English</strong> · <a href="../ui-design-spec.md">简体中文</a></p>
 
-# Extension UI & Visual Design Spec
+# Mori Extension UI & Visual Design Spec
 
-The Emao Browser toolbar popup, in-page virtual pointer, and floating presence bar share one visual system across Chromium, Firefox, and Camoufox, built around high-contrast neutral surfaces and cobalt blue (`#3b5cf6` / `#98aaff`) accents.
+The native sidebar is Mori’s primary interface. Chrome, Edge, Firefox and Camoufox share the sidebar, settings, page picker and overlay. The toolbar icon uses a white M with a blue square at the lower right on a dark rounded background. The build copies `adapters/gecko/extension/icon.svg`. Update Chromium’s 128 × 128 px `icon.png` separately.
 
 ## 1. Theme & Design Tokens
 
@@ -35,7 +35,26 @@ The toolbar icon opens the native sidebar. History, new chat and settings are in
 
 Messages default to 14 px, adjustable from 13 to 18 px. Tables and code blocks scroll independently. Tool groups expand during execution and collapse when complete. Failed and pending approval steps stay visible.
 
-Settings opens in a new tab with six sections. Navigation shifts from the left to the top on narrow screens. Browser automation includes task page reuse and idle cleanup preferences.
+### References and linked pages
+
+Selected pages and pending references appear above the composer. **选元素** uses `aria-pressed` to indicate selection mode. Click once to select and exit, hold Shift to select several items or press Esc to exit. Each reference shows text, an element name or a cropped thumbnail when available. Users can preview and remove each item.
+
+The page count next to the conversation title opens **关联网页**. Users can restore all pages, open one page, locate a reference or unlink a page. If a reference no longer matches, the original text remains available. See [Sessions and Workspaces](agent-sessions.md).
+
+### Settings page
+
+Settings opens in a new tab. Navigation shifts from the left to the top on narrow screens.
+
+| Navigation label | Controls |
+| --- | --- |
+| Agent 管理 | Local agents, default agent, marketplace, custom commands and connection tests |
+| 模型和默认值 | Per-agent model, reasoning effort and mode for new conversations |
+| 浏览器自动化 | Pause, task tab reuse, temporary tab cleanup, inactive tab discard, grouping and overlay |
+| 工具与审批 · MCP | [MCP connector](mcp.md), tool display, approval information and tool list |
+| 对话与外观 | Page sharing, automatic quotes, theme and text size |
+| 连接与诊断 | Version, connection status, reconnect and diagnostics |
+
+Opening **工具与审批 · MCP** requests local launch details. The selected client format controls the read-only preview. **复制配置** stays disabled until the host responds successfully. **重新检测** retries detection. If clipboard access fails, users can select the preview and copy it manually.
 
 ### Legacy panel
 
