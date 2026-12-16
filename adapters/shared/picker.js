@@ -10,18 +10,27 @@ if (!globalThis.emaoPickerInstalled) {
     const on = (type, fn) => window.addEventListener(type, fn, { capture: true, signal: controller.signal });
     let picking = false, auto = false, target, timer;
     const box = document.createElement('div');
-    box.style.cssText = 'all:initial;position:fixed;z-index:2147483647;pointer-events:none;outline:2px solid #446aff;background:#446aff20;border-radius:4px';
+    box.style.cssText = 'all:initial;position:fixed;z-index:2147483647;pointer-events:none;outline:2px solid #405fe2;background:#405fe21a;border-radius:6px';
     const label = document.createElement('span');
-    label.style.cssText = 'position:absolute;left:0;background:#244cb8;color:white;padding:4px 7px;border-radius:4px;font:12px system-ui;white-space:nowrap;pointer-events:none';
-    box.attachShadow({ mode: 'closed' }).append(label);
+    const shadow = box.attachShadow({ mode: 'closed' });
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync(`${MORI_SHADOW_TOKENS}
+      .layer { position:fixed; background:var(--tone-bg-popover); color:var(--tone-ink); padding:6px 10px;
+        border:1px solid var(--tone-border-strong); border-radius:var(--tone-radius-md); box-shadow:var(--tone-shadow-popover);
+        font:12px/16px system-ui; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:calc(100vw - 38px); pointer-events:none; }
+      .layer::before { content:'M'; display:inline-block; margin-right:7px; padding:0 3px; background:var(--tone-ink); color:var(--tone-bg-popover); border-radius:4px; font-weight:bold; }`);
+    shadow.adoptedStyleSheets = [sheet];
+    label.className = 'layer';
+    shadow.append(label);
     function highlight(el) {
       target = el;
       if (!el) return box.remove();
       const r = el.getBoundingClientRect();
       Object.assign(box.style, { left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px` });
-      label.textContent = `${getRole(el) || el.localName} · Shift 多选 · Esc 退出`;
-      label.style.top = r.top > 30 ? '-26px' : '0';
+      label.textContent = `${getRole(el) || el.localName}  ·  Shift 多选  ·  Esc 退出`;
+      label.style.top = `${r.top > 40 ? r.top - 37 : Math.max(6, Math.min(r.bottom + 6, innerHeight - 37))}px`;
       if (!box.isConnected) document.documentElement.append(box);
+      label.style.left = `${Math.max(6, Math.min(r.left, innerWidth - label.offsetWidth - 6))}px`;
     }
     function mode(enabled) {
       picking = enabled;

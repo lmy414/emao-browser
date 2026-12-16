@@ -45,6 +45,10 @@ mori/
 
 ## 构建与校验
 
+扩展使用 [Tone UI](https://github.com/realchendahuang/tonenote) 1.2.0 的官方 Web 发行文件。`adapters/shared/tone-ui.js` 导入 Vanilla 和 Headless SDK。`mori.css` 将扩展的主题变量映射到 Tone。上游文件和 MIT 许可证在 `adapters/shared/tone/`，来源见[第三方组件说明](../THIRD_PARTY_NOTICES.md)。
+
+构建时，脚本会核对 `sha256.json`，打包本地脚本，并为网页选择器和覆层提取颜色、阴影和动效参数。升级 Tone 时，请核对发行文件的版本、许可证和差异，再更新摘要。扩展运行时从本地加载这些资源。
+
 ```powershell
 npm ci             # 首次安装或锁文件更新后运行
 npm run build      # 编译共享脚本并生成三端扩展目录

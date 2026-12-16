@@ -156,7 +156,7 @@ export function createWorkspace({ api, state, context, fail, preview, container,
     button.hidden = !record?.pages.length;
     button.textContent = `${record?.pages.length || 0} 页`;
     container.replaceChildren();
-    if (button.hidden) { container.hidden = true; return; }
+    if (button.hidden) { container.hidden = true; button.setAttribute('aria-expanded', 'false'); return; }
     const action = (label, click, title = label) => h('button', { class: 'button small', type: 'button', title, on: { click } }, label);
     container.append(h('div', { class: 'actions' }, h('strong', {}, '关联网页'), action('恢复全部', () => restore(record.sessionId))));
     for (const page of record.pages) {
@@ -179,7 +179,12 @@ export function createWorkspace({ api, state, context, fail, preview, container,
       for (const ref of record.refs.filter(r => r.url === page.url)) container.append(action(`↳ ${ref.label}`, () => open(ref).catch(fail)));
     }
   }
-  button.onclick = () => { container.hidden = !container.hidden; button.setAttribute('aria-expanded', String(!container.hidden)); };
+  button.onclick = () => {
+    const expanding = button.getAttribute('aria-expanded') !== 'true';
+    button.setAttribute('aria-expanded', String(expanding));
+    if (expanding) MoriTone.enter(container, -6);
+    else MoriTone.exit(container);
+  };
   return { init, save, restore, draw, records, last: () => last,
     async openWindow(id) {
       const urls = records.get(id).pages.map(p => p.url).filter(url => /^https?:\/\//.test(url));

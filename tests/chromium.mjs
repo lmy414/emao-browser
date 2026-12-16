@@ -137,7 +137,7 @@ try{
    await panel.locator('#advancedToggle').click();
    assert.equal(await panel.locator('#advancedSettings').evaluate(el=>el.inert),false);
    assert.deepEqual(await panel.evaluate(()=>[document.body.getBoundingClientRect().width,document.documentElement.scrollWidth,
-     getComputedStyle(document.documentElement).getPropertyValue('--bg').trim(),getComputedStyle(document.querySelector('.card')).animationName]),[408,1280,'#0c0d10','none']);
+     getComputedStyle(document.documentElement).getPropertyValue('--bg').trim(),getComputedStyle(document.querySelector('.card')).animationName]),[408,1280,'#111110','none']);
    await panel.locator('body').screenshot({path:path.join(runDir,'panel-dark.png')});
    await panel.locator('#panelTheme input[value=system]').check();
    assert.equal(await effectiveTheme(),'light');

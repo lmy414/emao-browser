@@ -11,26 +11,59 @@ export function createPanels({ elements, state, context, actions }) {
   let archive = false;
   let query = '';
   let carrySessionId = null;
+  const { sheet } = elements;
+  const body = sheet.querySelector('.sheet-body');
+  const trap = MoriTone.createFocusTrap({ container: sheet, autoFocus: false, containFocus: false });
+  sheet.querySelector('.sheet-head button').onclick = close;
+  let lastInputs;
+  let sharedKey, suggestionsKey;
+
+  sheet.addEventListener('keydown', event => {
+    if (MoriTone.isImeComposingEvent(event) || !['ArrowDown','ArrowUp','Enter'].includes(event.key)) return;
+    const rows = [...body.querySelectorAll('.row-button:enabled')];
+    const fromSearch = event.target.type === 'search';
+    const index = rows.indexOf(event.target);
+    if (!rows.length || (!fromSearch && index < 0)) return;
+    if (event.key === 'Enter') {
+      if (fromSearch) { event.preventDefault(); rows[0].click(); }
+      return;
+    }
+    event.preventDefault();
+    const next = event.key === 'ArrowDown' ? index + 1 : (fromSearch ? rows.length : index) - 1;
+    if (next < 0 && body.querySelector('input[type=search]')) body.querySelector('input[type=search]').focus();
+    else rows[(next + rows.length) % rows.length].focus();
+  });
 
   function open(name) {
-    if (!current) origin = document.activeElement;
+    const changed = current !== name;
+    if (!sheet.contains(document.activeElement)) origin = document.activeElement;
     carrySessionId = null;
     if (name === 'model') state.modelSearch = '';
     if (name === 'history') { query = ''; archive = false; }
     current = name;
+    lastInputs = null;
     render();
     syncToggles();
-    if (name !== 'commands') (elements.sheet.querySelector('input[type=search]') ?? elements.sheet.querySelector('.sheet-body button:enabled, .sheet-body input, .sheet-head button'))?.focus();
+    if (changed) {
+      body.scrollTop = 0;
+      MoriTone.enter(sheet, name === 'history' ? -8 : 8);
+    }
+    if (name === 'commands') trap.deactivate();
+    else {
+      trap.activate();
+      (body.querySelector('input[type=search]') ?? body.querySelector('button:enabled, input:enabled') ?? sheet.querySelector('button')).focus({ preventScroll: true });
+    }
   }
 
   function close() {
+    if (!current) return;
     const restoreFocus = elements.sheet.contains(document.activeElement);
     carrySessionId = null;
     current = null;
-    elements.sheet.hidden = true;
-    elements.sheet.replaceChildren();
+    trap.deactivate();
     syncToggles();
     if (restoreFocus) (origin?.isConnected && origin !== document.body ? origin : document.getElementById('input')).focus();
+    MoriTone.exit(sheet, () => { body.replaceChildren(); delete sheet.dataset.sheet; });
   }
 
   function toggle(name) {
@@ -57,29 +90,34 @@ export function createPanels({ elements, state, context, actions }) {
 
   function renderSheet(name) {
     const active = document.activeElement;
-    const same = elements.sheet.dataset.sheet === name && elements.sheet.contains(active);
-    if (same && active.matches('input[type=text]')) return;
-    const caret = same && active.type === 'search' ? active.selectionStart : null;
-    const previous = elements.sheet.querySelector('.sheet-body');
-    const scrollTop = previous ? previous.scrollTop : 0;
-    const body = h('div', { class: 'sheet-body' });
-    const sheet = elements.sheet;
+    const same = lastInputs && sheet.dataset.sheet === name;
+    if (same && body.contains(active) && active.type === 'text') return;
+    const inputs = name === 'history' ? [state.allSessions, archive, state.discovering, state.cursor, state.session?.sessionId, state.workspaces]
+      : name === 'agent' ? [state.agents, state.agentId, state.cwd, state.session?.sessionId]
+      : Object.hasOwn(labels, name) ? [state.configOptions, state.modes, state.configuring, state.session, state.favorites, state.recent]
+      : null;
+    if (same && inputs?.every((item, index) => item === lastInputs[index])) return;
+    lastInputs = inputs || [];
+    const scrollTop = same ? body.scrollTop : 0;
+    const search = same && body.querySelector('input[type=search]');
+    const focused = same && body.contains(active) ? [...body.querySelectorAll('button,input')].indexOf(active) : -1;
     sheet.dataset.sheet = name;
     sheet.setAttribute('aria-label', TITLES[name]);
-    sheet.hidden = false;
-    sheet.replaceChildren(
-      h('div', { class: 'sheet-head' },
-        h('h2', {}, TITLES[name] ?? ''),
-        h('button', { class: 'icon-button small', type: 'button', 'aria-label': '关闭面板', on: { click: close } }, icon('close'))),
-      body);
-    if (Object.hasOwn(labels, name)) renderSelector(body, name, state, actions);
-    else ({ pages: renderPages, agent: renderAgent, history: renderHistory, tasks: renderTasks, commands: renderCommands })[name](body);
+    sheet.querySelector('h2').textContent = TITLES[name];
+    const content = document.createDocumentFragment();
+    if (Object.hasOwn(labels, name)) renderSelector(content, name, state, actions, search);
+    else if (name === 'history') renderHistory(content, search);
+    else ({ pages: renderPages, agent: renderAgent, tasks: renderTasks, commands: renderCommands })[name](content);
+    // Keep the live search input mounted, including any ongoing IME composition.
+    const marker = content.querySelector('[data-search-slot]');
+    if (marker && search) {
+      for (const node of [...body.children]) if (node !== search) node.remove();
+      while (content.firstChild !== marker) body.insertBefore(content.firstChild, search);
+      marker.remove();
+      body.append(content);
+    } else body.replaceChildren(content);
     body.scrollTop = scrollTop;
-    if (caret !== null) {
-      const search = body.querySelector('input[type=search]');
-      search?.focus({ preventScroll: true });
-      search?.setSelectionRange(caret, caret);
-    }
+    if (focused >= 0 && !active.isConnected) body.querySelectorAll('button,input')[focused]?.focus({ preventScroll: true });
   }
 
   function renderCommands(body) {
@@ -120,7 +158,10 @@ export function createPanels({ elements, state, context, actions }) {
     const bar = elements.shared;
     const entries = context.state.shared;
     bar.hidden = !context.state.sharing || entries.length === 0;
-    if (bar.hidden) { bar.replaceChildren(); return; }
+    if (bar.hidden) { sharedKey = null; bar.replaceChildren(); return; }
+    const key = JSON.stringify(entries.map(e => [e.key, e.url, e.title, e.changed, e.missing]));
+    if (key === sharedKey) return;
+    sharedKey = key;
     const titles = new Map();
     for (const entry of entries) titles.set(entry.title, (titles.get(entry.title) ?? 0) + 1);
     const chips = entries.map(entry => {
@@ -170,17 +211,21 @@ export function createPanels({ elements, state, context, actions }) {
     if (hasContent) return;
     const pages = context.selectedPages();
     const page = pages[0] ?? context.activePage();
-    elements.emptyTitle.textContent = state.session && !state.session.draft ? '继续这段对话' : (pages.length ? '就网页内容提问' : '开始新对话');
+    elements.emptyTitle.textContent = state.session && !state.session.draft ? '继续这段对话' : (pages.length ? '想了解网页上的什么？' : '想从哪里开始？');
     const hints = [];
-    if (pages.length) hints.push(`已分享 ${pages.length} 个网页，发送消息时一并读取。`);
-    else if (context.state.sharing) hints.push('发送消息时不会附带网页内容，可用 @ 添加页面。');
+    if (pages.length) hints.push(context.state.selectionOnly ? '发送时只读取网页中的选区。' : `发送时，Agent 会读取下方的 ${pages.length} 个网页。`);
+    else if (context.state.sharing) hints.push('输入 @ 添加网页，或直接和 Agent 对话。');
     else hints.push('已停止分享网页。');
     const agent = state.agents.find(item => item.id === (state.session?.agentId ?? state.agentId));
     if (!agent && !state.agents.length && state.connection !== 'loading') hints.push('在设置中添加 Agent 即可开始。');
     elements.emptyHint.textContent = hints.join(' ');
-    elements.suggestions.replaceChildren(...(agent ? actions.suggestions(pages, page).map(text =>
-      h('li', {}, h('button', { class: 'suggestion', type: 'button', on: { click: () => actions.fill(text) } }, text))) :
+    const prompts = agent ? actions.suggestions(pages, page) : null;
+    const key = JSON.stringify(prompts);
+    if (key !== suggestionsKey) elements.suggestions.replaceChildren(...(agent ? prompts.map((text, index) =>
+      h('li', {}, h('button', { class: 'suggestion tone-menu-item', type: 'button', on: { click: () => actions.fill(text) } },
+        icon(['read','search','tasks','sparkle'][index]), h('span', {}, text)))) :
       [h('li', {}, h('button', { class: 'button primary', type: 'button', on: { click: actions.settings } }, '管理 Agent'))]));
+    suggestionsKey = key;
     const candidates = state.candidates ?? [];
     elements.candidates.hidden = candidates.length === 0;
     if (candidates.length) {
@@ -256,7 +301,7 @@ export function createPanels({ elements, state, context, actions }) {
       placeholder: state.defaultCwd || 'Agent 默认目录', 'aria-label': '工作目录',
     });
     const change = () => actions.switchAgent(state.agentId, input.value.trim(), carry.checked);
-    input.addEventListener('keydown', event => { if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); change(); } });
+    input.addEventListener('keydown', event => { if (event.key === 'Enter' && !MoriTone.isImeComposingEvent(event)) { event.preventDefault(); change(); } });
     body.append(
       h('div', { class: 'field' }, h('span', {}, '工作目录'), input),
       h('p', { class: 'hint' }, `留空时使用 ${state.defaultCwd || 'Agent 默认目录'}。`),
@@ -265,11 +310,11 @@ export function createPanels({ elements, state, context, actions }) {
         h('button', { class: 'button small', type: 'button', on: { click: actions.settings } }, icon('sliders'), '管理 Agent')));
   }
 
-  function renderHistory(body) {
-    const search = h('input', { type: 'search', value: query, placeholder: '搜索会话、网页、Agent 或工作目录', 'aria-label': '搜索会话' });
+  function renderHistory(body, existing) {
+    const search = existing || h('input', { type: 'search', value: query, placeholder: '搜索会话、网页、Agent 或工作目录', 'aria-label': '搜索会话' });
     const results = h('div', { class: 'pick-list' });
     const small = (label, click) => h('button', { type: 'button', class: 'button small', on: { click } }, label);
-    body.append(search, h('div', { class: 'actions' },
+    body.append(existing ? h('span', { 'data-search-slot': '' }) : search, h('div', { class: 'actions' },
       small(archive ? '返回全部' : '已归档', () => { archive = !archive; render(); }),
       small('刷新', () => actions.refreshSessions()),
       state.discovering ? h('span', { class: 'hint', role: 'status' }, '正在读取…') : null), results);
@@ -295,14 +340,14 @@ export function createPanels({ elements, state, context, actions }) {
           small('改名', () => {
             const field = h('input', { type: 'text', maxlength: 120, value: session.title || '', 'aria-label': '会话标题' });
             const save = () => { field.blur(); edit({ alias: field.value }); };
-            field.onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) save(); };
+            field.onkeydown = e => { if (e.key === 'Enter' && !MoriTone.isImeComposingEvent(e)) save(); };
             menu.replaceChildren(field, small('保存', save)); field.select();
           }), small(session.pinned ? '取消置顶' : '置顶', () => edit({ pinned: !session.pinned })),
           small(session.archived ? '恢复' : '归档', () => edit({ archived: !session.archived })),
           pages.length ? small('在新窗口打开网页', () => actions.openWindow(session)) : null,
           !session.running ? small('从本地删除', () => {
             menu.replaceChildren(h('p', { class: 'hint' }, '删除本地记录与关联，保留 Agent 原始会话和已打开的网页。'),
-              small('取消', render), small('确认删除', () => actions.removeSession(session)));
+              small('取消', draw), small('确认删除', () => actions.removeSession(session)));
           }) : null);
         for (const page of pages) menu.append(h('span', { class: 'hint', title: page.url }, page.title));
         const more = h('button', { type: 'button', class: 'icon-button', 'aria-label': `管理 ${session.title || '会话'}`,
@@ -315,7 +360,7 @@ export function createPanels({ elements, state, context, actions }) {
         }), more), menu);
       }
     };
-    search.addEventListener('input', draw);
+    search.oninput = draw;
     draw();
     if (state.cursor && !state.discovering) body.append(small('加载更多', () => actions.refreshSessions(state.cursor)));
   }

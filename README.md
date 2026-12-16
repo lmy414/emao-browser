@@ -15,6 +15,7 @@
   <a href="docs/en/installation.md#chromium-chrome--edge"><img src="https://img.shields.io/badge/Chromium-Chrome%20%2F%20Edge-3b5cf6?logo=googlechrome&logoColor=white" alt="Chromium" /></a>
   <a href="docs/en/installation.md#camoufox"><img src="https://img.shields.io/badge/Camoufox-Multi--Identity-161823" alt="Camoufox" /></a>
   <a href="docs/en/mcp.md"><img src="https://img.shields.io/badge/MCP-Stdio%20Server-176a3c" alt="MCP Server" /></a>
+  <a href="https://tonenote.chendahuang.com/"><img src="https://img.shields.io/badge/Built%20with-Tone%20UI-1a1a17" alt="Built with Tone UI" /></a>
   <img src="https://img.shields.io/badge/Node.js-%3E%3D22.19-339933?logo=nodedotjs&logoColor=white" alt="Node.js >= 22.19" />
 </p>
 
@@ -27,6 +28,10 @@
 Mori works with Chrome, Edge, Firefox, and Camoufox on Windows. For the **v0.3.1 release**, use the [v0.3.1 installation guide](https://github.com/lmy414/mori/blob/v0.3.1/docs/en/installation.md).
 
 **0.4.0 preview** · [Install](docs/en/installation.md) · [Upgrade](docs/en/installation.md#upgrade-an-existing-installation) · [Configure MCP](docs/en/mcp.md) · [Resume a session](docs/en/agent-sessions.md)
+
+Mori’s sidebar and settings are built with [Tone UI](https://github.com/realchendahuang/tonenote). The official component styles, Vanilla runtime and Headless SDK ship with the extension. [How the UI works](docs/en/ui-design-spec.md) · [Settings screenshot](docs/assets/mori-settings.png)
+
+<p align="center"><img src="docs/assets/mori-sidebar.png" width="760" alt="Mori in Chromium, showing a new chat in light mode and a demo conversation with tool steps in dark mode" /></p>
 
 | Goal | How to get started |
 | --- | --- |
@@ -45,7 +50,7 @@ Mori works with Chrome, Edge, Firefox, and Camoufox on Windows. For the **v0.3.1
 - **Synchronized visual overlay**: On visible tabs with overlay enabled, a virtual pointer glides along an eased Bezier curve to the target before dispatching the click, paired with ripple feedback, a floating presence bar with a Pause button, and automatic hiding during screenshots.
 - **Spend confirmation guard**: Clicking controls matching spend keywords or passing `spend: true` pauses execution and returns a single-use `confirmId` valid for 60 seconds, preventing accidental paid or submit actions.
 - **Agent controls**. Choose the model, reasoning effort and session mode under the composer. Read Markdown tables and highlighted code, or expand tool steps to inspect arguments and results.
-- **Settings**. Manage agents, defaults, automation, appearance and connection diagnostics from the sidebar settings button. Right-click the extension icon to pause, resume or reconnect.
+- **Settings**. Open settings from the sidebar and press Ctrl + K to find a model, tab discard timer or MCP connector. Right-click the extension icon to pause, resume or reconnect.
 
 ## Architecture
 

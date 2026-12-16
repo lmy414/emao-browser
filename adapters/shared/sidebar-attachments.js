@@ -678,6 +678,7 @@ export function createAttachments({ button, container, input, onChange, onError 
     body.append(menu);
     button.setAttribute('aria-expanded', 'true');
     positionMenu();
+    MoriTone.enter(menu);
     window.addEventListener('resize', positionMenu);
     window.addEventListener('scroll', positionMenu, true);
     choose.focus({ preventScroll: true });

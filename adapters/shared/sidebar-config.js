@@ -37,7 +37,7 @@ export function updateSelectors(state, elements) {
   }
 }
 
-export function renderSelector(body, key, state, actions) {
+export function renderSelector(body, key, state, actions, existing) {
   const options = sessionOptions(state);
   const option = options.find(o => categoryOf(o) === key);
   const model = key === 'model';
@@ -74,7 +74,7 @@ export function renderSelector(body, key, state, actions) {
     }
   }
   if (model && option) {
-    const search = h('input', { type: 'search', placeholder: '搜索模型或提供商', 'aria-label': '搜索模型或提供商', value: state.modelSearch });
+    const search = existing || h('input', { type: 'search', placeholder: '搜索模型或提供商', 'aria-label': '搜索模型或提供商', value: state.modelSearch });
     const list = h('div', { class: 'pick-list', role: 'radiogroup', 'aria-label': labels.model });
     const all = choices(option);
     function filter() {
@@ -98,8 +98,8 @@ export function renderSelector(body, key, state, actions) {
       }
       if (!groups.size) list.append(h('p', { class: 'hint' }, '没有匹配的模型。'));
     }
-    search.addEventListener('input', filter);
-    body.append(search, list);
+    search.oninput = filter;
+    body.append(existing ? h('span', { 'data-search-slot': '' }) : search, list);
     filter();
   } else if (option) appendChoices(body, option, choices(option));
   for (const opt of more) {

@@ -65,6 +65,7 @@
 
   // adapters/shared/overlay.js
   var css = `
+  ${".layer{--tone-bg-popover:#ffffff;--tone-ink:#1a1a17;--tone-bg-muted:rgba(26, 26, 23, 0.05);--tone-bg-active:rgba(26, 26, 23, 0.08);--tone-border-strong:#d2d1cb;--tone-shadow-popover:0 10px 28px -6px rgba(26, 26, 23, 0.11), 0 2px 6px -1px rgba(26, 26, 23, 0.04);--tone-radius-md:10px;--tone-ease-out:cubic-bezier(0.23, 1, 0.32, 1);}@media(prefers-color-scheme: dark){.layer{--tone-bg-popover:#1e1e1c;--tone-ink:#f0f0ec;--tone-bg-muted:rgba(240, 240, 236, 0.08);--tone-bg-active:rgba(240, 240, 236, 0.11);--tone-border-strong:#43423d;--tone-shadow-popover:0 16px 38px -10px rgba(0, 0, 0, 0.62);--tone-radius-md:10px;--tone-ease-out:cubic-bezier(0.23, 1, 0.32, 1);}}"}
   :host {
     all: initial !important;
     position: fixed !important; inset: 0 !important; pointer-events: none !important;
@@ -75,26 +76,21 @@
   .layer {
     --accent: #3b5cf6;
     --presence-accent: #2947d3;
-    --glass: rgb(248 250 255 / 96%);
-    --ink: #161823;
+    --glass: color-mix(in srgb, var(--tone-bg-popover) 92%, var(--tone-border-strong) 5%);
+    --ink: var(--tone-ink);
     --rim: rgb(255 255 255 / 85%);
     --outline: rgb(22 24 35 / 24%);
-    --presence-shadow: 0 2px 6px #10182826, 0 6px 18px #1018282e;
-    --button: rgb(22 24 35 / 7%);
-    --button-hover: rgb(22 24 35 / 14%);
+    --presence-shadow: var(--tone-shadow-popover);
+    --button: var(--tone-bg-muted);
+    --button-hover: var(--tone-bg-active);
     font: 12px/1.25 Inter, "Noto Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
     direction: ltr;
   }
   @media (prefers-color-scheme: dark) {
     .layer {
       --presence-accent: #98aaff;
-      --glass: rgb(24 27 34 / 96%);
-      --ink: #edf0f5;
       --rim: rgb(255 255 255 / 12%);
       --outline: rgb(219 227 255 / 28%);
-      --presence-shadow: 0 2px 6px #0007, 0 6px 18px #0006;
-      --button: rgb(255 255 255 / 10%);
-      --button-hover: rgb(255 255 255 / 18%);
     }
   }
   .pointer, .effect { position: absolute; top: 0; left: 0; }
@@ -110,7 +106,7 @@
     align-items: center; gap: 8px; padding: 5px 6px 5px 12px; box-sizing: border-box; border-radius: 999px;
     color: var(--ink); background: var(--glass); backdrop-filter: blur(14px);
     box-shadow: inset 0 0 0 1px var(--rim), 0 0 0 1px var(--outline), var(--presence-shadow);
-    translate: -50% 0; transition: translate 240ms cubic-bezier(0.22, 1, 0.36, 1); }
+    translate: -50% 0; transition: translate 220ms var(--tone-ease-out); }
   .presence.bottom { translate: -50% calc(100vh - 16px - 100%); }
   .presence-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .indicator, .indicator::before { width: 6px; height: 6px; border-radius: 50%; background: var(--presence-accent); }

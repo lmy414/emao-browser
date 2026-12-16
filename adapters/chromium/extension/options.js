@@ -109,7 +109,7 @@
         else node.setAttribute(key2, value === true ? "" : String(value));
       }
       for (const child of children.flat()) if (child !== null && child !== void 0 && child !== false) node.append(child);
-      return node;
+      return MoriTone.control(node);
     }
     function icon(paths) {
       const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -140,17 +140,14 @@
       const pill = container.querySelector(".segment-pill");
       if (pill) pill.hidden = index < 0;
     }
-    let toastTimer = 0;
+    let dismissToast;
     function toast(text, tone = "ok") {
-      const node = $("toast");
-      if (!node) return;
-      node.textContent = text;
-      node.dataset.tone = tone;
-      node.hidden = false;
-      clearTimeout(toastTimer);
-      toastTimer = setTimeout(() => {
-        node.hidden = true;
-      }, tone === "error" ? 4500 : 1800);
+      dismissToast?.();
+      dismissToast = MoriTone.toneToast(text, {
+        variant: tone === "error" ? "destructive" : "default",
+        duration: tone === "error" ? 4500 : 1800,
+        dismissLabel: "\u5173\u95ED\u63D0\u793A"
+      });
     }
     const theme = createTheme(api);
     const PREF_KEYS = ["emaoDefaultAgent", "emaoDefaults", "emaoCatalogs", "emaoToolDisplay", "emaoFontSize", "emaoDensity", "emaoSharePage"];
@@ -787,6 +784,7 @@ args = ${JSON.stringify(args)}`,
       $("confirmNote").hidden = !note;
       $("confirmRun").textContent = confirmLabel;
       $("confirmRun").className = danger ? "button danger" : "button primary";
+      MoriTone.control($("confirmRun"));
       pendingRun = run;
       dialog.returnValue = "";
       dialog.showModal();
@@ -1143,20 +1141,80 @@ args = ${JSON.stringify(args)}`,
       tabs = [...document.querySelectorAll('[role="tab"]')];
       sections = tabs.map((tab) => tab.dataset.section);
     }
+    let navigation;
     function selectTab(name, focus = false) {
       if (!sections.includes(name)) name = sections[0];
       if (name === "tools" && !mcpLaunch) void detectMcp();
+      navigation.setActiveId(name);
       for (const tab of tabs) {
         const selected = tab.dataset.section === name;
         tab.setAttribute("aria-selected", String(selected));
-        tab.tabIndex = selected ? 0 : -1;
-        $(tab.getAttribute("aria-controls")).hidden = !selected;
+        const panel = $(tab.getAttribute("aria-controls"));
+        if (selected && panel.hidden) {
+          MoriTone.enter(panel, 0);
+          window.scrollTo(0, 0);
+        } else panel.hidden = !selected;
         if (selected && focus) tab.focus();
       }
       try {
         if (location.hash !== `#${name}`) history.replaceState(null, "", `#${name}`);
       } catch {
       }
+    }
+    function wireFinder() {
+      const dialog = $("finder"), query = $("finderQuery"), results = $("finderResults");
+      const open = () => {
+        if (document.querySelector("dialog[open]")) return;
+        query.value = "";
+        draw();
+        dialog.showModal();
+        query.focus();
+      };
+      function draw() {
+        const needle = query.value.trim().toLowerCase();
+        const matches = [];
+        for (const tab of tabs) {
+          const panel = $(tab.getAttribute("aria-controls"));
+          const section = tab.textContent.trim();
+          const targets = needle ? panel.querySelectorAll("h2,h3,.row-title,.row > span:first-child:not(.row-text),.field") : [panel.querySelector("h2")];
+          for (const target of targets) {
+            const label = target.localName === "h2" ? section : target.textContent.trim();
+            if (!label.toLowerCase().includes(needle)) continue;
+            const jump = () => {
+              dialog.close();
+              selectTab(tab.dataset.section);
+              const details = target.closest("details");
+              if (details) details.open = true;
+              const row = target.closest(".row,.field,.card-head,summary,li") || target;
+              row.tabIndex = -1;
+              row.focus({ preventScroll: true });
+              row.scrollIntoView({ block: "center" });
+            };
+            matches.push(h(
+              "button",
+              { class: "tone-menu-item", type: "button", on: { click: jump } },
+              label,
+              label === section ? null : h("span", { class: "secondary" }, section)
+            ));
+          }
+        }
+        results.replaceChildren(...matches.length ? matches : [h("p", { class: "hint" }, "\u6CA1\u6709\u5339\u914D\u7684\u8BBE\u7F6E")]);
+        results.scrollTop = 0;
+      }
+      $("searchSettings").onclick = open;
+      if (/Mac/.test(navigator.platform)) $("searchSettings").querySelector("kbd").textContent = "\u2318 K";
+      dialog.querySelector("button").onclick = () => dialog.close();
+      query.oninput = draw;
+      MoriTone.createShortcut({ bindings: [{ combo: "Mod+K", handler: open }] });
+      dialog.addEventListener("keydown", (event) => {
+        if (MoriTone.isImeComposingEvent(event)) return;
+        if (event.key === "Enter" && event.target === query) results.querySelector("button")?.click();
+        if (!["ArrowDown", "ArrowUp"].includes(event.key)) return;
+        event.preventDefault();
+        const items = [query, ...results.querySelectorAll("button")];
+        const next = items.indexOf(event.target) + (event.key === "ArrowDown" ? 1 : -1);
+        items[(next + items.length) % items.length].focus();
+      });
     }
     function wireTabs() {
       $("mcpFormat").addEventListener("change", renderMcp);
@@ -1170,24 +1228,22 @@ args = ${JSON.stringify(args)}`,
         }
       });
       const tablist = $("tablist");
-      const syncOrientation = () => tablist.setAttribute("aria-orientation", narrow.matches ? "horizontal" : "vertical");
+      const syncOrientation = () => {
+        const orientation = narrow.matches ? "horizontal" : "vertical";
+        tablist.setAttribute("aria-orientation", orientation);
+        navigation?.destroy();
+        navigation = MoriTone.createRovingFocus({
+          orientation,
+          items: sections.map((id) => ({ id })),
+          initialActiveId: tabs.find((t) => t.getAttribute("aria-selected") === "true")?.dataset.section
+        });
+        for (const tab of tabs) navigation.registerItem(tab.dataset.section, tab);
+      };
       narrow.addEventListener("change", syncOrientation);
       syncOrientation();
       for (const tab of tabs) tab.addEventListener("click", () => selectTab(tab.dataset.section));
       tablist.addEventListener("keydown", (event) => {
-        const index = tabs.indexOf(document.activeElement);
-        if (index < 0) return;
-        const horizontal = narrow.matches;
-        let next;
-        if (event.key === "Home") next = 0;
-        else if (event.key === "End") next = tabs.length - 1;
-        else if (horizontal && event.key === "ArrowRight") next = (index + 1) % tabs.length;
-        else if (horizontal && event.key === "ArrowLeft") next = (index - 1 + tabs.length) % tabs.length;
-        else if (!horizontal && event.key === "ArrowDown") next = (index + 1) % tabs.length;
-        else if (!horizontal && event.key === "ArrowUp") next = (index - 1 + tabs.length) % tabs.length;
-        else return;
-        event.preventDefault();
-        selectTab(tabs[next].dataset.section, true);
+        if (navigation.handleKeyDown(event)) selectTab(navigation.getActiveId());
       });
       window.addEventListener("hashchange", () => selectTab(decodeURIComponent(location.hash.slice(1))));
       selectTab(decodeURIComponent(location.hash.slice(1)));
@@ -1202,6 +1258,7 @@ args = ${JSON.stringify(args)}`,
     function boot() {
       collectElements();
       wireTabs();
+      wireFinder();
       wireAgents();
       wireDefaults();
       wirePrefs();

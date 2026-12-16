@@ -99,7 +99,7 @@ export function h(tag, options, ...children) {
     else node.setAttribute(key, value === true ? '' : String(value));
   }
   appendChildren(node, children);
-  return node;
+  return globalThis.MoriTone?.control(node) ?? node;
 }
 
 export function icon(name, className) {

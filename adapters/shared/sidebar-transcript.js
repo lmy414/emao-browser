@@ -26,7 +26,7 @@ const OUTPUT_PAGE = 20000;
 const INLINE_OUTPUT = 360;
 const requestFrame = globalThis.requestAnimationFrame ?? (callback => setTimeout(callback, 16));
 
-export function createTranscript({ list, scroller, empty, onPermission, onMeta, onEdit, onRetry, getToolDisplay }) {
+export function createTranscript({ list, scroller, empty, latest, onPermission, onMeta, onEdit, onRetry, getToolDisplay }) {
   const items = [];
   const byTool = new Map();
   const byMessage = new Map();
@@ -42,14 +42,29 @@ export function createTranscript({ list, scroller, empty, onPermission, onMeta, 
   let stick = true;
   let replaying = false;
 
-  scroller.addEventListener('scroll', () => { stick = isNearBottom(); });
+  scroller.addEventListener('scroll', () => {
+    stick = isNearBottom();
+    if (latest) latest.hidden = stick;
+  });
+  latest?.addEventListener('click', () => {
+    scroller.scrollTo({ top: scroller.scrollHeight, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+  });
+  if (latest) {
+    const observer = new ResizeObserver(() => {
+      if (stick) keepBottom();
+      else if (isNearBottom()) stick = true;
+      latest.hidden = stick;
+    });
+    observer.observe(list);
+    observer.observe(scroller);
+  }
 
   function isNearBottom() {
-    return scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 48;
+    return scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 64;
   }
 
   function keepBottom() {
-    if (stick) scroller.scrollTop = scroller.scrollHeight;
+    if (stick && !replaying) scroller.scrollTop = scroller.scrollHeight;
   }
 
   function syncEmpty() {
@@ -343,13 +358,15 @@ export function createTranscript({ list, scroller, empty, onPermission, onMeta, 
     item.node.classList.toggle('is-streaming', openItem === item);
     const media = item.media ?? [];
     item.mediaNode.hidden = !media.length && !item.files?.length;
-    item.mediaNode.replaceChildren(...media.map(imageNode), ...(item.files ?? []).map(fileNode));
+    if (item.mediaNode.childElementCount !== media.length + (item.files?.length ?? 0)) {
+      item.mediaNode.replaceChildren(...media.map(imageNode), ...(item.files ?? []).map(fileNode));
+    }
     const summary = attachmentSummary(item);
     item.attachNode.hidden = !summary;
     item.attachNode.textContent = summary;
-    const nodes = [];
-    if (item.text) nodes.push(actionButton('copy', '复制', button => copyText(item.text, button)));
-    if (typeof onRetry === 'function' && item.text) {
+    if (!item.text || item.actionsNode.childElementCount) return;
+    const nodes = [actionButton('copy', '复制', button => copyText(item.text, button))];
+    if (typeof onRetry === 'function') {
       const question = questionFor(item);
       if (question) nodes.push(actionButton('refresh', '重新生成', () => { onRetry(question); }));
     }
@@ -857,6 +874,8 @@ export function createTranscript({ list, scroller, empty, onPermission, onMeta, 
   // --- public API ----------------------------------------------------------
 
   function clear() {
+    stick = true;
+    if (latest) latest.hidden = true;
     items.length = 0;
     byTool.clear();
     byMessage.clear();

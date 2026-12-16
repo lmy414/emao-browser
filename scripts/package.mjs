@@ -37,7 +37,9 @@ for (const { path: file } of packed.files) {
   if (/(^|\/)(\.state|\.profiles|native-runtime\.json|node_modules)(\/|$)/.test(file)) throw Error('Private runtime data in package');
 }
 for (const adapter of ['chromium', 'firefox', 'camoufox']) {
-  if (!packed.files.some(file => file.path === `adapters/${adapter}/extension/manifest.json`)) throw Error(`Missing ${adapter} extension in npm package`);
+  for (const asset of ['manifest.json', 'vendor/tone.css', 'vendor/tone-ui.js', 'vendor/tone-LICENSE.txt']) {
+    if (!packed.files.some(file => file.path === `adapters/${adapter}/extension/${asset}`)) throw Error(`Missing ${adapter} ${asset} in npm package`);
+  }
 }
 const companion = `mori-host-${metadata.version}.tgz`;
 await fs.rename(path.join(dist, packed.filename), path.join(dist, companion));

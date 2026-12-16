@@ -67,6 +67,7 @@ export async function verifySidebar({ context, worker, page, second, stateDir, r
     const ready = () => sidebar.locator('html[data-ready]').waitFor();
     await ready();
     assert.equal(await sidebar.locator('#banner').textContent(), '');
+    assert.equal(await sidebar.evaluate(() => window.ToneUI.version), '1.2.0');
     assert.equal(await sidebar.locator('#shared .chip-text').textContent(), 'Article A');
     assert.equal(await sidebar.locator('#agentButton .label').textContent(), 'Fixture');
     assert.equal(await worker.evaluate(() => chrome.runtime.getManifest().action.default_popup), undefined);
@@ -86,7 +87,9 @@ export async function verifySidebar({ context, worker, page, second, stateDir, r
     assert.equal((await peer.request('sessions', { agentId, localOnly: true })).sessions.length, 0);
     await sidebar.getByRole('button', { name: '连接并读取' }).click();
     await sidebar.locator('#sheet input[type=search]').fill('alternate');
+    const search = await sidebar.locator('#sheet input[type=search]').elementHandle();
     await sidebar.locator('#sheet .favorite').click();
+    assert.equal(await search.evaluate(node => node.isConnected && node.value === 'alternate'), true);
     assert.equal((await peer.request('sessions', { agentId, localOnly: true })).sessions.length, 0);
     await sidebar.locator('#effortButton').click();
     await sidebar.locator('#sheet .row-button').filter({ hasText: '高' }).click();
@@ -150,6 +153,9 @@ export async function verifySidebar({ context, worker, page, second, stateDir, r
     await sidebar.screenshot({ path: path.join(runDir, 'sidebar-rich.png') });
     await send('long');
     await sidebar.getByText('END_OF_ANSWER', { exact: true }).waitFor();
+    await sidebar.locator('#transcript').evaluate(node => { node.scrollTop = 0; });
+    await sidebar.locator('#latest').click();
+    await sidebar.locator('#latest').waitFor({ state: 'hidden' });
     assert.equal(await sidebar.getByText('BEGIN_OF_ANSWER', { exact: true }).count(), 1);
     await sidebar.locator('input[type=file]').setInputFiles({ name: 'fixture.md', mimeType: 'text/markdown', buffer: Buffer.from('hello') });
     await sidebar.locator('#attachments').filter({ hasText: 'fixture.md' }).waitFor();
@@ -236,6 +242,13 @@ export async function verifySidebar({ context, worker, page, second, stateDir, r
     try {
       options.on('pageerror', e => errors.push(e.message));
       await options.locator('#tab-appearance').click({ timeout: 6000 });
+      await options.keyboard.press('ArrowDown');
+      await options.locator('#panel-connection').waitFor({ timeout: 3000 });
+      await options.keyboard.press('Control+k');
+      await options.locator('#finderQuery').fill('休眠时间', { timeout: 3000 });
+      await options.keyboard.press('Enter');
+      await options.locator('#panel-automation').waitFor({ timeout: 3000 });
+      await options.locator('#tab-appearance').click();
       assert.equal(await options.getByRole('tab').count(), 6);
       const follow = options.getByRole('radio', { name: '跟随浏览器' });
       assert.ok(await follow.isChecked());

@@ -13780,7 +13780,7 @@ Please report this to https://github.com/markedjs/marked.`;
       else node.setAttribute(key2, value === true ? "" : String(value));
     }
     appendChildren(node, children);
-    return node;
+    return globalThis.MoriTone?.control(node) ?? node;
   }
   function icon(name, className) {
     const svg = document.createElementNS(SVG_NS, "svg");
@@ -14512,7 +14512,7 @@ Please report this to https://github.com/markedjs/marked.`;
       button.classList.toggle("unavailable", !!state2.session && !option);
     }
   }
-  function renderSelector(body, key2, state2, actions) {
+  function renderSelector(body, key2, state2, actions, existing) {
     const options = sessionOptions(state2);
     const option = options.find((o) => categoryOf(o) === key2);
     const model = key2 === "model";
@@ -14591,11 +14591,11 @@ Please report this to https://github.com/markedjs/marked.`;
         }
         if (!groups.size) list.append(h2("p", { class: "hint" }, "\u6CA1\u6709\u5339\u914D\u7684\u6A21\u578B\u3002"));
       };
-      const search = h2("input", { type: "search", placeholder: "\u641C\u7D22\u6A21\u578B\u6216\u63D0\u4F9B\u5546", "aria-label": "\u641C\u7D22\u6A21\u578B\u6216\u63D0\u4F9B\u5546", value: state2.modelSearch });
+      const search = existing || h2("input", { type: "search", placeholder: "\u641C\u7D22\u6A21\u578B\u6216\u63D0\u4F9B\u5546", "aria-label": "\u641C\u7D22\u6A21\u578B\u6216\u63D0\u4F9B\u5546", value: state2.modelSearch });
       const list = h2("div", { class: "pick-list", role: "radiogroup", "aria-label": labels.model });
       const all = choices(option);
-      search.addEventListener("input", filter);
-      body.append(search, list);
+      search.oninput = filter;
+      body.append(existing ? h2("span", { "data-search-slot": "" }) : search, list);
       filter();
     } else if (option) appendChoices(body, option, choices(option));
     for (const opt of more) {
@@ -15477,6 +15477,7 @@ Please report this to https://github.com/markedjs/marked.`;
       body.append(menu);
       button.setAttribute("aria-expanded", "true");
       positionMenu();
+      MoriTone.enter(menu);
       window.addEventListener("resize", positionMenu);
       window.addEventListener("scroll", positionMenu, true);
       choose.focus({ preventScroll: true });
@@ -15699,8 +15700,33 @@ ${item.text}`,
     let archive = false;
     let query = "";
     let carrySessionId = null;
+    const { sheet } = elements;
+    const body = sheet.querySelector(".sheet-body");
+    const trap = MoriTone.createFocusTrap({ container: sheet, autoFocus: false, containFocus: false });
+    sheet.querySelector(".sheet-head button").onclick = close;
+    let lastInputs;
+    let sharedKey, suggestionsKey;
+    sheet.addEventListener("keydown", (event) => {
+      if (MoriTone.isImeComposingEvent(event) || !["ArrowDown", "ArrowUp", "Enter"].includes(event.key)) return;
+      const rows = [...body.querySelectorAll(".row-button:enabled")];
+      const fromSearch = event.target.type === "search";
+      const index = rows.indexOf(event.target);
+      if (!rows.length || !fromSearch && index < 0) return;
+      if (event.key === "Enter") {
+        if (fromSearch) {
+          event.preventDefault();
+          rows[0].click();
+        }
+        return;
+      }
+      event.preventDefault();
+      const next = event.key === "ArrowDown" ? index + 1 : (fromSearch ? rows.length : index) - 1;
+      if (next < 0 && body.querySelector("input[type=search]")) body.querySelector("input[type=search]").focus();
+      else rows[(next + rows.length) % rows.length].focus();
+    });
     function open(name) {
-      if (!current) origin = document.activeElement;
+      const changed = current !== name;
+      if (!sheet.contains(document.activeElement)) origin = document.activeElement;
       carrySessionId = null;
       if (name === "model") state2.modelSearch = "";
       if (name === "history") {
@@ -15708,18 +15734,31 @@ ${item.text}`,
         archive = false;
       }
       current = name;
+      lastInputs = null;
       render2();
       syncToggles();
-      if (name !== "commands") (elements.sheet.querySelector("input[type=search]") ?? elements.sheet.querySelector(".sheet-body button:enabled, .sheet-body input, .sheet-head button"))?.focus();
+      if (changed) {
+        body.scrollTop = 0;
+        MoriTone.enter(sheet, name === "history" ? -8 : 8);
+      }
+      if (name === "commands") trap.deactivate();
+      else {
+        trap.activate();
+        (body.querySelector("input[type=search]") ?? body.querySelector("button:enabled, input:enabled") ?? sheet.querySelector("button")).focus({ preventScroll: true });
+      }
     }
     function close() {
+      if (!current) return;
       const restoreFocus = elements.sheet.contains(document.activeElement);
       carrySessionId = null;
       current = null;
-      elements.sheet.hidden = true;
-      elements.sheet.replaceChildren();
+      trap.deactivate();
       syncToggles();
       if (restoreFocus) (origin?.isConnected && origin !== document.body ? origin : document.getElementById("input")).focus();
+      MoriTone.exit(sheet, () => {
+        body.replaceChildren();
+        delete sheet.dataset.sheet;
+      });
     }
     function toggle(name) {
       if (current === name) close();
@@ -15745,40 +15784,37 @@ ${item.text}`,
     }
     function renderSheet(name) {
       const active = document.activeElement;
-      const same = elements.sheet.dataset.sheet === name && elements.sheet.contains(active);
-      if (same && active.matches("input[type=text]")) return;
-      const caret = same && active.type === "search" ? active.selectionStart : null;
-      const previous = elements.sheet.querySelector(".sheet-body");
-      const scrollTop = previous ? previous.scrollTop : 0;
-      const body = h2("div", { class: "sheet-body" });
-      const sheet = elements.sheet;
+      const same = lastInputs && sheet.dataset.sheet === name;
+      if (same && body.contains(active) && active.type === "text") return;
+      const inputs = name === "history" ? [state2.allSessions, archive, state2.discovering, state2.cursor, state2.session?.sessionId, state2.workspaces] : name === "agent" ? [state2.agents, state2.agentId, state2.cwd, state2.session?.sessionId] : Object.hasOwn(labels, name) ? [state2.configOptions, state2.modes, state2.configuring, state2.session, state2.favorites, state2.recent] : null;
+      if (same && inputs?.every((item, index) => item === lastInputs[index])) return;
+      lastInputs = inputs || [];
+      const scrollTop = same ? body.scrollTop : 0;
+      const search = same && body.querySelector("input[type=search]");
+      const focused = same && body.contains(active) ? [...body.querySelectorAll("button,input")].indexOf(active) : -1;
       sheet.dataset.sheet = name;
       sheet.setAttribute("aria-label", TITLES[name]);
-      sheet.hidden = false;
-      sheet.replaceChildren(
-        h2(
-          "div",
-          { class: "sheet-head" },
-          h2("h2", {}, TITLES[name] ?? ""),
-          h2("button", { class: "icon-button small", type: "button", "aria-label": "\u5173\u95ED\u9762\u677F", on: { click: close } }, icon("close"))
-        ),
-        body
-      );
-      if (Object.hasOwn(labels, name)) renderSelector(body, name, state2, actions);
-      else ({ pages: renderPages, agent: renderAgent, history: renderHistory, tasks: renderTasks, commands: renderCommands })[name](body);
+      sheet.querySelector("h2").textContent = TITLES[name];
+      const content = document.createDocumentFragment();
+      if (Object.hasOwn(labels, name)) renderSelector(content, name, state2, actions, search);
+      else if (name === "history") renderHistory(content, search);
+      else ({ pages: renderPages, agent: renderAgent, tasks: renderTasks, commands: renderCommands })[name](content);
+      const marker = content.querySelector("[data-search-slot]");
+      if (marker && search) {
+        for (const node of [...body.children]) if (node !== search) node.remove();
+        while (content.firstChild !== marker) body.insertBefore(content.firstChild, search);
+        marker.remove();
+        body.append(content);
+      } else body.replaceChildren(content);
       body.scrollTop = scrollTop;
-      if (caret !== null) {
-        const search = body.querySelector("input[type=search]");
-        search?.focus({ preventScroll: true });
-        search?.setSelectionRange(caret, caret);
-      }
+      if (focused >= 0 && !active.isConnected) body.querySelectorAll("button,input")[focused]?.focus({ preventScroll: true });
     }
-    function renderCommands(body) {
+    function renderCommands(body2) {
       const query2 = document.getElementById("input").value.slice(1).toLowerCase();
       for (const command of state2.commands) {
         const name = String(command.name || "").replace(/^\//, "");
         if (!name || !name.toLowerCase().includes(query2)) continue;
-        body.append(rowButton({
+        body2.append(rowButton({
           iconName: "other",
           title: `/${name}`,
           sub: command.description,
@@ -15788,7 +15824,7 @@ ${item.text}`,
           }
         }));
       }
-      if (!body.childElementCount) body.append(h2("p", { class: "hint" }, "\u6CA1\u6709\u5339\u914D\u7684\u547D\u4EE4\u3002"));
+      if (!body2.childElementCount) body2.append(h2("p", { class: "hint" }, "\u6CA1\u6709\u5339\u914D\u7684\u547D\u4EE4\u3002"));
     }
     function switchControl({ checked, label, onChange }) {
       const input = h2("input", { type: "checkbox", role: "switch", checked, "aria-label": label });
@@ -15821,9 +15857,13 @@ ${item.text}`,
       const entries = context2.state.shared;
       bar.hidden = !context2.state.sharing || entries.length === 0;
       if (bar.hidden) {
+        sharedKey = null;
         bar.replaceChildren();
         return;
       }
+      const key2 = JSON.stringify(entries.map((e) => [e.key, e.url, e.title, e.changed, e.missing]));
+      if (key2 === sharedKey) return;
+      sharedKey = key2;
       const titles = /* @__PURE__ */ new Map();
       for (const entry of entries) titles.set(entry.title, (titles.get(entry.title) ?? 0) + 1);
       const chips = entries.map((entry) => {
@@ -15879,15 +15919,23 @@ ${item.text}`,
       if (hasContent) return;
       const pages = context2.selectedPages();
       const page = pages[0] ?? context2.activePage();
-      elements.emptyTitle.textContent = state2.session && !state2.session.draft ? "\u7EE7\u7EED\u8FD9\u6BB5\u5BF9\u8BDD" : pages.length ? "\u5C31\u7F51\u9875\u5185\u5BB9\u63D0\u95EE" : "\u5F00\u59CB\u65B0\u5BF9\u8BDD";
+      elements.emptyTitle.textContent = state2.session && !state2.session.draft ? "\u7EE7\u7EED\u8FD9\u6BB5\u5BF9\u8BDD" : pages.length ? "\u60F3\u4E86\u89E3\u7F51\u9875\u4E0A\u7684\u4EC0\u4E48\uFF1F" : "\u60F3\u4ECE\u54EA\u91CC\u5F00\u59CB\uFF1F";
       const hints = [];
-      if (pages.length) hints.push(`\u5DF2\u5206\u4EAB ${pages.length} \u4E2A\u7F51\u9875\uFF0C\u53D1\u9001\u6D88\u606F\u65F6\u4E00\u5E76\u8BFB\u53D6\u3002`);
-      else if (context2.state.sharing) hints.push("\u53D1\u9001\u6D88\u606F\u65F6\u4E0D\u4F1A\u9644\u5E26\u7F51\u9875\u5185\u5BB9\uFF0C\u53EF\u7528 @ \u6DFB\u52A0\u9875\u9762\u3002");
+      if (pages.length) hints.push(context2.state.selectionOnly ? "\u53D1\u9001\u65F6\u53EA\u8BFB\u53D6\u7F51\u9875\u4E2D\u7684\u9009\u533A\u3002" : `\u53D1\u9001\u65F6\uFF0CAgent \u4F1A\u8BFB\u53D6\u4E0B\u65B9\u7684 ${pages.length} \u4E2A\u7F51\u9875\u3002`);
+      else if (context2.state.sharing) hints.push("\u8F93\u5165 @ \u6DFB\u52A0\u7F51\u9875\uFF0C\u6216\u76F4\u63A5\u548C Agent \u5BF9\u8BDD\u3002");
       else hints.push("\u5DF2\u505C\u6B62\u5206\u4EAB\u7F51\u9875\u3002");
       const agent = state2.agents.find((item) => item.id === (state2.session?.agentId ?? state2.agentId));
       if (!agent && !state2.agents.length && state2.connection !== "loading") hints.push("\u5728\u8BBE\u7F6E\u4E2D\u6DFB\u52A0 Agent \u5373\u53EF\u5F00\u59CB\u3002");
       elements.emptyHint.textContent = hints.join(" ");
-      elements.suggestions.replaceChildren(...agent ? actions.suggestions(pages, page).map((text) => h2("li", {}, h2("button", { class: "suggestion", type: "button", on: { click: () => actions.fill(text) } }, text))) : [h2("li", {}, h2("button", { class: "button primary", type: "button", on: { click: actions.settings } }, "\u7BA1\u7406 Agent"))]);
+      const prompts = agent ? actions.suggestions(pages, page) : null;
+      const key2 = JSON.stringify(prompts);
+      if (key2 !== suggestionsKey) elements.suggestions.replaceChildren(...agent ? prompts.map((text, index) => h2("li", {}, h2(
+        "button",
+        { class: "suggestion tone-menu-item", type: "button", on: { click: () => actions.fill(text) } },
+        icon(["read", "search", "tasks", "sparkle"][index]),
+        h2("span", {}, text)
+      ))) : [h2("li", {}, h2("button", { class: "button primary", type: "button", on: { click: actions.settings } }, "\u7BA1\u7406 Agent"))]);
+      suggestionsKey = key2;
       const candidates = state2.candidates ?? [];
       elements.candidates.hidden = candidates.length === 0;
       if (candidates.length) {
@@ -15903,9 +15951,9 @@ ${item.text}`,
         );
       }
     }
-    function renderPages(body) {
+    function renderPages(body2) {
       const { sharing, pages, shared, activePageId } = context2.state;
-      body.append(
+      body2.append(
         h2(
           "label",
           { class: "row-line" },
@@ -15915,12 +15963,12 @@ ${item.text}`,
         h2("p", { class: "hint" }, "\u5207\u6362\u6807\u7B7E\u9875\u4E0D\u4F1A\u81EA\u52A8\u66F4\u6362\u5DF2\u5206\u4EAB\u7684\u9875\u9762\u3002")
       );
       if (!sharing) {
-        body.append(h2("p", { class: "hint" }, "\u5DF2\u505C\u6B62\u5206\u4EAB\uFF0C\u53D1\u9001\u6D88\u606F\u65F6\u4E0D\u4F1A\u9644\u5E26\u7F51\u9875\u5185\u5BB9\u3002"));
+        body2.append(h2("p", { class: "hint" }, "\u5DF2\u505C\u6B62\u5206\u4EAB\uFF0C\u53D1\u9001\u6D88\u606F\u65F6\u4E0D\u4F1A\u9644\u5E26\u7F51\u9875\u5185\u5BB9\u3002"));
         return;
       }
       for (const page of pages) {
         const entry = shared.find((item) => item.key === pageKey(page));
-        body.append(rowButton({
+        body2.append(rowButton({
           iconName: entry ? "check" : "page",
           title: page.title || "\u672A\u547D\u540D\u9875\u9762",
           sub: hostOf(page.url) || page.url || "",
@@ -15933,16 +15981,16 @@ ${item.text}`,
           onClick: () => actions.togglePage(page)
         }));
       }
-      if (!pages.length) body.append(h2("p", { class: "hint" }, "\u5F53\u524D\u7A97\u53E3\u6CA1\u6709\u53EF\u5206\u4EAB\u7684\u9875\u9762\u3002"));
+      if (!pages.length) body2.append(h2("p", { class: "hint" }, "\u5F53\u524D\u7A97\u53E3\u6CA1\u6709\u53EF\u5206\u4EAB\u7684\u9875\u9762\u3002"));
       const missing = context2.missingCount();
-      if (missing) body.append(h2("p", { class: "hint warn" }, `\u6709 ${missing} \u4E2A\u5DF2\u5206\u4EAB\u9875\u9762\u65E0\u6CD5\u6838\u5BF9\uFF0C\u8BF7\u5148\u79FB\u9664\u6216\u91CD\u65B0\u9009\u62E9\u3002`));
-      body.append(h2(
+      if (missing) body2.append(h2("p", { class: "hint warn" }, `\u6709 ${missing} \u4E2A\u5DF2\u5206\u4EAB\u9875\u9762\u65E0\u6CD5\u6838\u5BF9\uFF0C\u8BF7\u5148\u79FB\u9664\u6216\u91CD\u65B0\u9009\u62E9\u3002`));
+      body2.append(h2(
         "div",
         { class: "actions" },
         h2("button", { class: "button small", type: "button", on: { click: () => actions.refreshPages() } }, icon("refresh"), "\u5237\u65B0\u9875\u9762\u5217\u8868")
       ));
     }
-    function renderAgent(body) {
+    function renderAgent(body2) {
       const sessionId = state2.session?.sessionId;
       const carry = h2("input", {
         type: "checkbox",
@@ -15951,13 +15999,13 @@ ${item.text}`,
           carrySessionId = event.target.checked ? sessionId : null;
         } }
       });
-      if (state2.session && !state2.session.draft) body.append(
+      if (state2.session && !state2.session.draft) body2.append(
         h2("p", { class: "hint" }, "\u5207\u6362 Agent \u6216\u76EE\u5F55\u4F1A\u65B0\u5F00\u5BF9\u8BDD\uFF0C\u539F\u5BF9\u8BDD\u4FDD\u7559\u5728\u5386\u53F2\u4E2D\u3002"),
         h2("label", { class: "check-line" }, carry, "\u643A\u5E26\u672C\u6B21\u5BF9\u8BDD\u7684\u95EE\u7B54\u6587\u672C\uFF08\u53EF\u9884\u89C8\uFF09")
       );
       for (const agent of state2.agents) {
         const selected = agent.id === state2.agentId;
-        body.append(rowButton({
+        body2.append(rowButton({
           iconName: "agent",
           title: agent.name || agent.id,
           sub: agent.description || agent.cwd || "",
@@ -15977,12 +16025,12 @@ ${item.text}`,
       });
       const change = () => actions.switchAgent(state2.agentId, input.value.trim(), carry.checked);
       input.addEventListener("keydown", (event) => {
-        if (event.key === "Enter" && !event.isComposing) {
+        if (event.key === "Enter" && !MoriTone.isImeComposingEvent(event)) {
           event.preventDefault();
           change();
         }
       });
-      body.append(
+      body2.append(
         h2("div", { class: "field" }, h2("span", {}, "\u5DE5\u4F5C\u76EE\u5F55"), input),
         h2("p", { class: "hint" }, `\u7559\u7A7A\u65F6\u4F7F\u7528 ${state2.defaultCwd || "Agent \u9ED8\u8BA4\u76EE\u5F55"}\u3002`),
         h2(
@@ -15993,11 +16041,11 @@ ${item.text}`,
         )
       );
     }
-    function renderHistory(body) {
-      const search = h2("input", { type: "search", value: query, placeholder: "\u641C\u7D22\u4F1A\u8BDD\u3001\u7F51\u9875\u3001Agent \u6216\u5DE5\u4F5C\u76EE\u5F55", "aria-label": "\u641C\u7D22\u4F1A\u8BDD" });
+    function renderHistory(body2, existing) {
+      const search = existing || h2("input", { type: "search", value: query, placeholder: "\u641C\u7D22\u4F1A\u8BDD\u3001\u7F51\u9875\u3001Agent \u6216\u5DE5\u4F5C\u76EE\u5F55", "aria-label": "\u641C\u7D22\u4F1A\u8BDD" });
       const results = h2("div", { class: "pick-list" });
       const small = (label, click) => h2("button", { type: "button", class: "button small", on: { click } }, label);
-      body.append(search, h2(
+      body2.append(existing ? h2("span", { "data-search-slot": "" }) : search, h2(
         "div",
         { class: "actions" },
         small(archive ? "\u8FD4\u56DE\u5168\u90E8" : "\u5DF2\u5F52\u6863", () => {
@@ -16033,7 +16081,7 @@ ${item.text}`,
                 edit({ alias: field.value });
               };
               field.onkeydown = (e) => {
-                if (e.key === "Enter" && !e.isComposing) save();
+                if (e.key === "Enter" && !MoriTone.isImeComposingEvent(e)) save();
               };
               menu.replaceChildren(field, small("\u4FDD\u5B58", save));
               field.select();
@@ -16044,7 +16092,7 @@ ${item.text}`,
             !session.running ? small("\u4ECE\u672C\u5730\u5220\u9664", () => {
               menu.replaceChildren(
                 h2("p", { class: "hint" }, "\u5220\u9664\u672C\u5730\u8BB0\u5F55\u4E0E\u5173\u8054\uFF0C\u4FDD\u7559 Agent \u539F\u59CB\u4F1A\u8BDD\u548C\u5DF2\u6253\u5F00\u7684\u7F51\u9875\u3002"),
-                small("\u53D6\u6D88", render2),
+                small("\u53D6\u6D88", draw),
                 small("\u786E\u8BA4\u5220\u9664", () => actions.removeSession(session))
               );
             }) : null
@@ -16070,14 +16118,14 @@ ${item.text}`,
           }), more), menu);
         }
       };
-      search.addEventListener("input", draw);
+      search.oninput = draw;
       draw();
-      if (state2.cursor && !state2.discovering) body.append(small("\u52A0\u8F7D\u66F4\u591A", () => actions.refreshSessions(state2.cursor)));
+      if (state2.cursor && !state2.discovering) body2.append(small("\u52A0\u8F7D\u66F4\u591A", () => actions.refreshSessions(state2.cursor)));
     }
-    function renderTasks(body) {
+    function renderTasks(body2) {
       const groups = actions.taskGroups();
       if (!groups.length) {
-        body.append(h2("p", { class: "hint" }, "\u5F53\u524D\u7A97\u53E3\u6CA1\u6709\u6B63\u5728\u8FDB\u884C\u7684\u6D4F\u89C8\u5668\u4EFB\u52A1\u3002"));
+        body2.append(h2("p", { class: "hint" }, "\u5F53\u524D\u7A97\u53E3\u6CA1\u6709\u6B63\u5728\u8FDB\u884C\u7684\u6D4F\u89C8\u5668\u4EFB\u52A1\u3002"));
         return;
       }
       for (const group of groups) {
@@ -16121,7 +16169,7 @@ ${item.text}`,
             )
           );
         });
-        body.append(h2(
+        body2.append(h2(
           "section",
           { class: "task" },
           head,
@@ -16936,7 +16984,7 @@ ${item.text}`,
   var OUTPUT_PAGE = 2e4;
   var INLINE_OUTPUT = 360;
   var requestFrame = globalThis.requestAnimationFrame ?? ((callback) => setTimeout(callback, 16));
-  function createTranscript({ list, scroller, empty, onPermission, onMeta: onMeta2, onEdit, onRetry, getToolDisplay }) {
+  function createTranscript({ list, scroller, empty, latest, onPermission, onMeta: onMeta2, onEdit, onRetry, getToolDisplay }) {
     const items = [];
     const byTool = /* @__PURE__ */ new Map();
     const byMessage = /* @__PURE__ */ new Map();
@@ -16953,12 +17001,25 @@ ${item.text}`,
     let replaying = false;
     scroller.addEventListener("scroll", () => {
       stick = isNearBottom();
+      if (latest) latest.hidden = stick;
     });
+    latest?.addEventListener("click", () => {
+      scroller.scrollTo({ top: scroller.scrollHeight, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
+    });
+    if (latest) {
+      const observer = new ResizeObserver(() => {
+        if (stick) keepBottom();
+        else if (isNearBottom()) stick = true;
+        latest.hidden = stick;
+      });
+      observer.observe(list);
+      observer.observe(scroller);
+    }
     function isNearBottom() {
-      return scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 48;
+      return scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 64;
     }
     function keepBottom() {
-      if (stick) scroller.scrollTop = scroller.scrollHeight;
+      if (stick && !replaying) scroller.scrollTop = scroller.scrollHeight;
     }
     function syncEmpty() {
       empty.hidden = list.childElementCount > 0;
@@ -17249,13 +17310,15 @@ ${item.text}`,
       item.node.classList.toggle("is-streaming", openItem === item);
       const media = item.media ?? [];
       item.mediaNode.hidden = !media.length && !item.files?.length;
-      item.mediaNode.replaceChildren(...media.map(imageNode2), ...(item.files ?? []).map(fileNode));
+      if (item.mediaNode.childElementCount !== media.length + (item.files?.length ?? 0)) {
+        item.mediaNode.replaceChildren(...media.map(imageNode2), ...(item.files ?? []).map(fileNode));
+      }
       const summary = attachmentSummary(item);
       item.attachNode.hidden = !summary;
       item.attachNode.textContent = summary;
-      const nodes = [];
-      if (item.text) nodes.push(actionButton("copy", "\u590D\u5236", (button) => copyText2(item.text, button)));
-      if (typeof onRetry === "function" && item.text) {
+      if (!item.text || item.actionsNode.childElementCount) return;
+      const nodes = [actionButton("copy", "\u590D\u5236", (button) => copyText2(item.text, button))];
+      if (typeof onRetry === "function") {
         const question = questionFor(item);
         if (question) nodes.push(actionButton("refresh", "\u91CD\u65B0\u751F\u6210", () => {
           onRetry(question);
@@ -17796,6 +17859,8 @@ ${raw}` : content || raw;
       }
     }
     function clear() {
+      stick = true;
+      if (latest) latest.hidden = true;
       items.length = 0;
       byTool.clear();
       byMessage.clear();
@@ -18012,20 +18077,32 @@ ${raw}` : content || raw;
     const pressed = (value) => button.setAttribute("aria-pressed", String(value));
     function draw() {
       bar.hidden = !items.length;
-      bar.replaceChildren(...items.map((item) => h2(
-        "span",
-        { class: "chip" },
-        item.image ? h2("img", { src: item.image, width: 22, height: 18, alt: "\u5C40\u90E8\u622A\u56FE" }) : icon(item.data.kind === "quote" ? "selection" : "page"),
-        h2("button", { type: "button", class: "chip-text", title: item.label, on: { click: () => preview2(
-          item.label,
-          [item.data.url, item.data.text, item.data.selector].filter(Boolean).join("\n\n"),
-          item.image
-        ) } }, item.label),
-        h2("button", { type: "button", class: "chip-remove", "aria-label": "\u79FB\u9664\u5F15\u7528", on: { click: () => {
-          items = items.filter((v) => v !== item);
-          draw();
-        } } }, icon("close"))
-      )));
+      if (!items.length) bar.replaceChildren();
+      for (const item of items) {
+        if (!item.node) {
+          item.node = h2(
+            "span",
+            { class: "chip" },
+            icon(item.data.kind === "quote" ? "selection" : "page"),
+            h2("button", { type: "button", class: "chip-text", title: item.label, on: { click: () => preview2(
+              item.label,
+              [item.data.url, item.data.text, item.data.selector].filter(Boolean).join("\n\n"),
+              item.image
+            ) } }, item.label),
+            h2("button", { type: "button", class: "chip-remove", "aria-label": "\u79FB\u9664\u5F15\u7528", on: { click: () => {
+              items = items.filter((v) => v !== item);
+              item.node.remove();
+              draw();
+            } } }, icon("close"))
+          );
+          bar.append(item.node);
+          MoriTone.enter(item.node, 3);
+          bar.scrollTop = bar.scrollHeight;
+        }
+        if (item.image && item.node.firstChild.localName !== "img") {
+          item.node.firstChild.replaceWith(h2("img", { src: item.image, width: 22, height: 18, alt: "\u5C40\u90E8\u622A\u56FE" }));
+        }
+      }
       changed();
     }
     function stop() {
@@ -18314,6 +18391,7 @@ ${JSON.stringify({ ...item.data, pageId: page.id, revision: page.revision })}` }
       container.replaceChildren();
       if (button.hidden) {
         container.hidden = true;
+        button.setAttribute("aria-expanded", "false");
         return;
       }
       const action = (label, click, title = label) => h2("button", { class: "button small", type: "button", title, on: { click } }, label);
@@ -18346,8 +18424,10 @@ ${JSON.stringify({ ...item.data, pageId: page.id, revision: page.revision })}` }
       }
     }
     button.onclick = () => {
-      container.hidden = !container.hidden;
-      button.setAttribute("aria-expanded", String(!container.hidden));
+      const expanding = button.getAttribute("aria-expanded") !== "true";
+      button.setAttribute("aria-expanded", String(expanding));
+      if (expanding) MoriTone.enter(container, -6);
+      else MoriTone.exit(container);
     };
     return {
       init,
@@ -18600,8 +18680,7 @@ ${text || "\u6CA1\u6709\u53EF\u8BFB\u6587\u5B57"}`);
     }
   }
   function updateSessionInfo(updated) {
-    const found = state.allSessions.find((s) => s.sessionId === updated.sessionId);
-    if (found) Object.assign(found, updated);
+    state.allSessions = state.allSessions.map((s) => s.sessionId === updated.sessionId ? { ...s, ...updated } : s);
     if (state.session?.sessionId === updated.sessionId) Object.assign(state.session, updated);
     render();
   }
@@ -19106,9 +19185,9 @@ ${carriedText}`
     }
   }
   function render() {
-    const title = state.session && !state.session.draft ? state.session.title || "\u5BF9\u8BDD" : "\u65B0\u5BF9\u8BDD";
+    const title = state.session && !state.session.draft ? state.session.title || "\u5BF9\u8BDD" : "Mori";
     const titleNode = $2("sessionTitle");
-    if (titleNode.textContent !== title) titleNode.textContent = title;
+    if (titleNode.textContent !== title) titleNode.title = titleNode.textContent = title;
     const meta = basename(state.session?.cwd || state.cwd);
     const metaNode = $2("sessionMeta");
     if (metaNode.textContent !== meta) metaNode.textContent = meta;
@@ -19133,8 +19212,9 @@ ${carriedText}`
   }
   function wire() {
     const input = $2("input");
-    input.addEventListener("input", () => {
+    input.addEventListener("input", (event) => {
       autoGrow();
+      if (MoriTone.isImeComposingEvent(event)) return;
       const caret = input.selectionStart ?? input.value.length;
       if (/(?:^|\s)@$/.test(input.value.slice(0, caret))) {
         input.setRangeText("", caret - 1, caret);
@@ -19148,7 +19228,7 @@ ${carriedText}`
       }
     });
     input.addEventListener("keydown", (event) => {
-      if (event.key === "Enter" && !event.shiftKey && !event.isComposing && event.keyCode !== 229) {
+      if (event.key === "Enter" && !event.shiftKey && !MoriTone.isImeComposingEvent(event)) {
         event.preventDefault();
         if (isRunning()) enqueue();
         else void send();
@@ -19204,17 +19284,12 @@ ${carriedText}`
     document.addEventListener("pointerdown", (event) => {
       if (panels.current() && !$2("sheet").contains(event.target) && !event.target.closest("[aria-controls=sheet]")) panels.close();
     });
-    document.addEventListener("keydown", (event) => {
-      if (event.key === "Escape" && panels.current()) panels.close();
-      if (event.key === "Tab" && panels.current() && panels.current() !== "commands") {
-        const focusable = [...$2("sheet").querySelectorAll("button:enabled, input:enabled")].filter((el) => el.getClientRects().length);
-        const first = focusable[0], last = focusable.at(-1);
-        if (!$2("sheet").contains(document.activeElement) || document.activeElement === (event.shiftKey ? first : last)) {
-          event.preventDefault();
-          (event.shiftKey ? last : first)?.focus();
-        }
-      }
-    });
+    MoriTone.createShortcut({ bindings: [{
+      combo: "Escape",
+      allowInEditable: true,
+      when: () => !!panels.current() && !document.querySelector("dialog[open]"),
+      handler: panels.close
+    }] });
     const brand = $2("brand");
     brand.addEventListener("error", () => {
       brand.hidden = true;
@@ -19273,6 +19348,7 @@ ${carriedText}`
       list: $2("messages"),
       scroller: $2("transcript"),
       empty: $2("empty"),
+      latest: $2("latest"),
       onPermission: answerPermission,
       onMeta,
       getToolDisplay: () => prefs.emaoToolDisplay || "auto",

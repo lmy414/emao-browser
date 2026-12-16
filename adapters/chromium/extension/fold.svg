@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 106" fill="none">
+  <defs>
+    <linearGradient id="paper" x1="30" y1="18" x2="64" y2="85" gradientUnits="userSpaceOnUse"><stop stop-color="#b5c5ff"/><stop offset=".53" stop-color="#819bfa"/><stop offset="1" stop-color="#4761df"/></linearGradient>
+    <linearGradient id="peak" x1="124" y1="15" x2="152" y2="88" gradientUnits="userSpaceOnUse"><stop stop-color="#a4b4ff"/><stop offset="1" stop-color="#4056d5"/></linearGradient>
+    <linearGradient id="crease" x2="1" y2=".5"><stop stop-color="#192c9c"/><stop offset="1" stop-color="#5266e2"/></linearGradient>
+    <radialGradient id="shadow"><stop stop-color="#263996" stop-opacity=".28"/><stop offset="1" stop-color="#475ad3" stop-opacity="0"/></radialGradient>
+    <pattern id="dots" width="9" height="9" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r=".8" fill="#8c94ac" opacity=".47"/></pattern>
+  </defs>
+  <ellipse cx="90" cy="63" rx="88" ry="39" fill="url(#dots)"/>
+  <ellipse cx="90" cy="89" rx="78" ry="11" fill="url(#shadow)"/>
+  <path d="M25 85 62 18l30 38 30-38 34 67-48-9-17 12-24-14z" fill="#4059d9"/>
+  <path d="M62 18 91 88 25 85z" fill="url(#paper)"/>
+  <path d="m62 18 30 38-1 32z" fill="url(#crease)"/>
+  <path d="M122 18 91 88l1-32z" fill="#7588f0"/>
+  <path d="m122 18 34 67-65 3z" fill="url(#peak)"/>
+  <path d="m25 85 42-11 24 14zM91 88l17-12 48 9z" fill="url(#crease)"/>
+  <path d="M62 19 91 88l31-69M26 85l41-11m41 2 46 9" stroke="white" stroke-opacity=".43" stroke-width=".8"/>
+  <path d="M145 12v12m-6-6h12M36 29v8m-4-4h8" stroke="#8296ed" stroke-width="2" stroke-linecap="round"/>
+</svg>

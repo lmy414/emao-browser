@@ -76,6 +76,7 @@ The built Firefox extension matches:
 \`scripts/build.mjs\` uses \`esbuild\` (without minification) to bundle:
 - \`adapters/shared/panel.js\` -> \`panel.js\`
 - \`adapters/shared/options.js\` -> \`options.js\`
+- \`adapters/shared/tone-ui.js\` (Tone UI 1.2.0 Vanilla and Headless SDK) -> \`vendor/tone-ui.js\`
 - \`adapters/shared/sidebar.js\` (including \`lib/agent-channel.mjs\`, Marked and Highlight.js) -> \`sidebar.js\`
 - \`adapters/shared/page-tools.js\` -> \`page-tools.js\`
 - \`adapters/shared/picker.js\` (including @medv/finder and dom-accessibility-api) -> \`picker.js\`
@@ -84,6 +85,8 @@ The built Firefox extension matches:
 - \`node_modules/dom-accessibility-api\` -> \`vendor/accessibility.js\`
 
 Background scripts, icons, HTML and CSS are copied from \`adapters/gecko/extension/\` and \`adapters/shared/\`. Third-party licenses are included in vendor/.
+
+The original MIT web distributions from https://tonenote.chendahuang.com/packs/tone/ are included in \`adapters/shared/tone/\`. The build verifies sha256.json, copies tone.css and LICENSE, and extracts scoped tokens for picker.js and overlay.js. No network access to Tone UI is needed. Upstream source is at https://github.com/realchendahuang/tonenote.
 
 ## Architecture & Privacy Note for Reviewers
 The native host (\`com.emaostudio.browser\`) discovers or starts a broker on \`127.0.0.1\`. The extension uses a random token to connect. On connection, the broker can initialize the default local ACP agent.

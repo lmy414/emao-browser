@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { createRequire } from 'node:module';
+import { createHash } from 'node:crypto';
 import { build } from 'esbuild';
 import { ROOT } from '../lib/paths.mjs';
 
@@ -12,10 +13,33 @@ const browserBundle = { bundle: true, platform: 'browser', absWorkingDir: ROOT }
 const metadata = require('../package.json');
 const manifest = require('../adapters/gecko/extension/manifest.json');
 const sharedAssets = ['panel.html', 'panel.css', 'sidebar.html', 'sidebar.css', 'sidebar-markdown.css',
-  'sidebar-transcript.css', 'sidebar-attachments.css', 'options.html', 'options.css'];
+  'sidebar-transcript.css', 'sidebar-attachments.css', 'options.html', 'options.css', 'mori.css', 'fold.svg'];
 const licenses = ['marked', 'highlight.js'];
 
+const tone = path.join(shared, 'tone');
+const hashes = JSON.parse(await fs.readFile(path.join(tone, 'sha256.json'), 'utf8'));
+for (const [file, hash] of Object.entries(hashes)) {
+  const data = await fs.readFile(path.join(tone, file));
+  if (createHash('sha256').update(data).digest('hex') !== hash) throw Error(`Tone UI integrity check failed for ${file}`);
+}
+// Content scripts only need a handful of tokens inside their closed shadow roots.
+const toneCSS = await fs.readFile(path.join(tone, 'tone.css'), 'utf8');
+function shadowTheme(index) {
+  return ['bg-popover', 'ink', 'bg-muted', 'bg-active', 'border-strong', 'shadow-popover', 'radius-md', 'ease-out'].map(name => {
+    const values = [...toneCSS.matchAll(new RegExp(`--tone-${name}:\\s*([^;]+);`, 'g'))];
+    return `--tone-${name}:${(values[index] ?? values[0])[1]};`;
+  }).join('');
+}
+const shadowTokens = `.layer{${shadowTheme(0)}}@media(prefers-color-scheme: dark){.layer{${shadowTheme(1)}}}`;
+
 await fs.mkdir(path.join(chromium, 'vendor'), { recursive: true });
+for (const [src, dest] of [['tone.css', 'tone.css'], ['LICENSE', 'tone-LICENSE.txt']]) {
+  await fs.copyFile(path.join(shared, 'tone', src), path.join(chromium, 'vendor', dest));
+}
+// One copy of the official Vanilla runtime and the SDK behaviors across extension pages.
+await build({ ...browserBundle, entryPoints: [path.join(shared, 'tone-ui.js')], format: 'iife',
+  globalName: 'MoriTone', outfile: path.join(chromium, 'vendor/tone-ui.js'),
+  banner: { js: '/* Tone UI v1.2.0 · MIT · see tone-LICENSE.txt */' } });
 for (const file of sharedAssets) await fs.copyFile(path.join(shared, file), path.join(chromium, file));
 await fs.copyFile(path.join(ROOT, 'LICENSE'), path.join(chromium, 'LICENSE'));
 await fs.copyFile(path.join(gecko, 'icon.svg'), path.join(chromium, 'icon.svg'));
@@ -31,7 +55,8 @@ await build({ ...browserBundle, entryPoints: [require.resolve('dom-accessibility
 await fs.copyFile(path.join(ROOT, 'node_modules/dom-accessibility-api/LICENSE.md'), path.join(chromium, 'vendor/dom-accessibility-api-LICENSE.md'));
 await fs.copyFile(path.join(ROOT, 'node_modules/@medv/finder/LICENSE'), path.join(chromium, 'vendor/finder-LICENSE.txt'));
 for (const name of ['page-tools.js', 'overlay.js', 'picker.js']) {
-  await build({ ...browserBundle, entryPoints: [path.join(shared, name)], format: 'iife', outfile: path.join(chromium, name) });
+  await build({ ...browserBundle, define: { MORI_SHADOW_TOKENS: JSON.stringify(shadowTokens) },
+    entryPoints: [path.join(shared, name)], format: 'iife', outfile: path.join(chromium, name) });
 }
 const extensionTools = { ...browserBundle, entryPoints: [path.join(shared, 'extension-tools.js')] };
 await build({ ...extensionTools, format: 'esm', outfile: path.join(chromium, 'extension-tools.js') });
@@ -47,7 +72,7 @@ for (const [target, { title, description }] of Object.entries(variants)) {
   for (const file of ['background.js', 'browser-tools.js', 'icon.svg']) {
     await fs.copyFile(path.join(gecko, file), path.join(output, file));
   }
-  for (const file of [...sharedAssets, 'LICENSE', 'panel.js', 'options.js', 'sidebar.js', 'page-tools.js', 'overlay.js', 'picker.js', 'vendor/finder-LICENSE.txt',
+  for (const file of [...sharedAssets, 'vendor/tone.css', 'vendor/tone-ui.js', 'vendor/tone-LICENSE.txt', 'LICENSE', 'panel.js', 'options.js', 'sidebar.js', 'page-tools.js', 'overlay.js', 'picker.js', 'vendor/finder-LICENSE.txt',
     'vendor/accessibility.js', 'vendor/dom-accessibility-api-LICENSE.md', ...licenses.map(name => `vendor/${name}-LICENSE.txt`)]) {
     await fs.copyFile(path.join(chromium, file), path.join(output, file));
   }

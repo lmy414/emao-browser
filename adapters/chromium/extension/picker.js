@@ -1092,18 +1092,27 @@
       const on = (type, fn) => window.addEventListener(type, fn, { capture: true, signal: controller.signal });
       let picking = false, auto = false, target, timer;
       const box = document.createElement("div");
-      box.style.cssText = "all:initial;position:fixed;z-index:2147483647;pointer-events:none;outline:2px solid #446aff;background:#446aff20;border-radius:4px";
+      box.style.cssText = "all:initial;position:fixed;z-index:2147483647;pointer-events:none;outline:2px solid #405fe2;background:#405fe21a;border-radius:6px";
       const label = document.createElement("span");
-      label.style.cssText = "position:absolute;left:0;background:#244cb8;color:white;padding:4px 7px;border-radius:4px;font:12px system-ui;white-space:nowrap;pointer-events:none";
-      box.attachShadow({ mode: "closed" }).append(label);
+      const shadow = box.attachShadow({ mode: "closed" });
+      const sheet = new CSSStyleSheet();
+      sheet.replaceSync(`${".layer{--tone-bg-popover:#ffffff;--tone-ink:#1a1a17;--tone-bg-muted:rgba(26, 26, 23, 0.05);--tone-bg-active:rgba(26, 26, 23, 0.08);--tone-border-strong:#d2d1cb;--tone-shadow-popover:0 10px 28px -6px rgba(26, 26, 23, 0.11), 0 2px 6px -1px rgba(26, 26, 23, 0.04);--tone-radius-md:10px;--tone-ease-out:cubic-bezier(0.23, 1, 0.32, 1);}@media(prefers-color-scheme: dark){.layer{--tone-bg-popover:#1e1e1c;--tone-ink:#f0f0ec;--tone-bg-muted:rgba(240, 240, 236, 0.08);--tone-bg-active:rgba(240, 240, 236, 0.11);--tone-border-strong:#43423d;--tone-shadow-popover:0 16px 38px -10px rgba(0, 0, 0, 0.62);--tone-radius-md:10px;--tone-ease-out:cubic-bezier(0.23, 1, 0.32, 1);}}"}
+      .layer { position:fixed; background:var(--tone-bg-popover); color:var(--tone-ink); padding:6px 10px;
+        border:1px solid var(--tone-border-strong); border-radius:var(--tone-radius-md); box-shadow:var(--tone-shadow-popover);
+        font:12px/16px system-ui; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:calc(100vw - 38px); pointer-events:none; }
+      .layer::before { content:'M'; display:inline-block; margin-right:7px; padding:0 3px; background:var(--tone-ink); color:var(--tone-bg-popover); border-radius:4px; font-weight:bold; }`);
+      shadow.adoptedStyleSheets = [sheet];
+      label.className = "layer";
+      shadow.append(label);
       function highlight(el) {
         target = el;
         if (!el) return box.remove();
         const r = el.getBoundingClientRect();
         Object.assign(box.style, { left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px` });
-        label.textContent = `${getRole(el) || el.localName} \xB7 Shift \u591A\u9009 \xB7 Esc \u9000\u51FA`;
-        label.style.top = r.top > 30 ? "-26px" : "0";
+        label.textContent = `${getRole(el) || el.localName}  \xB7  Shift \u591A\u9009  \xB7  Esc \u9000\u51FA`;
+        label.style.top = `${r.top > 40 ? r.top - 37 : Math.max(6, Math.min(r.bottom + 6, innerHeight - 37))}px`;
         if (!box.isConnected) document.documentElement.append(box);
+        label.style.left = `${Math.max(6, Math.min(r.left, innerWidth - label.offsetWidth - 6))}px`;
       }
       function mode(enabled) {
         picking = enabled;

@@ -1,100 +1,68 @@
 <p align="right"><strong>English</strong> · <a href="../ui-design-spec.md">简体中文</a></p>
 
-# Mori Extension UI & Visual Design Spec
+# Mori extension interface and interactions
 
-The native sidebar is Mori’s primary interface. Chrome, Edge, Firefox and Camoufox share the sidebar, settings, page picker and overlay. The toolbar icon uses a white M with a blue square at the lower right on a dark rounded background. The build copies `adapters/gecko/extension/icon.svg`. Update Chromium’s 128 × 128 px `icon.png` separately.
+Chrome, Edge, Firefox and Camoufox share one interface built with [Tone UI](https://tonenote.chendahuang.com/) 1.2.0. The extension bundles the official CSS, Vanilla runtime and Headless SDK locally. Opening a sidebar or settings page requires no request to the component library.
 
-## 1. Theme & Design Tokens
+## Implementation
 
-The light theme pairs a cool-gray canvas with elevated pure-white cards and recessed light-gray controls. The dark theme uses a deep charcoal canvas with lifted dark cards and a subtle top hairline highlight.
-
-The sidebar, settings page and popup default to **Follow browser**. They track the color scheme the browser reports through `prefers-color-scheme`. The browser draws the native sidebar header and always controls its appearance.
-
-Under **Settings → Conversation and appearance → Theme**, you can select **Light** or **Dark** or return to **Follow browser**. The sun/moon button switches to a fixed light or dark theme. The extension saves the selection in `storage.local`.
-
-| Token | Light Theme | Dark Theme (`data-theme="dark"`) |
+| Area | Tone UI | Mori |
 | --- | --- | --- |
-| `--bg` | `linear-gradient(180deg, #f2f4f8 0%, #eaedf3 100%)` | `#0c0d10` |
-| `--surface` / `--panel` | `#ffffff` / `#f3f5f8` | `#16181d` / `#1e2128` |
-| `--line` / `--line-strong` | `rgb(22 24 35 / 8%)` / `#ccd2de` | `#282c35` / `#454c5b` |
-| `--ink` / `--muted` / `--tert` | `#161823` / `#515766` / `#5f6778` | `#edf0f5` / `#b8bfcd` / `#a4adbf` |
-| `--hover` / `--active` | `#f1f4f8` / `#e8edf4` | `#252932` / `#2e3440` |
-| `--accent` / `--accent-dark` | `#3b5cf6` / `#2947d3` | `#98aaff` / `#adbdff` |
-| `--accent-contrast` / `--switch-off` | `#fff` / `#686868` | `#161616` / `#717171` |
-| `--green-bg` / `--green-fg` | `#e8f4ed` / `#176a3c` | `#19362a` / `#91d4ab` |
-| `--amber-bg` / `--amber-fg` | `#fff3db` / `#785416` | `#3b2e19` / `#e9c480` |
-| `--red-bg` / `--red-fg` | `#fbebec` / `#9b2a35` | `#392328` / `#ffa5af` |
-| `--control-shadow` | `0 1px 1.5px rgb(0 0 0 / 10%), 0 0 0 .5px rgb(0 0 0 / 14%)` | `0 1px 1.5px #0006, 0 0 0 .5px #ffffff45` |
-| `--control-primary-shadow` | `0 1px 2px #0003, 0 0 0 .5px #383838, inset 0 1px 2px #ffffff20` | `0 1px 2px #0005, 0 0 0 .5px #ffffff44` |
-| `--card-shadow` | `0 1px 2px rgb(16 24 40 / 5%), 0 4px 12px rgb(16 24 40 / 4%)` | `inset 0 1px 0 rgb(255 255 255 / 4.5%), 0 2px 4px #0006, 0 8px 20px #0005` |
-| `--radius-control` / `--radius-card` / `--radius-pill` | `12px` / `18px` / `999px` | Same |
+| Controls | Button, card, badge, switch, segmented control, input and menu styles | Native form controls, storage, validation and state updates |
+| Popovers | `toneEnter`, `toneExit`, `createFocusTrap` | History, page, agent, model and task selection |
+| Keyboard | `createRovingFocus`, `createShortcut`, `isImeComposingEvent` | Settings navigation, search and message composition |
+| Feedback | `tonePress`, `toneToast`, motion tokens | Sending, pausing, copying, saving and reporting failures |
+| Conversations | Theme, typography, cards, menus and buttons | Streaming Markdown, tool steps, permissions and workspace restoration |
+| Page overlays | Color, radius, shadow and easing tokens | Element highlighting, virtual pointer, trail and pause button |
 
-## 2. Sidebar and Settings
+`adapters/shared/tone-ui.js` imports the official web distributions. See the [upstream files and MIT license](../../THIRD_PARTY_NOTICES.md) and [build instructions](development.md).
 
-The toolbar icon opens the native sidebar. History, new chat and settings are in the header. Selected pages appear above the input. The controls below it show model, reasoning effort and session mode. The footer links to the agent, directory and browser tasks.
+## Sidebar
 
-Messages default to 14 px, adjustable from 13 to 18 px. Tables and code blocks scroll independently. Tool groups expand during execution and collapse when complete. Failed and pending approval steps stay visible.
+Click the extension icon to open the native sidebar. The header contains the session title, connection status, history, new chat and settings. The conversation scrolls independently. The composer holds pages, attachments, references and model controls. Use the footer to select the agent, working directory and browser tasks. Hover over icons for labels at narrow widths.
 
-### References and linked pages
+### Compose and reference pages
 
-Selected pages and pending references appear above the composer. **选元素** uses `aria-pressed` to indicate selection mode. Click once to select and exit, hold Shift to select several items or press Esc to exit. Each reference shows text, an element name or a cropped thumbnail when available. Users can preview and remove each item.
+- Type `@` to select pages. Click a page title to preview the content or remove a page before sending.
+- Click **选元素** to pick an element. Hold Shift to pick several or press Escape to leave. A local crop replaces the reference icon when available.
+- Filter models and history by typing. Use the up and down arrows and press Enter to select. Escape closes the popover. The search field stays mounted during result refreshes to preserve input method composition.
+- Enter sends a message. Shift + Enter inserts a newline. During an active run, Enter queues a text message.
 
-The page count next to the conversation title opens **关联网页**. Users can restore all pages, open one page, locate a reference or unlink a page. If a reference no longer matches, the original text remains available. See [Sessions and Workspaces](agent-sessions.md).
+### Read and resume
 
-### Settings page
+The default message size is 14 px, adjustable from 13 to 18 px. Tables and code scroll independently. Streaming preserves completed Markdown blocks. Scroll at least 64 px away from the bottom to pause automatic following. Click the down arrow to return to the latest message.
 
-Settings opens in a new tab. Navigation shifts from the left to the top on narrow screens.
+Tool steps expand during execution and collapse on success by default. Failures and approvals stay visible. Approval buttons display the agent's options and disable during submission.
 
-| Navigation label | Controls |
+Click the page count by the title to restore linked pages, open one page, locate a reference or remove a link. Mori shows the original reference if its location has changed. See [sessions and workspaces](agent-sessions.md).
+
+## Settings and legacy panel
+
+Settings open in a separate tab. Press Ctrl + K or click **搜索设置** to locate a setting. At 720 px or below, the navigation moves to the top. Arrow keys follow its orientation. Home and End select the first and last sections.
+
+| Navigation | Controls |
 | --- | --- |
-| Agent 管理 | Local agents, default agent, marketplace, custom commands and connection tests |
-| 模型和默认值 | Per-agent model, reasoning effort and mode for new conversations |
-| 浏览器自动化 | Pause, task tab reuse, temporary tab cleanup, inactive tab discard, grouping and overlay |
-| 工具与审批 · MCP | [MCP connector](mcp.md), tool display, approval information and tool list |
-| 对话与外观 | Page sharing, automatic quotes, theme and text size |
-| 连接与诊断 | Version, connection status, reconnect and diagnostics |
+| Agent 管理 | Connected agents, defaults, connection tests, marketplace and expandable command form |
+| 模型和默认值 | Per-agent model, reasoning effort and mode |
+| 浏览器自动化 | Pause, tab reuse, cleanup, discard, grouping and overlay |
+| 工具与审批 · MCP | [MCP connector](mcp.md), tool display, approvals and browser capabilities |
+| 对话与外观 | Sharing, automatic quotes, theme, text size, density and live preview |
+| 连接与诊断 | Browser ID, version, connection and diagnostics |
 
-Opening **工具与审批 · MCP** requests local launch details. The selected client format controls the read-only preview. **复制配置** stays disabled until the host responds successfully. **重新检测** retries detection. If clipboard access fails, users can select the preview and copy it manually.
+The legacy `panel.html` remains 408 px wide. It provides ID copying, pause and resume, reconnect, tab grouping and pointer settings. `adapters/shared/settings.js` defines browser defaults.
 
-### Legacy panel
+## Theme and motion
 
-The following layout applies to the compatibility and regression fixture `panel.html`.
+The interface follows the browser by default. The sun and moon button in settings selects a fixed theme. Restore browser tracking in **对话与外观**. The extension stores the choice in `storage.local`. The browser draws the native sidebar header.
 
-Both `html` and `body` lock `width` and `min-width` to **408 px** so browser popup hosts never collapse the layout on narrow initial viewports. All assets are local and compliant with MV3 and MV2 CSP.
+`mori.css` maps `--bg`, `--surface` and `--ink` to Tone tokens. The canvas is `#f7f7f5` in light mode and `#111110` in dark mode. The send button, focus rings and selection indicators use Mori’s cobalt accent. The extension icon retains the white M on black.
 
-| Element | Dimensions |
-| --- | --- |
-| Typography | Body `13 px / 1.45`, title `16.5 px` |
-| Brand mark | `38 × 38 px`, radius `12 px` |
-| Panel & cards | Outer padding `16px 18px 18px`, card gap `12 px`, card padding `14px 16px`, radius `18 px` |
-| Setting rows | Min height `42 px`, gap `14 px` |
-| Buttons & theme toggle | Height `36 px`, radius `999 px`; theme toggle `36 × 36 px` circle |
-| ID bar & text inputs | ID bar height `36 px`, input min height `32 px`, radius `12 px` |
-| Segmented controls | 2-way `120 px`, 3-way `180 px`, theme selector `240 px`, height `32 px`, pill radius `999 px` |
-| Switches & color dots | Switch track `40 × 22 px`, color dot `18 × 18 px` |
+Settings transitions and popover entry take 180 ms. Exit takes 120 ms and disables input immediately. Reduced motion skips these transitions and smooth scrolling.
 
-### Configurable Settings (`storage.local`)
+## Page overlays and pointer timing
 
-- **Primary view (4 settings)**:
-  1. `autoGroup` (default `true`)
-  2. `defaultNewTabFront` (default `false`)
-  3. `overlay` (default `true` on Chromium/Firefox, `false` on Camoufox)
-  4. `hideOverlayOnScreenshot` (default `true`)
-- **Advanced drawer (4 browser settings + theme selector + Reset Defaults)**:
-  5. `groupPrefix` (default `"AI"`, max 12 characters)
-  6. `groupColor` (default `"auto"`, or cyan, blue, purple, orange, green, pink, yellow, red, grey)
-  7. `pointerMotion` (default `"smooth"`, or `"snappy"` / `"off"`)
-  8. `showPresenceBar` (default `true`)
+The build extracts scoped tokens from Tone CSS for the element picker and operation overlay. Each uses a closed shadow root to isolate styles. The status bar docks at the top or bottom and moves away from the pointer. Pause interrupts active work. Screenshots hide overlays by default.
 
-## 3. Micro-Interactions & Overlay Styling
+With motion enabled on a foreground tab, the virtual pointer reaches the target before the browser dispatches the event. On click, the pointer scales to 86% and back over 140 ms while the ripple appears. Background tabs, disabled motion and system reduced motion skip the flight delay.
 
-- **Spring switch**: `cubic-bezier(0.34, 1.45, 0.64, 1)` over `220 ms` with subtle horizontal stretch on press, backed by native `<input type="checkbox" role="switch">`.
-- **Segmented indicator**: Slides with `cubic-bezier(0.22, 1, 0.36, 1)` over `200 ms`.
-- **Expandable drawer**: Smooth `grid-template-rows: 0fr → 1fr` over `240 ms`.
-- **In-page overlay (`overlay.js`)**: Uses Closed Shadow DOM, `CSSStyleSheet`, zero `innerHTML`, and Trusted Types compatibility. The frosted presence bar (`backdrop-filter: blur(14px)`) docks top or bottom and dodges automatically when the pointer approaches.
-
-## 4. Synchronized Virtual Pointer & Easing
-
-When a visible tab has overlay and pointer motion enabled, pointer actions wait for the virtual pointer to reach the target before dispatching the real browser event. On click arrival, the pointer plays a `140 ms` press rebound (`scale(0.86) → 1`) synchronized with the ripple ring. Background tabs, `pointerMotion: "off"`, and `prefers-reduced-motion: reduce` skip waiting immediately; pausing or aborting interrupts flight before dispatch.
-
-In **Smooth** mode, movement duration scales with distance and target size between **280 ms and 520 ms**, sampled at 57 keyframes along a cubic Bezier arc driven by an asymmetric quintic minimum-jerk curve (zero velocity and zero acceleration at start and arrival, with an extended deceleration tail). The SVG trail reveals progressively along the pointer path and fades on arrival. **Snappy** mode uses the same trajectory at 55% duration.
+Smooth motion lasts 280 to 520 ms depending on distance and target size. It samples a cubic Bézier arc at 57 keyframes with zero initial and final velocity and acceleration. The arrow tilts during travel and straightens at rest. The SVG trail fades on arrival. Snappy motion takes 55% of the same duration.

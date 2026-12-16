@@ -212,8 +212,7 @@ async function organize(session, changes) {
 }
 
 function updateSessionInfo(updated) {
-  const found = state.allSessions.find(s => s.sessionId === updated.sessionId);
-  if (found) Object.assign(found, updated);
+  state.allSessions = state.allSessions.map(s => s.sessionId === updated.sessionId ? { ...s, ...updated } : s);
   if (state.session?.sessionId === updated.sessionId) Object.assign(state.session, updated);
   render();
 }
@@ -712,9 +711,9 @@ function activity() {
 }
 
 function render() {
-  const title = state.session && !state.session.draft ? (state.session.title || '对话') : '新对话';
+  const title = state.session && !state.session.draft ? (state.session.title || '对话') : 'Mori';
   const titleNode = $('sessionTitle');
-  if (titleNode.textContent !== title) titleNode.textContent = title;
+  if (titleNode.textContent !== title) titleNode.title = titleNode.textContent = title;
   const meta = basename(state.session?.cwd || state.cwd);
   const metaNode = $('sessionMeta');
   if (metaNode.textContent !== meta) metaNode.textContent = meta;
@@ -742,8 +741,9 @@ function render() {
 
 function wire() {
   const input = $('input');
-  input.addEventListener('input', () => {
+  input.addEventListener('input', event => {
     autoGrow();
+    if (MoriTone.isImeComposingEvent(event)) return;
     const caret = input.selectionStart ?? input.value.length;
     if (/(?:^|\s)@$/.test(input.value.slice(0, caret))) {
       input.setRangeText('', caret - 1, caret);
@@ -757,7 +757,7 @@ function wire() {
     }
   });
   input.addEventListener('keydown', event => {
-    if (event.key === 'Enter' && !event.shiftKey && !event.isComposing && event.keyCode !== 229) {
+    if (event.key === 'Enter' && !event.shiftKey && !MoriTone.isImeComposingEvent(event)) {
       event.preventDefault();
       if (isRunning()) enqueue();
       else void send();
@@ -795,16 +795,8 @@ function wire() {
   document.addEventListener('pointerdown', event => {
     if (panels.current() && !$('sheet').contains(event.target) && !event.target.closest('[aria-controls=sheet]')) panels.close();
   });
-  document.addEventListener('keydown', event => {
-    if (event.key === 'Escape' && panels.current()) panels.close();
-    if (event.key === 'Tab' && panels.current() && panels.current() !== 'commands') {
-      const focusable = [...$('sheet').querySelectorAll('button:enabled, input:enabled')].filter(el => el.getClientRects().length);
-      const first = focusable[0], last = focusable.at(-1);
-      if (!$('sheet').contains(document.activeElement) || document.activeElement === (event.shiftKey ? first : last)) {
-        event.preventDefault(); (event.shiftKey ? last : first)?.focus();
-      }
-    }
-  });
+  MoriTone.createShortcut({ bindings: [{ combo: 'Escape', allowInEditable: true,
+    when: () => !!panels.current() && !document.querySelector('dialog[open]'), handler: panels.close }] });
   const brand = $('brand');
   brand.addEventListener('error', () => { brand.hidden = true; });
   document.addEventListener('visibilitychange', () => {
@@ -847,7 +839,7 @@ async function boot() {
   attachments = createAttachments({ button: $('attach'), container: $('attachments'), input: $('input'),
     onChange: updateSend, onError: e => fail(e, '附件：') });
   transcript = createTranscript({
-    list: $('messages'), scroller: $('transcript'), empty: $('empty'),
+    list: $('messages'), scroller: $('transcript'), empty: $('empty'), latest: $('latest'),
     onPermission: answerPermission, onMeta,
     getToolDisplay: () => prefs.emaoToolDisplay || 'auto',
     onEdit: text => fill(text),

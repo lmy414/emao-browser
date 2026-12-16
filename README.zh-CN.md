@@ -15,6 +15,7 @@
   <a href="docs/installation.md#chromiumchrome--edge"><img src="https://img.shields.io/badge/Chromium-Chrome%20%2F%20Edge-3b5cf6?logo=googlechrome&logoColor=white" alt="Chromium" /></a>
   <a href="docs/installation.md#camoufox"><img src="https://img.shields.io/badge/Camoufox-Multi--Identity-161823" alt="Camoufox" /></a>
   <a href="docs/mcp.md"><img src="https://img.shields.io/badge/MCP-Stdio%20Server-176a3c" alt="MCP Server" /></a>
+  <a href="https://tonenote.chendahuang.com/"><img src="https://img.shields.io/badge/Built%20with-Tone%20UI-1a1a17" alt="Built with Tone UI" /></a>
   <img src="https://img.shields.io/badge/Node.js-%3E%3D22.19-339933?logo=nodedotjs&logoColor=white" alt="Node.js >= 22.19" />
 </p>
 
@@ -27,6 +28,10 @@
 Mori 支持 Windows 上的 Chrome、Edge、Firefox 和 Camoufox。使用已发布的 **v0.3.1** 时，请查看 [v0.3.1 安装指南](https://github.com/lmy414/mori/blob/v0.3.1/docs/installation.md)。
 
 **0.4.0 预览版** · [首次安装](docs/installation.md) · [从旧版升级](docs/installation.md#从旧版升级) · [配置 MCP](docs/mcp.md) · [接续会话](docs/agent-sessions.md)
+
+Mori 的侧栏和设置页基于 [Tone UI](https://github.com/realchendahuang/tonenote) 构建。官方组件样式、Vanilla 运行时和 Headless SDK 随扩展一起安装。[查看界面实现](docs/ui-design-spec.md) · [设置页截图](docs/assets/mori-settings.png)
+
+<p align="center"><img src="docs/assets/mori-sidebar.png" width="760" alt="Mori 侧栏实拍，左侧为浅色新对话，右侧为深色演示会话和工具步骤" /></p>
 
 | 你想做什么 | 从哪里开始 |
 | --- | --- |
@@ -45,7 +50,7 @@ Mori 支持 Windows 上的 Chrome、Edge、Firefox 和 Camoufox。使用已发�
 - **可视化操作覆层**：前台标签页启用覆层时，虚拟指针沿贝塞尔弧线平滑移动到目标，落地瞬间派发点击并显示波纹。悬浮状态条自带“暂停”按钮，截图默认自动隐藏覆层。
 - **花费操作确认**：点击命中花费关键词的按钮或显式传入 `spend: true` 时，Broker 先拦截并返回 60 秒有效的单次 `confirmId`，避免未经确认触发付费或提交动作。
 - **会话与工具**。输入框下方可切换模型、思考等级和执行模式。回答支持 Markdown 表格、嵌套列表和代码高亮。展开工具步骤可查看参数和结果。
-- **独立设置页**。点击侧栏右上角的设置按钮，管理 Agent、新对话默认值、浏览器操作和界面外观。右键单击扩展图标可暂停或恢复网页操作。
+- **独立设置页**。点击侧栏右上角的设置按钮，按 Ctrl + K 搜索模型、休眠时间或 MCP 连接器。右键单击扩展图标可暂停或恢复网页操作。
 
 ## 工作原理
 

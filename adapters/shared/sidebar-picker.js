@@ -28,13 +28,25 @@ export function createPicker({ api, button, bar, context, prefs, preview, fail, 
   const pressed = value => button.setAttribute('aria-pressed', String(value));
   function draw() {
     bar.hidden = !items.length;
-    bar.replaceChildren(...items.map(item => h('span', { class: 'chip' },
-      item.image ? h('img', { src: item.image, width: 22, height: 18, alt: '局部截图' }) : icon(item.data.kind === 'quote' ? 'selection' : 'page'),
-      h('button', { type: 'button', class: 'chip-text', title: item.label, on: { click: () => preview(item.label,
-        [item.data.url, item.data.text, item.data.selector].filter(Boolean).join('\n\n'), item.image) } }, item.label),
-      h('button', { type: 'button', class: 'chip-remove', 'aria-label': '移除引用', on: { click: () => {
-        items = items.filter(v => v !== item); draw();
-      } } }, icon('close')))));
+    if (!items.length) bar.replaceChildren();
+    for (const item of items) {
+      if (!item.node) {
+        item.node = h('span', { class: 'chip' }, icon(item.data.kind === 'quote' ? 'selection' : 'page'),
+          h('button', { type: 'button', class: 'chip-text', title: item.label, on: { click: () => preview(item.label,
+            [item.data.url, item.data.text, item.data.selector].filter(Boolean).join('\n\n'), item.image) } }, item.label),
+          h('button', { type: 'button', class: 'chip-remove', 'aria-label': '移除引用', on: { click: () => {
+            items = items.filter(v => v !== item);
+            item.node.remove();
+            draw();
+          } } }, icon('close')));
+        bar.append(item.node);
+        MoriTone.enter(item.node, 3);
+        bar.scrollTop = bar.scrollHeight;
+      }
+      if (item.image && item.node.firstChild.localName !== 'img') {
+        item.node.firstChild.replaceWith(h('img', { src: item.image, width: 22, height: 18, alt: '局部截图' }));
+      }
+    }
     changed();
   }
   function stop() { epoch++; port?.disconnect(); port = tab = null; pressed(false); }
