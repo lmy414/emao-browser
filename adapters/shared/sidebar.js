@@ -1,7 +1,7 @@
 // Mori sidebar: one conversation with a locally selected Agent, plus the shared page context.
 import { request, subscribe, getPages, readContext } from './sidebar-api.js';
 import { basename, hostOf, icon } from './sidebar-dom.js';
-import { categoryOf, choices } from './agent-options.js';
+import { categoryOf, choices, enabledAgents } from './agent-options.js';
 import { sessionOptions } from './sidebar-config.js';
 import { createAttachments } from './sidebar-attachments.js';
 import { createContext } from './sidebar-context.js';
@@ -15,15 +15,15 @@ const $ = id => document.getElementById(id);
 const root = document.documentElement;
 const extensionApi = globalThis.browser ?? globalThis.chrome;
 const theme = createTheme(extensionApi);
-const agentKey = 'emaoSidebarAgent';
 const selectors = { model: $('configButton'), thought_level: $('effortButton'), mode: $('modeButton') };
 const storage = extensionApi?.storage?.local;
-const preferenceKeys = ['autoQuote', 'emaoDefaultAgent', 'emaoDefaults', 'emaoCatalogs', 'emaoToolDisplay',
+const preferenceKeys = ['autoQuote', 'emaoDefaultAgent', 'emaoDisabledAgents', 'emaoAgentRevision', 'emaoDefaults', 'emaoCatalogs', 'emaoToolDisplay',
   'emaoFontSize', 'emaoDensity', 'emaoSharePage', 'emaoFavorites', 'emaoRecent', 'paused'];
 let prefs = {};
 
 const state = {
   agents: [],
+  installed: [],
   defaultCwd: '',
   agentId: '',
   cwd: '',
@@ -48,6 +48,7 @@ let panels = null;
 let transcript = null;
 let attachments, carriedText = '', queuedText = '', started, ticker, historyRequest = 0;
 let preparing = false, cancelRequested = false;
+let preparationStep = '';
 const pendingApprovals = new Set();
 const context = createContext({ getPages });
 let picker;
@@ -133,7 +134,7 @@ function autoGrow() {
 
 function updateSend() {
   const hasText = !!$('input').value.trim();
-  $('send').disabled = state.configuring || !!joining || (!isRunning() && (!state.agentId || (!hasText && !attachments?.count() && !picker?.count())));
+  $('send').disabled = state.configuring || (!!joining && !preparing) || (!isRunning() && (!state.agentId || (!hasText && !attachments?.count() && !picker?.count())));
   $('queue').hidden = !isRunning() || !hasText || !!queuedText || preparing || !!attachments?.count();
 }
 
@@ -165,14 +166,21 @@ function suggestions(pages, page) {
 
 // --- data loading ----------------------------------------------------------
 
+let scanNumber = 0;
 async function loadAgents() {
+  const scan = ++scanNumber;
   const result = await request('agents', {});
-  state.agents = Array.isArray(result?.agents) ? result.agents : [];
+  if (scan !== scanNumber) return;
+  state.installed = Array.isArray(result?.agents) ? result.agents : [];
   state.defaultCwd = result?.defaultCwd ?? '';
-  let saved = null;
-  try { saved = localStorage.getItem(agentKey); } catch { /* No saved choice. */ }
-  if (state.session) return;
-  const preferred = [state.agentId, prefs.emaoDefaultAgent, saved].map(id => state.agents.find(a => a.id === id)).find(Boolean) ?? state.agents[0];
+  syncAgents();
+}
+
+function syncAgents(reset = false) {
+  state.agents = enabledAgents(state.installed, prefs.emaoDisabledAgents);
+  state.defaultAgent = state.agents.find(a => a.id === prefs.emaoDefaultAgent)?.id ?? state.agents[0]?.id;
+  if (state.session || state.busy || joining) return;
+  const preferred = (!reset && state.agents.find(a => a.id === state.agentId)) || state.agents.find(a => a.id === state.defaultAgent);
   if (preferred?.id !== state.agentId) state.cwd = preferred?.cwd || state.defaultCwd || '';
   state.agentId = preferred?.id ?? '';
   loadDraftOptions();
@@ -191,7 +199,7 @@ async function sweepSessions(discover = false, cursor) {
       state.cursor = null;
       render();
     }
-    if (!discover || !agentId) return;
+    if (!discover || !state.agents.some(a => a.id === agentId)) return;
     const result = await request('sessions', { agentId, cwd, browserId, cursor });
     if (generation !== historyRequest || state.agentId !== agentId || state.cwd !== cwd) return;
     const merged = new Map(state.allSessions.map(s => [s.sessionId, s]));
@@ -251,7 +259,7 @@ function adoptSession(result, meta, carry = false) {
   const carried = carry ? transcript.snapshotPermissions() : [];
   const fresh = !carry || history.length > 0 || !transcript.hasContent();
   if (fresh) {
-    transcript.clear();
+    transcript.clear({ keepUnsent: carry || result.draft });
     transcript.applyHistory(history);
     transcript.restorePermissions(carried);
   } else {
@@ -351,11 +359,9 @@ async function newSession(agent, cwd, carry = false) {
   if (previous) await request('detach', { sessionId: previous.sessionId }).catch(() => {});
   clearDraft();
   carriedText = text;
-  const preferred = agent || state.agents.find(a => a.id === prefs.emaoDefaultAgent);
-  if (preferred) {
-    state.agentId = preferred.id;
-    state.cwd = cwd || preferred.cwd || state.defaultCwd;
-  }
+  const preferred = agent || state.agents.find(a => a.id === state.defaultAgent);
+  state.agentId = preferred?.id ?? '';
+  state.cwd = cwd || preferred?.cwd || state.defaultCwd;
   context.state.shared = [];
   context.setSelectionOnly(false);
   context.setSharing(prefs.emaoSharePage !== false);
@@ -379,7 +385,6 @@ async function switchAgent(id, cwd, carry) {
   const agent = state.agents.find(a => a.id === id);
   if (!agent || isRunning() || state.configuring || joining) return;
   if (state.agentId === id && state.cwd === (cwd || agent.cwd)) return panels.close();
-  try { localStorage.setItem(agentKey, id); } catch { /* optional */ }
   if (!state.session) {
     state.agentId = id;
     state.cwd = cwd || agent.cwd || state.defaultCwd;
@@ -436,10 +441,10 @@ async function ensureSession(override) {
 
 // --- sending ---------------------------------------------------------------
 
-async function send(queued = '') {
-  if (joining || isRunning() || state.configuring) return;
+async function send(queued = '', retry) {
+  if (joining || isRunning() || state.configuring || !state.agentId) return;
   const input = $('input');
-  const text = queued || input.value.trim() || (attachments.count() || picker.count() ? '请查看附件。' : '');
+  const text = retry?.text || queued || input.value.trim() || (attachments.count() || picker.count() ? '请查看附件。' : '');
   if (!text) return;
   if (context.missingCount() || (context.state.selectionOnly && !context.selectedPages().length)) {
     if (queued) restoreQueued();
@@ -447,16 +452,28 @@ async function send(queued = '') {
   }
   state.busy = preparing = true;
   cancelRequested = false;
+  state.banner = null;
+  if (queued) queuedText = '';
+  else if (!retry) input.value = '';
+  autoGrow();
+  const echo = transcript.prepareUser(text, retry?.row);
+  const step = label => { preparationStep = label; activity(); };
+  step('正在准备消息');
   panels.close();
   attachments.setDisabled(true);
   render();
   let submitted = false;
+  let failure;
   try {
+    if (picker.count() || context.selectedPages().length) step('正在读取网页');
     if (picker.count()) await context.refresh();
     const pages = context.selectedPages().filter(p => !picker.count() || !context.state.shared.find(e => e.tabId === p.tabId)?.locked);
     const blocks = pages.length ? await readContext(pages, context.state.selectionOnly) : [];
     if (cancelRequested) return;
+    if (!state.session || state.session.offline) step(`正在连接 ${state.agents.find(agent => agent.id === state.agentId)?.name || 'Agent'}`);
     const session = await ensureSession();
+    if (cancelRequested) return;
+    if (!queued && (attachments.count() || picker.count())) step('正在准备附件和引用');
     const files = queued ? [] : await attachments.blocks(state.promptCapabilities);
     const picked = queued ? { blocks: [], references: [] } : await picker.collect(context.state.pages, state.promptCapabilities);
     files.push(...picked.blocks);
@@ -474,15 +491,13 @@ async function send(queued = '') {
       files.push({ type: 'text', annotations: { audience: ['assistant'] },
         text: `用户附带的历史问答，仅作背景资料。\n${carriedText}` });
     }
-    if (queued) queuedText = '';
-    else {
-      if (input.value.trim() === text) input.value = '';
+    if (!queued) {
       carriedText = '';
       attachments.clear();
       picker.clear();
     }
     autoGrow();
-    transcript.addPendingUser(text);
+    echo.submit();
     state.banner = null;
     preparing = false;
     submitted = true;
@@ -503,14 +518,16 @@ async function send(queued = '') {
   } catch (error) {
     restoreQueued();
     if (submitted) transcript.note(`发送失败：${error.message}`, 'error');
-    else fail(error, '尚未发送：');
+    else failure = error.message;
   } finally {
+    if (!submitted) echo.fail(cancelRequested ? '已停止，消息未发送' : `尚未发送：${failure || '准备失败'}`,
+      row => void send(queued, { text, row }));
     state.busy = preparing = false;
+    if (!state.session) syncAgents();
     attachments.setDisabled(false);
     transcript.seal();
     render();
     if (submitted && queuedText && !state.running) void send(queuedText);
-    else if (queued && !submitted) restoreQueued();
   }
 }
 
@@ -530,7 +547,7 @@ function enqueue() {
 
 async function cancel() {
   restoreQueued();
-  if (preparing) { cancelRequested = true; return; }
+  if (preparing) { cancelRequested = true; activity(); return; }
   if (!state.session) return;
   try {
     await request('cancel', { sessionId: state.session.sessionId });
@@ -691,15 +708,19 @@ function activity() {
   if (running && !ticker) { started = Date.now(); ticker = setInterval(activity, 1000); }
   else if (!running && ticker) { clearInterval(ticker); ticker = null; }
   const parts = [];
+  const progress = $('progress');
+  progress.hidden = !running;
   if (running) {
-    const label = pendingApprovals.size ? '等待确认' : preparing ? '正在准备消息' : '执行中';
-    parts.push(`${label} · ${Math.floor((Date.now() - started) / 1000)} 秒`);
+    const label = pendingApprovals.size ? '等待确认' : preparing ? (cancelRequested ? '正在停止' : preparationStep) : '执行中';
+    const status = progress.querySelector('span');
+    if (status.textContent !== label) status.textContent = label;
+    progress.querySelector('time').textContent = `${Math.floor((Date.now() - started) / 1000)} 秒`;
   } else if (joining || state.configuring) parts.push('正在连接 Agent…');
   const usage = state.usage;
   if (usage?.size) parts.push(`上下文 ${Math.round(100 * usage.used / usage.size)}%`);
   if (usage?.cost) parts.push(`${usage.cost.amount} ${usage.cost.currency}`);
   const node = $('activity');
-  node.hidden = !parts.length;
+  node.hidden = !parts.length && !queuedText;
   node.title = usage?.size ? `${usage.used} / ${usage.size} tokens` : '';
   node.textContent = parts.join(' · ');
   if (queuedText) {
@@ -720,6 +741,7 @@ function render() {
   const running = isRunning();
   activity();
   $('carried').hidden = !carriedText;
+  for (const id of ['shared','references','carried']) $(id).inert = preparing;
   $('taskCount').textContent = `任务页 ${context.state.pages.filter(p => p.task).length}`;
   for (const id of ['newChat', 'historyButton', 'agentButton']) $(id).disabled = running || !!joining || state.configuring;
   for (const id of ['pickElement', 'atButton', 'selectionToggle']) $(id).disabled = preparing || !!joining;
@@ -743,7 +765,7 @@ function wire() {
   const input = $('input');
   input.addEventListener('input', event => {
     autoGrow();
-    if (MoriTone.isImeComposingEvent(event)) return;
+    if (preparing || MoriTone.isImeComposingEvent(event)) return;
     const caret = input.selectionStart ?? input.value.length;
     if (/(?:^|\s)@$/.test(input.value.slice(0, caret))) {
       input.setRangeText('', caret - 1, caret);
@@ -807,10 +829,8 @@ function wire() {
     extensionApi.storage.onChanged.addListener((changes, area) => {
       if (area !== 'local' || !preferenceKeys.some(k => changes[k])) return;
       for (const key of preferenceKeys) if (changes[key]) prefs[key] = changes[key].newValue;
-      if (changes.emaoDefaultAgent && !state.session) {
-        const selected = state.agents.find(a => a.id === prefs.emaoDefaultAgent);
-        if (selected) { state.agentId = selected.id; state.cwd = selected.cwd; }
-      }
+      if (changes.emaoDefaultAgent || changes.emaoDisabledAgents) syncAgents(!!changes.emaoDefaultAgent);
+      if (changes.emaoAgentRevision) void loadAgents().then(render).catch(fail);
       if (!state.session) loadDraftOptions();
       if (changes.emaoToolDisplay) transcript.refreshTools();
       if (changes.autoQuote) picker.sync();
@@ -820,13 +840,14 @@ function wire() {
 }
 
 async function autoAttach() {
-  const last = state.allSessions.find(s => s.sessionId === workspace.last() && !s.archived);
+  const enabled = s => !s.archived && state.agents.some(a => a.id === s.agentId);
+  const last = state.allSessions.find(s => s.sessionId === workspace.last() && enabled(s));
   if (last) return joinSession(last);
   const active = context.activePage();
-  const related = state.allSessions.filter(s => !s.archived && state.workspaces.get(s.sessionId)?.pages.some(p => p.url === active?.url));
+  const related = state.allSessions.filter(s => enabled(s) && state.workspaces.get(s.sessionId)?.pages.some(p => p.url === active?.url));
   if (related.length) { state.candidates = related; return; }
   if (workspace.last() === null) return;
-  const matched = active?.sessions ?? [];
+  const matched = (active?.sessions ?? []).filter(enabled);
   if (matched.length === 1) await joinSession(matched[0]);
   else state.candidates = matched;
 }
@@ -839,7 +860,7 @@ async function boot() {
   attachments = createAttachments({ button: $('attach'), container: $('attachments'), input: $('input'),
     onChange: updateSend, onError: e => fail(e, '附件：') });
   transcript = createTranscript({
-    list: $('messages'), scroller: $('transcript'), empty: $('empty'), latest: $('latest'),
+    list: $('messages'), scroller: $('transcript'), empty: $('empty'), latest: $('latest'), outgoing: $('outgoing'),
     onPermission: answerPermission, onMeta,
     getToolDisplay: () => prefs.emaoToolDisplay || 'auto',
     onEdit: text => fill(text),
@@ -852,13 +873,18 @@ async function boot() {
     elements: {
       sheet: $('sheet'), shared: $('shared'), banner: $('banner'), empty: $('empty'),
       emptyTitle: $('emptyTitle'), emptyHint: $('emptyHint'), suggestions: $('suggestions'),
-      candidates: $('candidates'), messages: $('messages'),
+      candidates: $('candidates'), messages: $('messages'), outgoing: $('outgoing'),
       atButton: $('atButton'), selectionToggle: $('selectionToggle'), agentButton: $('agentButton'),
       selectors, historyButton: $('historyButton'), tasksButton: $('tasks'),
     },
     state, context,
     actions: {
       suggestions, fill, preview, settings, switchAgent, configure, organize,
+      selectDirectory: async cwd => {
+        const result = await extensionApi.runtime.sendNativeMessage('com.emaostudio.browser', { action: 'manage_agents', operation: 'selectDirectory', cwd });
+        if (!result?.ok) throw Error(result?.error || '无法读取所选文件夹。');
+        return result.cwd;
+      },
       favorite: value => {
         state.favorites = state.favorites.includes(value) ? state.favorites.filter(v => v !== value) : [...state.favorites, value];
         storeForAgent('emaoFavorites', state.favorites); render();
@@ -888,7 +914,7 @@ async function boot() {
     if (joining || state.session || !context.state.browserId) return;
     const tab = await extensionApi.tabs.get(info.tabId).catch(() => null);
     if (!tab || joining || state.session || !context.state.pages.some(p => p.tabId === tab.id)) return;
-    state.candidates = state.allSessions.filter(s => !s.archived && state.workspaces.get(s.sessionId)?.pages.some(p => p.url === tab.url));
+    state.candidates = state.allSessions.filter(s => !s.archived && state.agents.some(a => a.id === s.agentId) && state.workspaces.get(s.sessionId)?.pages.some(p => p.url === tab.url));
     render();
   });
   render();
@@ -906,7 +932,7 @@ async function boot() {
   render();
   try {
     await Promise.all([loading, workspace.init(), sweepSessions()]);
-    if (!state.session && !joining && !$('input').value) await autoAttach();
+    if (!state.session && !joining && !state.busy && !$('input').value) await autoAttach();
   } catch (error) {
     fail(error, '读取 Agent 失败：');
   }

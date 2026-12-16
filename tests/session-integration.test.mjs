@@ -21,6 +21,8 @@ test('preheat, discovery and first conversation share one handshake but separate
     args: [path.join(ROOT, 'tests/fixtures/session-agent.mjs')] }], connect: options => { starts++; return connectAgent(options); } });
   t.after(async () => { await service.close(); await fs.rm(stateDir, { recursive: true, force: true }); });
   const config = { agentId: 'test', browserId: 'chromium:test' };
+  await service.request('warm', { ...config, disabledAgents: ['test'] });
+  assert.equal(starts, 0);
   await Promise.all([service.request('warm', config), service.request('warm', config)]);
   assert.deepEqual((await service.request('sessions', config)).sessions, []);
   const first = await service.request('new', config);

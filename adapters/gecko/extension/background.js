@@ -145,7 +145,7 @@
       const ws=new WebSocket(`ws://127.0.0.1:${e.port}/ws/browser?token=${e.token}`);c.socket=ws;
       const timer=setTimeout(()=>{if(ws.readyState===0)ws.close();},8000);
       ws.onopen=async()=>{clearTimeout(timer);c.connecting=false;lastError='';send(ws,{type:'hello',browserId:browserId(c.scope),name:displayName(c.scope),capabilities,state:await state(c.scope),
-        preheat:true,defaultAgent:(await browser.storage.local.get('emaoDefaultAgent')).emaoDefaultAgent});badge();};
+        preheat:true,...await EmaoExtensionTools.warmupPreferences(browser.storage.local)});badge();};
       ws.onmessage=async event=>{
         let m;try{m=JSON.parse(event.data);}catch{return;}
         if(m.type==='cancel'){c.pending.get(m.id)?.abort();return;}
@@ -193,8 +193,10 @@
     });
     void refreshing.catch(() => {});
   }
-  browser.storage.onChanged.addListener((changes,area)=>{
-    if(area==='local'&&changes.emaoDefaultAgent)for(const c of connected())send(c.socket,{type:'preheat',defaultAgent:changes.emaoDefaultAgent.newValue});
+  browser.storage.onChanged.addListener(async (changes,area)=>{
+    if(area!=='local'||!(changes.emaoDefaultAgent||changes.emaoDisabledAgents||changes.emaoAgentRevision))return;
+    const prefs=await EmaoExtensionTools.warmupPreferences(browser.storage.local);
+    for(const c of connected())send(c.socket,{type:'preheat',...prefs});
   });
   browser.runtime.onMessage.addListener((m,sender)=>{
     if(m?.type==='emao_frame_id'&&sender.id===browser.runtime.id&&sender.tab)return Promise.resolve({frameId:sender.frameId});

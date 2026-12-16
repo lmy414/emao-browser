@@ -26,7 +26,7 @@ const OUTPUT_PAGE = 20000;
 const INLINE_OUTPUT = 360;
 const requestFrame = globalThis.requestAnimationFrame ?? (callback => setTimeout(callback, 16));
 
-export function createTranscript({ list, scroller, empty, latest, onPermission, onMeta, onEdit, onRetry, getToolDisplay }) {
+export function createTranscript({ list, scroller, empty, latest, outgoing, onPermission, onMeta, onEdit, onRetry, getToolDisplay }) {
   const items = [];
   const byTool = new Map();
   const byMessage = new Map();
@@ -57,6 +57,7 @@ export function createTranscript({ list, scroller, empty, latest, onPermission, 
     });
     observer.observe(list);
     observer.observe(scroller);
+    if (outgoing) observer.observe(outgoing);
   }
 
   function isNearBottom() {
@@ -68,7 +69,7 @@ export function createTranscript({ list, scroller, empty, latest, onPermission, 
   }
 
   function syncEmpty() {
-    empty.hidden = list.childElementCount > 0;
+    empty.hidden = list.childElementCount > 0 || !!outgoing?.childElementCount;
   }
 
   function flush() {
@@ -873,7 +874,7 @@ export function createTranscript({ list, scroller, empty, latest, onPermission, 
 
   // --- public API ----------------------------------------------------------
 
-  function clear() {
+  function clear({ keepUnsent = false } = {}) {
     stick = true;
     if (latest) latest.hidden = true;
     items.length = 0;
@@ -887,7 +888,8 @@ export function createTranscript({ list, scroller, empty, latest, onPermission, 
     openItem = null;
     pendingUser = null;
     currentGroup = null;
-    list.replaceChildren();
+    const unsent = keepUnsent ? list.querySelectorAll('.tx-user:has(.tx-failed)') : [];
+    list.replaceChildren(...unsent);
     syncEmpty();
   }
 
@@ -925,6 +927,33 @@ export function createTranscript({ list, scroller, empty, latest, onPermission, 
   function applyLive(update) {
     if (!update || typeof update !== 'object') return;
     render(update);
+  }
+
+  // Session creation and reconnection can replay history. Keep the local echo
+  // outside that history until we actually submit the prompt to the broker.
+  function prepareUser(text, previous) {
+    previous?.remove();
+    const row = h('div', { class: 'tx-item tx-user' },
+      h('div', { class: 'tx-bubble' }, h('div', { class: 'tx-user-text' }, text)));
+    outgoing.replaceChildren(row);
+    outgoing.hidden = false;
+    stick = true;
+    syncEmpty();
+    keepBottom();
+    return {
+      submit() {
+        outgoing.replaceChildren();
+        outgoing.hidden = true;
+        addPendingUser(text);
+      },
+      fail(message, retry) {
+        row.append(h('div', { class: 'tx-failed', role: 'status' }, h('span', {}, message),
+          actionButton('refresh', '重试', () => retry(row)), actionButton('copy', '复制', b => copyText(text, b))));
+        list.append(row);
+        outgoing.hidden = true;
+        keepBottom();
+      },
+    };
   }
 
   function addPendingUser(text) {
@@ -981,7 +1010,7 @@ export function createTranscript({ list, scroller, empty, latest, onPermission, 
   }
 
   return {
-    clear, applyHistory, applyBuffered, applyLive, addPendingUser, confirmPending, seal, note,
+    clear, applyHistory, applyBuffered, applyLive, prepareUser, confirmPending, seal, note,
     addPermission, resolvePermission, setPermissions, snapshotPermissions, restorePermissions,
     hasContent, syncEmpty, contextText, refreshTools,
   };

@@ -1,5 +1,9 @@
 (() => {
   // adapters/shared/agent-options.js
+  function enabledAgents(agents, disabledIds) {
+    const disabled = new Set(Array.isArray(disabledIds) ? disabledIds : []);
+    return agents.filter((agent) => !disabled.has(agent.id));
+  }
   function categoryOf(option) {
     if (option.category) return option.category;
     const id = String(option.id ?? "");
@@ -150,7 +154,7 @@
       });
     }
     const theme = createTheme(api);
-    const PREF_KEYS = ["emaoDefaultAgent", "emaoDefaults", "emaoCatalogs", "emaoToolDisplay", "emaoFontSize", "emaoDensity", "emaoSharePage"];
+    const PREF_KEYS = ["emaoDefaultAgent", "emaoDisabledAgents", "emaoDefaults", "emaoCatalogs", "emaoToolDisplay", "emaoFontSize", "emaoDensity", "emaoSharePage"];
     const DEFAULT_FIELDS = ["model", "thought_level", "mode"];
     const TOOL_DISPLAY_TEXT = { auto: "\u5B8C\u6210\u540E\u81EA\u52A8\u6536\u8D77", expanded: "\u59CB\u7EC8\u5C55\u5F00", collapsed: "\u59CB\u7EC8\u6536\u8D77" };
     let storedPrefs = {};
@@ -178,6 +182,7 @@
     }
     function readPrefs(stored) {
       prefs.defaultAgent = typeof stored.emaoDefaultAgent === "string" ? stored.emaoDefaultAgent : "";
+      prefs.disabledAgents = Array.isArray(stored.emaoDisabledAgents) ? stored.emaoDisabledAgents : [];
       prefs.defaults = normalizeDefaults(stored.emaoDefaults);
       prefs.catalogs = normalizeCatalogs(stored.emaoCatalogs);
       prefs.fontSize = Number.isInteger(stored.emaoFontSize) && stored.emaoFontSize >= 13 && stored.emaoFontSize <= 18 ? stored.emaoFontSize : null;
@@ -220,9 +225,11 @@
       renderDiagnostics();
     }
     let prefQueue = Promise.resolve();
-    function applyOwnWrite(key2, value) {
-      if (value === void 0) delete storedPrefs[key2];
-      else storedPrefs[key2] = value;
+    function applyOwnWrite(values) {
+      for (const [key2, value] of Object.entries(values)) {
+        if (value === void 0) delete storedPrefs[key2];
+        else storedPrefs[key2] = value;
+      }
       readPrefs(storedPrefs);
       renderPrefs();
       renderAgents();
@@ -239,11 +246,12 @@
       prefQueue = task.catch(() => {
       });
       return task.then(() => {
-        applyOwnWrite(key2, value);
+        applyOwnWrite({ [key2]: value });
         toast(`\u5DF2\u4FDD\u5B58\uFF1A${label}`);
       }, (error) => {
         renderPrefs();
         renderAgents();
+        renderDefaults();
         toast(`\u4FDD\u5B58\u5931\u8D25\uFF1A${error.message}`, "error");
       });
     }
@@ -265,7 +273,7 @@
       prefQueue = task.catch(() => {
       });
       return task.then((next) => {
-        applyOwnWrite("emaoDefaults", next);
+        applyOwnWrite({ emaoDefaults: next });
         toast(`\u5DF2\u4FDD\u5B58\uFF1A${label}`);
       }, (error) => {
         renderDefaults();
@@ -353,6 +361,7 @@
     }
     function renderSettings(settings) {
       $("taskIdleMinutes").value = String(settings.taskIdleMinutes ?? 15);
+      MoriTone.syncSelect($("taskIdleMinutes"));
       for (const input of switches) input.checked = Boolean(settings[input.id]);
       for (const input of radios) input.checked = String(settings[input.name]) === input.value;
       if (document.activeElement !== prefix) prefix.value = settings.groupPrefix ?? "";
@@ -512,7 +521,7 @@
         `\u6D4F\u89C8\u5668 ID\uFF1A${status?.browserId || "\u2014"}`,
         `\u7F51\u9875\u64CD\u4F5C\uFF1A${status?.paused ? "\u5DF2\u6682\u505C" : "\u6B63\u5E38"}`,
         `\u5DF2\u63A5\u5165 Agent\uFF1A${agentsText}`,
-        `\u9ED8\u8BA4 Agent\uFF1A${prefs.defaultAgent || "\u672A\u8BBE\u7F6E"}`,
+        `\u9ED8\u8BA4 Agent\uFF1A${resolveDefaultsAgent() || "\u65E0\u53EF\u7528 Agent"}`,
         `\u6700\u8FD1\u9519\u8BEF\uFF1A${actionError || status?.lastError || "\u65E0"}`
       ].join("\n");
     }
@@ -520,8 +529,32 @@
       setText($("diagnostics"), diagnosticsText());
     }
     const agents = { list: [], loading: true, error: "", unavailable: false, tests: /* @__PURE__ */ new Map() };
-    const registry = { items: [], loading: false, error: "", searched: false };
-    const REGISTRY_LIMIT = 50;
+    const registry = { items: [], loading: false, error: "", searched: false, page: 0 };
+    const PAGE_SIZE = 4;
+    const available = () => enabledAgents(agents.list, prefs.disabledAgents);
+    function setEnabled(id, enabled) {
+      const task = prefQueue.then(async () => {
+        const current = await storageGet(["emaoDisabledAgents", "emaoDefaultAgent"]);
+        const disabled = new Set(Array.isArray(current.emaoDisabledAgents) ? current.emaoDisabledAgents : []);
+        if (enabled) disabled.delete(id);
+        else disabled.add(id);
+        const next = { emaoDisabledAgents: [...disabled] };
+        if (!enabled && current.emaoDefaultAgent === id) {
+          next.emaoDefaultAgent = agents.list.find((a) => !disabled.has(a.id))?.id ?? "";
+        }
+        await api.storage.local.set(next);
+        return next;
+      });
+      prefQueue = task.catch(() => {
+      });
+      return task.then((next) => {
+        applyOwnWrite(next);
+        toast(`${enabled ? "\u5DF2\u542F\u7528" : "\u5DF2\u505C\u7528"} ${agentLabel(id)}`);
+      }, (error) => {
+        renderAgents();
+        toast(`\u4FDD\u5B58\u5931\u8D25\uFF1A${error.message}`, "error");
+      });
+    }
     async function manage(operation, params = {}) {
       if (!hasApi) throw unsupported();
       let result;
@@ -604,7 +637,9 @@ args = ${JSON.stringify(args)}`,
       agents.loading = true;
       agents.error = "";
       agents.unavailable = false;
+      $("refreshAgents").disabled = true;
       renderAgents();
+      renderDefaults();
       try {
         const result = await manage("list");
         agents.detected = result.detected || [];
@@ -619,10 +654,12 @@ args = ${JSON.stringify(args)}`,
         for (const id of [...agents.tests.keys()]) if (!agents.list.some((agent) => agent.id === id)) agents.tests.delete(id);
       } catch (error) {
         agents.list = [];
+        agents.detected = [];
         agents.error = error.message;
         agents.unavailable = error.unavailable === true;
       }
       agents.loading = false;
+      $("refreshAgents").disabled = false;
       renderAgents();
       renderDefaults();
       renderRegistry();
@@ -678,12 +715,13 @@ args = ${JSON.stringify(args)}`,
       );
     }
     function agentRow(agent) {
-      const isDefault = prefs.defaultAgent === agent.id;
+      const enabled = !prefs.disabledAgents?.includes(agent.id);
+      const isDefault = enabled && prefs.defaultAgent === agent.id;
       const test = agents.tests.get(agent.id);
       const command = formatCommand(agent.command, agent.args);
       return h(
         "li",
-        { class: "item" },
+        { class: "item", "data-agent": agent.id, "data-enabled": String(enabled) },
         h(
           "div",
           { class: "item-main" },
@@ -694,38 +732,36 @@ args = ${JSON.stringify(args)}`,
             isDefault ? h("span", { class: "badge accent" }, "\u9ED8\u8BA4") : null,
             agent.removable ? null : h("span", { class: "badge", title: "\u7531\u672C\u673A PATH \u81EA\u52A8\u53D1\u73B0\uFF0C\u4E0D\u5728 agents.json \u4E2D" }, "\u81EA\u52A8\u53D1\u73B0")
           ),
-          h(
-            "div",
-            { class: "item-sub" },
-            h("span", { class: "mono" }, agent.id),
-            command ? h("code", { class: "command" }, command) : null
-          ),
-          agent.description ? h("p", { class: "item-desc" }, agent.description) : null
+          h("div", { class: "item-sub", title: command }, agent.description || agent.id)
         ),
         h(
           "div",
           { class: "actions item-actions" },
-          isDefault ? null : h("button", { class: "button small", type: "button", on: { click: () => {
+          !enabled || isDefault ? null : h("button", { class: "button small", type: "button", on: { click: () => {
             void commitPref("emaoDefaultAgent", agent.id, "\u9ED8\u8BA4 Agent");
           } } }, "\u8BBE\u4E3A\u9ED8\u8BA4"),
           h("button", { class: "button small", type: "button", disabled: test?.loading === true, on: { click: () => {
             void testAgent(agent);
           } } }, test?.loading ? "\u6D4B\u8BD5\u4E2D\u2026" : "\u6D4B\u8BD5\u8FDE\u63A5"),
-          agent.removable ? h("button", { class: "button small danger", type: "button", on: { click: () => confirmRemove(agent) } }, "\u79FB\u9664") : null
+          agent.removable ? h("button", { class: "button small danger", type: "button", on: { click: () => confirmRemove(agent) } }, "\u79FB\u9664") : null,
+          h("label", { class: "switch" }, h("input", {
+            type: "checkbox",
+            role: "switch",
+            "aria-label": `\u542F\u7528 ${agent.name}`,
+            checked: enabled,
+            on: { change: (e) => void setEnabled(agent.id, e.target.checked) }
+          }), h("span", { class: "switch-track", "aria-hidden": "true" }))
         ),
         test ? testResult(test) : null
       );
     }
     function renderAgents() {
       const list = $("agentList");
-      $("suggestAgents").replaceChildren(...[["codex-acp", "Codex"], ["claude-acp", "Claude Code"]].filter(([id2]) => !installedAgent(id2)).map(([id2, name]) => h(
+      $("enabledCount").textContent = agents.loading ? "\u6B63\u5728\u626B\u63CF\u672C\u673A\u2026" : `\u5DF2\u542F\u7528 ${available().length} / ${agents.list.length} \u4E2A\uFF0C\u505C\u7528\u540E\u4ECD\u4FDD\u7559\u4F1A\u8BDD\u548C\u914D\u7F6E\u3002`;
+      $("suggestAgents").replaceChildren(...[["codex-acp", "Codex"], ["claude-acp", "Claude Code"], ["pi-acp", "Pi"]].filter(([id2]) => agents.detected?.includes(id2) && !installedAgent(id2)).map(([id2, name]) => h(
         "li",
         { class: "item" },
-        h("div", { class: "item-main" }, h("strong", {}, name), h(
-          "p",
-          { class: "item-desc" },
-          agents.detected?.includes(id2) ? "\u5DF2\u68C0\u6D4B\u5230\u672C\u673A CLI\uFF0C\u9700\u63A5\u5165 ACP \u9002\u914D\u5668" : "\u901A\u8FC7\u5B98\u65B9 ACP \u5E02\u573A\u63A5\u5165"
-        )),
+        h("div", { class: "item-main" }, h("strong", {}, name), h("p", { class: "item-desc" }, "\u5DF2\u68C0\u6D4B\u5230 CLI\uFF0C\u9700\u5B89\u88C5 ACP \u9002\u914D\u5668")),
         h("button", { class: "button small", type: "button", disabled: agents.loading || agents.unavailable, on: { click: async () => {
           try {
             const entry = (await manage("registry", { query: id2 })).agents.find((a) => a.id === id2);
@@ -734,7 +770,7 @@ args = ${JSON.stringify(args)}`,
           } catch (error) {
             showMessage($("agentMessage"), "error", error.message);
           }
-        } } }, "\u63A5\u5165")
+        } } }, "\u63A5\u5165\u5E76\u542F\u7528")
       )));
       const retry = () => h("button", { class: "button small", type: "button", on: { click: () => {
         void loadAgents();
@@ -748,14 +784,19 @@ args = ${JSON.stringify(args)}`,
           retry()
         ));
       } else if (!agents.list.length) list.replaceChildren(h("li", { class: "state" }, "\u8FD8\u6CA1\u6709\u63A5\u5165\u7684 Agent\u3002\u53EF\u4EE5\u5728\u4E0B\u65B9\u6DFB\u52A0\u672C\u5730 Agent\uFF0C\u6216\u4ECE ACP \u6CE8\u518C\u8868\u5B89\u88C5\u3002"));
-      else list.replaceChildren(...agents.list.map(agentRow));
+      else {
+        const focused = document.activeElement;
+        const switchId = focused?.matches("[role=switch]") && focused.closest("[data-agent]")?.dataset.agent;
+        list.replaceChildren(...agents.list.map(agentRow));
+        if (switchId) list.querySelector(`[data-agent="${CSS.escape(switchId)}"] [role=switch]`)?.focus({ preventScroll: true });
+      }
       const hint = $("agentDefaultHint");
       const id = prefs.defaultAgent;
-      const missing = Boolean(id) && !agents.loading && !agents.error && !agents.list.some((agent) => agent.id === id);
+      const missing = Boolean(id) && !agents.loading && !agents.error && !available().some((agent) => agent.id === id);
       hint.hidden = !missing;
       if (missing) {
         hint.replaceChildren(
-          h("span", {}, `\u9ED8\u8BA4 Agent\u201C${id}\u201D\u4E0D\u5728\u5DF2\u63A5\u5165\u5217\u8868\u4E2D\u3002`),
+          h("span", {}, `\u9ED8\u8BA4 Agent\u201C${id}\u201D\u5F53\u524D\u4E0D\u53EF\u7528\u3002`),
           h("button", { class: "link-button", type: "button", on: { click: () => {
             void commitPref("emaoDefaultAgent", void 0, "\u9ED8\u8BA4 Agent");
           } } }, "\u6E05\u9664\u9ED8\u8BA4\u8BBE\u7F6E")
@@ -795,6 +836,10 @@ args = ${JSON.stringify(args)}`,
         const result = await manage(operation, params);
         showMessage(messageNode, "ok", typeof result.note === "string" && result.note ? result.note : describe(result));
         await loadAgents();
+        if (operation === "add" || operation === "install") {
+          if (prefs.disabledAgents?.includes(params.id)) await setEnabled(params.id, true);
+        }
+        await api.storage.local.set({ emaoAgentRevision: Date.now() });
         return result;
       } catch (error) {
         showMessage(messageNode, "error", error.message);
@@ -895,6 +940,10 @@ args = ${JSON.stringify(args)}`,
       const stateNode = $("registryState");
       const list = $("registryList");
       $("registrySearch").disabled = registry.loading;
+      $("registryPages").hidden = true;
+      $("browseAgents").textContent = registry.searched ? "\u6536\u8D77\u5E02\u573A" : "\u6D4F\u89C8\u5168\u90E8";
+      $("browseAgents").setAttribute("aria-expanded", String(registry.searched));
+      $("browseAgents").disabled = registry.loading;
       stateNode.dataset.tone = registry.error ? "error" : "";
       if (registry.loading) {
         stateNode.textContent = "\u6B63\u5728\u67E5\u8BE2\u6CE8\u518C\u8868\u2026";
@@ -916,9 +965,14 @@ args = ${JSON.stringify(args)}`,
         list.replaceChildren();
         return;
       }
-      const shown = registry.items.slice(0, REGISTRY_LIMIT);
-      stateNode.textContent = shown.length < registry.items.length ? `\u627E\u5230 ${registry.items.length} \u4E2A\u6761\u76EE\uFF0C\u4EC5\u663E\u793A\u524D ${shown.length} \u4E2A\uFF0C\u8BF7\u7528\u5173\u952E\u8BCD\u7F29\u5C0F\u8303\u56F4\u3002` : `\u627E\u5230 ${registry.items.length} \u4E2A\u6761\u76EE\u3002`;
-      list.replaceChildren(...shown.map(registryRow));
+      const total = Math.ceil(registry.items.length / PAGE_SIZE);
+      const start = registry.page * PAGE_SIZE;
+      stateNode.textContent = `\u5171 ${registry.items.length} \u4E2A Agent`;
+      $("registryPages").hidden = total < 2;
+      $("prevAgents").disabled = registry.page === 0;
+      $("nextAgents").disabled = registry.page + 1 >= total;
+      $("registryPage").textContent = `${registry.page + 1} / ${total}`;
+      list.replaceChildren(...registry.items.slice(start, start + PAGE_SIZE).map(registryRow));
     }
     async function searchRegistry() {
       if (registry.loading) return;
@@ -926,6 +980,7 @@ args = ${JSON.stringify(args)}`,
       registry.loading = true;
       registry.error = "";
       registry.searched = true;
+      registry.page = 0;
       $("registryMessage").hidden = true;
       renderRegistry();
       try {
@@ -960,12 +1015,38 @@ args = ${JSON.stringify(args)}`,
     function wireAgents() {
       $("browseAgents").onclick = () => {
         $("registryQuery").value = "";
-        void searchRegistry();
+        if (!registry.searched) return void searchRegistry();
+        registry.searched = false;
+        registry.error = "";
+        renderRegistry();
+      };
+      $("prevAgents").onclick = () => {
+        registry.page--;
+        renderRegistry();
+      };
+      $("nextAgents").onclick = () => {
+        registry.page++;
+        renderRegistry();
+      };
+      $("chooseAddCwd").onclick = async () => {
+        $("chooseAddCwd").disabled = true;
+        try {
+          const result = await manage("selectDirectory", { cwd: $("addCwd").value });
+          if (result.cwd) $("addCwd").value = result.cwd;
+        } catch (error) {
+          toast(error.message, "error");
+        } finally {
+          $("chooseAddCwd").disabled = false;
+        }
+      };
+      $("clearAddCwd").onclick = () => {
+        $("addCwd").value = "";
       };
       if (hasApi) {
         void api.storage.local.get(["autoQuote", "workspaceIdle"]).then((values) => {
           $("autoQuote").checked = values.autoQuote !== false;
           $("workspaceIdle").value = String(values.workspaceIdle ?? 30);
+          MoriTone.syncSelect($("workspaceIdle"));
         });
         $("autoQuote").onchange = () => api.storage.local.set({ autoQuote: $("autoQuote").checked });
         $("workspaceIdle").onchange = () => api.storage.local.set({ workspaceIdle: Number($("workspaceIdle").value) });
@@ -975,8 +1056,9 @@ args = ${JSON.stringify(args)}`,
         pendingRun = null;
         if ($("confirmDialog").returnValue === "run" && run) void run();
       });
-      $("refreshAgents").addEventListener("click", () => {
-        void loadAgents();
+      $("refreshAgents").addEventListener("click", async () => {
+        await loadAgents();
+        if (!agents.error) await api.storage.local.set({ emaoAgentRevision: Date.now() });
       });
       for (const id of ["addId", "addCommand", "addArgs"]) $(id).addEventListener("input", updateAddPreview);
       $("addAgent").addEventListener("click", requestAdd);
@@ -991,15 +1073,11 @@ args = ${JSON.stringify(args)}`,
       { key: "thought_level", label: "\u601D\u8003\u7B49\u7EA7", select: "defaultThought", sub: "defaultThoughtSub", hint: "\u65B0\u5BF9\u8BDD\u5F00\u59CB\u65F6\u7684\u601D\u8003\u6DF1\u5EA6\u3002" },
       { key: "mode", label: "\u6A21\u5F0F", select: "defaultMode", sub: "defaultModeSub", hint: "\u65B0\u5BF9\u8BDD\u5F00\u59CB\u65F6\u7684\u6267\u884C\u6A21\u5F0F\u3002" }
     ];
-    let defaultsAgent = "";
-    let defaultsTouched = false;
     let renderedAgent = "";
     let renderedValues = {};
     function resolveDefaultsAgent() {
-      const ids = agents.list.map((agent) => agent.id);
-      if (defaultsTouched && ID.test(defaultsAgent) && (ids.includes(defaultsAgent) || defaultsAgent === prefs.defaultAgent)) return defaultsAgent;
-      if (ID.test(prefs.defaultAgent) && (ids.includes(prefs.defaultAgent) || !ids.length)) return prefs.defaultAgent;
-      return ids[0] ?? "";
+      const list = available();
+      return list.find((agent) => agent.id === prefs.defaultAgent)?.id ?? list[0]?.id ?? "";
     }
     function catalogFor(agentId) {
       const list = agentId ? prefs.catalogs[agentId] : null;
@@ -1024,14 +1102,16 @@ args = ${JSON.stringify(args)}`,
     const agentLabel = (id) => agents.list.find((agent) => agent.id === id)?.name ?? id;
     function renderDefaults() {
       const agentId = resolveDefaultsAgent();
-      const select = $("defaultsAgent");
-      const options = agents.list.map((agent) => h("option", { value: agent.id }, `${agent.name} \xB7 ${agent.id}`));
-      if (!agents.list.length && ID.test(prefs.defaultAgent)) options.push(h("option", { value: prefs.defaultAgent }, `${prefs.defaultAgent}\uFF08\u672A\u63A5\u5165\uFF09`));
-      if (!options.length) options.push(h("option", { value: "" }, "\u6CA1\u6709\u53EF\u7528\u7684 Agent"));
-      select.replaceChildren(...options);
-      select.value = options.some((option) => option.value === agentId) ? agentId : options[0].value;
-      select.disabled = !agents.list.length;
-      setText($("defaultsAgentSub"), agents.list.length ? "\u4E3A\u54EA\u4E2A Agent \u8BBE\u7F6E\u9ED8\u8BA4\u503C" : "\u65E0\u6CD5\u8BFB\u53D6\u5DF2\u63A5\u5165\u7684 Agent");
+      const list = available();
+      for (const select of [$("primaryAgent"), $("defaultsAgent")]) {
+        const options = list.map((agent) => h("option", { value: agent.id }, agent.name));
+        const auto = agentId ? `\u81EA\u52A8 \xB7 ${agentLabel(list[0].id)}` : agents.loading ? "\u6B63\u5728\u626B\u63CF\u2026" : "\u6682\u65E0\u5DF2\u542F\u7528\u7684 Agent";
+        select.replaceChildren(h("option", { value: "" }, auto), ...options);
+        select.value = agentId === prefs.defaultAgent ? agentId : "";
+        select.disabled = !list.length || agents.loading;
+        MoriTone.syncSelect(select);
+      }
+      setText($("defaultsAgentSub"), agentId ? "\u5207\u6362\u540E\u7528\u4E8E\u65B0\u5BF9\u8BDD\uFF0C\u5DF2\u6709\u4F1A\u8BDD\u4FDD\u6301\u539F Agent\u3002" : "\u8BF7\u5148\u5728 Agent \u7BA1\u7406\u4E2D\u542F\u7528\u4E00\u4E2A Agent\u3002");
       const catalog = catalogFor(agentId);
       const fields = catalog ? catalogFields(catalog) : {};
       const saved = agentId ? prefs.defaults[agentId] ?? {} : {};
@@ -1050,6 +1130,7 @@ args = ${JSON.stringify(args)}`,
         node.replaceChildren(...items);
         node.value = value === void 0 ? "" : index < 0 ? "saved" : String(index);
         node.disabled = !agentId || !option;
+        MoriTone.syncSelect(node);
         values[field.key] = choices2;
         if (catalog && value !== void 0 && index < 0) stale = true;
         setText($(field.sub), !agentId ? "\u8BF7\u5148\u9009\u62E9 Agent\u3002" : !catalog ? "\u5C1A\u672A\u83B7\u53D6\u6A21\u578B\u5217\u8868\u3002" : !option ? "\u8BE5 Agent \u6CA1\u6709\u63D0\u4F9B\u8FD9\u9879\u914D\u7F6E\u3002" : typeof option.description === "string" && option.description ? option.description : field.hint);
@@ -1063,10 +1144,8 @@ args = ${JSON.stringify(args)}`,
       setText($("defaultsSummary"), agentId ? `${agentLabel(agentId)} \xB7 ${summary.join(" \xB7 ")}` : "\u9009\u62E9 Agent \u540E\u53EF\u4EE5\u8BBE\u7F6E\u9ED8\u8BA4\u503C\u3002");
     }
     function wireDefaults() {
-      $("defaultsAgent").addEventListener("change", (event) => {
-        defaultsAgent = event.target.value;
-        defaultsTouched = true;
-        renderDefaults();
+      for (const id of ["primaryAgent", "defaultsAgent"]) $(id).addEventListener("change", (event) => {
+        void commitPref("emaoDefaultAgent", event.target.value || void 0, "\u9ED8\u8BA4 Agent");
       });
       for (const field of FIELDS) {
         $(field.select).addEventListener("change", (event) => {
@@ -1257,6 +1336,7 @@ args = ${JSON.stringify(args)}`,
     }
     function boot() {
       collectElements();
+      document.querySelectorAll("select").forEach(MoriTone.bindSelect);
       wireTabs();
       wireFinder();
       wireAgents();

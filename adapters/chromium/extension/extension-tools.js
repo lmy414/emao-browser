@@ -211,6 +211,12 @@ function createTabGroups(api) {
   return { supported, join, close, switchWorkspace };
 }
 
+// adapters/shared/agent-options.js
+async function warmupPreferences(storage) {
+  const { emaoDefaultAgent, emaoDisabledAgents } = await storage.get(["emaoDefaultAgent", "emaoDisabledAgents"]);
+  return { defaultAgent: emaoDefaultAgent, disabledAgents: emaoDisabledAgents };
+}
+
 // adapters/shared/workspace-tabs.js
 function installWorkspaceTabs(api, groups, taskTabs) {
   const key = "emaoWorkspaceTabs";
@@ -838,5 +844,6 @@ export {
   installWorkspaceTabs,
   maxWorkingPages,
   settingsChanged,
-  taskActions
+  taskActions,
+  warmupPreferences
 };

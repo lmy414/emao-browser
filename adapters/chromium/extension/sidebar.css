@@ -43,6 +43,13 @@ h1 { font-size: 15px; font-weight: 650; letter-spacing: -.02em; }
 .suggestion svg { color: var(--accent-dark); }
 .candidates { margin-top: 18px; }
 .messages { flex: none; display: grid; grid-template-columns: minmax(0,1fr); gap: 17px; font-size: var(--message-size,14px); line-height: 1.6; }
+.messages:not(:empty) + #outgoing { margin-top: 17px; }
+.progress, .tx-failed { display: flex; flex: none; align-items: center; gap: 7px; color: var(--muted); font-size: 12px; }
+.progress { padding-block: 13px 4px; }
+.progress::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); animation: signal 1.2s ease-in-out infinite; }
+.progress time { color: var(--tert); font-variant-numeric: tabular-nums; }
+.tx-failed { flex-wrap: wrap; justify-content: flex-end; color: var(--red-fg); }
+.tx-failed .tx-action { color: var(--muted); }
 [data-density=compact] .messages { gap: 9px; }
 [data-density=compact] .md { line-height: 1.48; }
 
@@ -102,6 +109,11 @@ h1 { font-size: 15px; font-weight: 650; letter-spacing: -.02em; }
 .sheet-body .actions { padding: 4px; }
 .sheet-body input:not([type=checkbox]) { min-width: 0; width: 100%; }
 .field { display: grid; gap: 5px; color: var(--muted); }
+.directory { border-top: 1px solid var(--line); margin-top: 5px; padding-top: 12px; font-size: 12px; grid-template-columns: minmax(0,1fr); }
+.directory-button { display: flex; gap: 9px; min-width: 0; align-items: center; padding: 10px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-control); }
+.directory-button:hover:enabled { border-color: var(--line-strong); }
+.directory-button .path { flex: 1; min-width: 0; overflow-wrap: anywhere; text-align: left; color: var(--ink); }
+.directory-button span:last-child { flex: none; color: var(--accent-dark); }
 .row-button { min-width: 0; min-height: 39px; border-radius: var(--radius-control); font-size: 13px; }
 .row-button.is-selected { background: var(--active); color: var(--ink); }
 .row-button.is-selected > svg, .favorite[aria-pressed=true] { color: var(--accent-dark); }

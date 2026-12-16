@@ -1,5 +1,6 @@
 // Official Tone UI web distribution, shipped locally for extension CSP and offline use.
 import { tonePress, toneEnter, toneExit, resolveToneMotionMode, toneToast, ToneUI } from './tone/tone-vanilla.js';
+import { mountTonePicker } from './tone/tone-sdk.js';
 export { createFocusTrap, createRovingFocus, createShortcut, isImeComposingEvent } from './tone/tone-sdk.js';
 export { toneToast };
 
@@ -74,8 +75,70 @@ function init() {
     el.classList.add('tone-segmented');
     el.querySelectorAll('label').forEach(label => label.classList.add('tone-segmented-item'));
   });
-  document.querySelectorAll('select').forEach(el => el.classList.add('tone-select-trigger'));
   document.querySelectorAll('#send,#pickElement,#attach,#historyButton,#newChat,#settings,#theme,#openAgent').forEach(el => tonePress(el, { scale: .93 }));
+}
+
+// Use Tone's Vanilla picker for both the trigger and the popup. Keep the select
+// as the form value so typed ACP defaults and native change handlers stay intact.
+const pickers = new WeakMap();
+export function syncSelect(select) {
+  const picker = pickers.get(select);
+  if (!picker) return;
+  const options = Array.from(select.options, o => ({ label: o.label, value: `v:${o.value}`, disabled: o.disabled }));
+  const signature = JSON.stringify([options, select.value, select.disabled]);
+  if (signature === picker.signature) return;
+  picker.signature = signature;
+  if (picker.instance.getState().open) picker.instance.api.close();
+  picker.instance.updateOptions({ options, selected: options.length ? [`v:${select.value}`] : [] });
+  picker.getElement('trigger').disabled = select.disabled;
+  picker.getElement('trigger').title = select.selectedOptions[0]?.label ?? '';
+}
+
+export function bindSelect(select) {
+  const host = document.createElement('span');
+  host.className = 'picker-host';
+  host.dataset.select = select.id;
+  const label = select.getAttribute('aria-label') || select.labels[0]?.querySelector('.row-title,span')?.textContent.trim() || select.id;
+  const picker = mountTonePicker(host, {
+    id: `picker-${select.id}`, label, selected: [], placeholder: '请选择', searchPlaceholder: '搜索选项', emptyMessage: '没有匹配的选项',
+    onSelectedChange: ([value]) => {
+      if (!value || select.disabled || select.value === value.slice(2)) return;
+      select.value = value.slice(2);
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+    },
+    onOpenChange(open) {
+      if (!open) { picker.instance.api.setQuery(''); return; }
+      const width = trigger.getBoundingClientRect().width;
+      content.style.minWidth = `${Math.max(160, width)}px`;
+      picker.instance.api.popup.updatePosition();
+      enter(content, 3, 120);
+      if (!search.hidden) search.focus({ preventScroll: true });
+      reveal();
+    },
+  });
+  const trigger = picker.getElement('trigger'), content = picker.getElement('content'), search = picker.getElement('input');
+  const reveal = () => content.querySelector('[data-highlighted=true]')?.scrollIntoView({ block: 'nearest' });
+  const parent = select.parentElement;
+  const wrapper = parent.classList.contains('select') ? parent : select;
+  picker.instance.subscribe(() => {
+    search.hidden = select.options.length < 8;
+    search.setAttribute('aria-label', `搜索${label}`);
+    trigger.disabled = select.disabled;
+  });
+  picker.getElement('clear').remove();
+  // Portal out of cards, animated panels and wrapping labels.
+  document.body.append(content);
+  for (const field of [...select.labels]) field.htmlFor = trigger.id;
+  select.hidden = true;
+  wrapper.after(host);
+  if (wrapper !== select) wrapper.hidden = true;
+  for (const node of [trigger, content]) node.addEventListener('keydown', event => {
+    if (event.key === 'Tab') picker.instance.api.close();
+    else if (['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) reveal();
+  });
+  select.addEventListener('change', () => syncSelect(select));
+  pickers.set(select, picker);
+  syncSelect(select);
 }
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init, { once: true });
 else init();

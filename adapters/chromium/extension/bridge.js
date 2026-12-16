@@ -1,5 +1,5 @@
 import { run as legacy, cdp, mouseClick, pressKey, setSignal, setPaused, isPaused } from './legacy.js';
-import { createTabGroups, groupedActions, createOverlayController, createSettingsStore, settingsChanged, createTaskTabs, taskActions, installWorkspaceTabs } from './extension-tools.js';
+import { createTabGroups, groupedActions, createOverlayController, createSettingsStore, settingsChanged, createTaskTabs, taskActions, installWorkspaceTabs, warmupPreferences } from './extension-tools.js';
 
 const epoch = crypto.randomUUID(), revisions = new Map(), contexts = new Map(), running = new Map();
 const adapter = 'chromium', browserName = navigator.userAgent.includes('Edg/') ? 'Edge' : 'Chrome';
@@ -102,7 +102,7 @@ async function connect() {
     const ws = new WebSocket(`ws://127.0.0.1:${endpoint.port}/ws/browser?token=${endpoint.token}`); socket = ws;
     const timeout = setTimeout(() => { if (ws.readyState === 0) ws.close(); }, 8000);
     ws.onopen = async () => { clearTimeout(timeout); connecting = false; lastError = ''; badge(); ws.send(JSON.stringify({ type: 'hello', browserId, name: browserName, state: await state(), capabilities,
-      preheat: true, defaultAgent: (await chrome.storage.local.get('emaoDefaultAgent')).emaoDefaultAgent })); };
+      preheat: true, ...await warmupPreferences(chrome.storage.local) })); };
     ws.onmessage = event => {
       let m; try { m = JSON.parse(event.data); } catch { return; }
       if (m.type === 'cancel') { running.get(m.id)?.abort(); return; }
@@ -121,9 +121,10 @@ async function connect() {
 chrome.alarms.create('emao-browser-keepalive', { periodInMinutes: 0.5 });
 chrome.alarms.onAlarm.addListener(() => { if (socket?.readyState === 1) socket.send(JSON.stringify({ type: 'ping' })); else connect(); });
 chrome.runtime.onStartup.addListener(connect);
-chrome.storage.onChanged.addListener((changes, area) => {
-  if (area === 'local' && changes.emaoDefaultAgent && socket?.readyState === 1)
-    socket.send(JSON.stringify({ type: 'preheat', defaultAgent: changes.emaoDefaultAgent.newValue }));
+chrome.storage.onChanged.addListener(async (changes, area) => {
+  if (area !== 'local' || !(changes.emaoDefaultAgent || changes.emaoDisabledAgents || changes.emaoAgentRevision)) return;
+  const prefs = await warmupPreferences(chrome.storage.local);
+  if (socket?.readyState === 1) socket.send(JSON.stringify({ type: 'preheat', ...prefs }));
 });
 chrome.runtime.onStartup.addListener(createMenus);
 chrome.runtime.onInstalled.addListener(createMenus);

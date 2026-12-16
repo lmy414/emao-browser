@@ -9,6 +9,7 @@ Chrome、Edge、Firefox 和 Camoufox 共用一套界面。Mori 使用 [Tone UI](
 | 功能 | Tone UI 提供 | Mori 实现 |
 | --- | --- | --- |
 | 控件 | 按钮、卡片、徽标、开关、分段选择、输入框和菜单样式 | 原生表单、状态同步、校验和保存 |
+| 设置下拉菜单 | `mountTonePicker`、键盘导航和弹层定位 | 表单值同步、选中标记和长列表搜索 |
 | 浮层 | `toneEnter`、`toneExit`、`createFocusTrap` | 会话、网页、Agent、模型和任务选择 |
 | 键盘 | `createRovingFocus`、`createShortcut`、`isImeComposingEvent` | 分区切换、设置搜索、消息发送和输入法处理 |
 | 操作反馈 | `tonePress`、`toneToast` 和动效参数 | 发送、暂停、复制、保存和失败提示 |
@@ -27,6 +28,7 @@ Mori 通过 `adapters/shared/tone-ui.js` 导入官方原生 JavaScript 发行文
 - 点击“选元素”后，单击网页中的元素即可引用。按住 Shift 可连续选择，按 Esc 退出。可用的局部截图会替换引用图标。
 - 在模型和历史会话的搜索框中输入关键词，按上下方向键选择结果，按 Enter 确认。按 Esc 关闭面板。刷新结果时保留搜索框，避免中断输入法组词。
 - 输入消息后按 Enter 发送，按 Shift + Enter 换行。Agent 正在执行时可以排队发送文字消息。
+- 发送后立即清空输入框，在对话中显示原文。读取网页、连接 Agent 和等待审批的提示显示在对话区。连接失败时可重试，重试会保留下一条草稿。
 
 ### 阅读与恢复
 
@@ -42,8 +44,8 @@ Mori 通过 `adapters/shared/tone-ui.js` 导入官方原生 JavaScript 发行文
 
 | 分区 | 主要内容 |
 | --- | --- |
-| Agent 管理 | 已接入的 Agent、默认 Agent、连接测试、市场和可展开的本地命令表单 |
-| 模型和默认值 | 每个 Agent 的默认模型、思考等级和模式 |
+| Agent 管理 | 本机扫描、启用开关、默认 Agent、连接测试、分页市场和本地命令表单 |
+| 模型和默认值 | 新对话的默认 Agent，以及对应的模型、思考等级和模式 |
 | 浏览器自动化 | 暂停、任务页复用、临时页回收、网页休眠、标签分组和覆层 |
 | 工具与审批 · MCP | [MCP 连接器](mcp.md)、工具步骤显示、审批说明和工具列表 |
 | 对话与外观 | 网页分享、自动引用、主题、字号、密度和即时预览 |

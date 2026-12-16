@@ -27,7 +27,11 @@ Example tool call:
 
 ## Shared Agent Conversations
 
-Sign in with your agent first. Click the Mori toolbar icon, open **设置 → Agent 管理** and choose **接入** for Codex or Claude Code. Search **Agent 市场** for other ACP agents. Confirming an installation downloads the adapter and tests the handshake. A successful handshake verifies protocol compatibility. Model authentication is a separate step.
+Sign in with your agent first. Open **设置 → Agent 管理** to scan for supported commands on your PATH and review configured agents. Choose **重新扫描** after installing a new command. If Mori finds the Codex, Claude Code or Pi CLI without its ACP adapter, click **接入并启用**. You can also search **Agent 市场** or browse four entries at a time. Confirming an installation downloads the adapter and tests the ACP handshake. Model authentication is a separate step.
+
+Enable the agents you want in the sidebar. Choose a default for new conversations under **Agent 管理** or **模型和默认值**. Both pages show the same setting. Existing conversations keep their agent and model settings. Disabling the default selects the first enabled agent. Disabling all agents turns off preconnection for this browser.
+
+Click the agent name at the bottom of the sidebar and choose **选择文件夹** to pick a working directory in Windows. Cancel to keep the current folder or click **恢复默认目录** to restore the agent's default. When you send a message, Mori displays it immediately with progress underneath. You can draft the next message while Mori reads the page and connects. If the connection fails, click **重试** under the message.
 
 You can also use the CLI from the repository root.
 

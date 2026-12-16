@@ -5,7 +5,7 @@ import { createServer } from 'node:http';
 import { access, chmod, mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { agentCommand, listAgents } from '../lib/agent-registry.mjs';
+import { agentCommand, listAgents, detectedClients } from '../lib/agent-registry.mjs';
 
 const WIN = process.platform === 'win32';
 const REGISTRY = {
@@ -135,6 +135,16 @@ test('discovers installed ACP agents and turns npm shims into spawnable commands
   const output = await run(open.command, open.args);
   assert.deepEqual(JSON.parse(output), ['acp']);
   await assert.rejects(stat(state), /ENOENT/);
+});
+
+test('local CLI detection distinguishes adapter requirements from native ACP commands', async t => {
+  const bin = await tempDir(t);
+  for (const name of ['codex', 'claude', 'pi', 'grok']) await fakeAcp(bin, name, name);
+  isolatePath(t, bin);
+  assert.deepEqual(await detectedClients(), ['codex-acp', 'claude-acp', 'pi-acp']);
+  const agents = await listAgents(path.join(bin, 'state'));
+  assert.deepEqual(agents.map(a => a.id), ['grok-build']);
+  assert.deepEqual(agents[0].args.slice(-2), ['agent', 'stdio']);
 });
 
 test('config overrides discovery and agentCommand never serializes env or credentials', async t => {

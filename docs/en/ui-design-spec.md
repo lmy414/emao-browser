@@ -9,6 +9,7 @@ Chrome, Edge, Firefox and Camoufox share one interface built with [Tone UI](http
 | Area | Tone UI | Mori |
 | --- | --- | --- |
 | Controls | Button, card, badge, switch, segmented control, input and menu styles | Native form controls, storage, validation and state updates |
+| Settings menus | `mountTonePicker`, keyboard navigation and popup positioning | Form value synchronization, selection marks and search for long lists |
 | Popovers | `toneEnter`, `toneExit`, `createFocusTrap` | History, page, agent, model and task selection |
 | Keyboard | `createRovingFocus`, `createShortcut`, `isImeComposingEvent` | Settings navigation, search and message composition |
 | Feedback | `tonePress`, `toneToast`, motion tokens | Sending, pausing, copying, saving and reporting failures |
@@ -27,6 +28,7 @@ Click the extension icon to open the native sidebar. The header contains the ses
 - Click **选元素** to pick an element. Hold Shift to pick several or press Escape to leave. A local crop replaces the reference icon when available.
 - Filter models and history by typing. Use the up and down arrows and press Enter to select. Escape closes the popover. The search field stays mounted during result refreshes to preserve input method composition.
 - Enter sends a message. Shift + Enter inserts a newline. During an active run, Enter queues a text message.
+- Sending clears the composer immediately and displays the message in the conversation. Page reads, connection progress and pending approvals appear in the conversation. Retrying a failed connection keeps the next draft intact.
 
 ### Read and resume
 
@@ -42,8 +44,8 @@ Settings open in a separate tab. Press Ctrl + K or click **搜索设置** to loc
 
 | Navigation | Controls |
 | --- | --- |
-| Agent 管理 | Connected agents, defaults, connection tests, marketplace and expandable command form |
-| 模型和默认值 | Per-agent model, reasoning effort and mode |
+| Agent 管理 | Local discovery, enable switches, default agent, connection tests, paginated marketplace and local command form |
+| 模型和默认值 | Default agent for new chats, model, reasoning effort and mode |
 | 浏览器自动化 | Pause, tab reuse, cleanup, discard, grouping and overlay |
 | 工具与审批 · MCP | [MCP connector](mcp.md), tool display, approvals and browser capabilities |
 | 对话与外观 | Sharing, automatic quotes, theme, text size, density and live preview |

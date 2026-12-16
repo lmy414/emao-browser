@@ -11,6 +11,8 @@ export function createPanels({ elements, state, context, actions }) {
   let archive = false;
   let query = '';
   let carrySessionId = null;
+  let choosingDirectory = false;
+  let directoryRequest = 0;
   const { sheet } = elements;
   const body = sheet.querySelector('.sheet-body');
   const trap = MoriTone.createFocusTrap({ container: sheet, autoFocus: false, containFocus: false });
@@ -35,6 +37,7 @@ export function createPanels({ elements, state, context, actions }) {
   });
 
   function open(name) {
+    if (name !== current) { directoryRequest++; choosingDirectory = false; }
     const changed = current !== name;
     if (!sheet.contains(document.activeElement)) origin = document.activeElement;
     carrySessionId = null;
@@ -57,6 +60,8 @@ export function createPanels({ elements, state, context, actions }) {
 
   function close() {
     if (!current) return;
+    directoryRequest++;
+    choosingDirectory = false;
     const restoreFocus = elements.sheet.contains(document.activeElement);
     carrySessionId = null;
     current = null;
@@ -93,7 +98,7 @@ export function createPanels({ elements, state, context, actions }) {
     const same = lastInputs && sheet.dataset.sheet === name;
     if (same && body.contains(active) && active.type === 'text') return;
     const inputs = name === 'history' ? [state.allSessions, archive, state.discovering, state.cursor, state.session?.sessionId, state.workspaces]
-      : name === 'agent' ? [state.agents, state.agentId, state.cwd, state.session?.sessionId]
+      : name === 'agent' ? [state.agents, state.agentId, state.cwd, state.session?.sessionId, choosingDirectory]
       : Object.hasOwn(labels, name) ? [state.configOptions, state.modes, state.configuring, state.session, state.favorites, state.recent]
       : null;
     if (same && inputs?.every((item, index) => item === lastInputs[index])) return;
@@ -183,8 +188,8 @@ export function createPanels({ elements, state, context, actions }) {
   // --- toolbar labels ------------------------------------------------------
 
   function renderToolbar() {
-    const agent = state.agents.find(item => item.id === (state.session?.agentId ?? state.agentId));
-    setLabel(elements.agentButton, agent?.name || 'Agent');
+    const agent = state.installed.find(item => item.id === (state.session?.agentId ?? state.agentId));
+    setLabel(elements.agentButton, agent?.name || state.session?.agentId || '选择 Agent');
     elements.agentButton.title = agent ? `Agent：${agent.name}，工作目录 ${state.session?.cwd || state.cwd || '默认'}` : '选择 Agent 与工作目录';
     updateSelectors(state, elements.selectors);
     const pages = context.selectedPages();
@@ -206,7 +211,7 @@ export function createPanels({ elements, state, context, actions }) {
   // --- empty state ---------------------------------------------------------
 
   function renderEmpty() {
-    const hasContent = elements.messages.childElementCount > 0;
+    const hasContent = elements.messages.childElementCount > 0 || !elements.outgoing.hidden;
     elements.empty.hidden = hasContent;
     if (hasContent) return;
     const pages = context.selectedPages();
@@ -217,7 +222,7 @@ export function createPanels({ elements, state, context, actions }) {
     else if (context.state.sharing) hints.push('输入 @ 添加网页，或直接和 Agent 对话。');
     else hints.push('已停止分享网页。');
     const agent = state.agents.find(item => item.id === (state.session?.agentId ?? state.agentId));
-    if (!agent && !state.agents.length && state.connection !== 'loading') hints.push('在设置中添加 Agent 即可开始。');
+    if (!agent && !state.agents.length && state.connection !== 'loading') hints.push('请在设置中启用 Agent。');
     elements.emptyHint.textContent = hints.join(' ');
     const prompts = agent ? actions.suggestions(pages, page) : null;
     const key = JSON.stringify(prompts);
@@ -284,29 +289,53 @@ export function createPanels({ elements, state, context, actions }) {
     if (state.session && !state.session.draft) body.append(
       h('p', { class: 'hint' }, '切换 Agent 或目录会新开对话，原对话保留在历史中。'),
       h('label', { class: 'check-line' }, carry, '携带本次对话的问答文本（可预览）'));
+    if (!state.agents.length) body.append(h('p', { class: 'hint' }, '请在“管理 Agent”中启用本机 Agent。'));
+    if (state.session && !state.agents.some(a => a.id === state.agentId)) body.append(
+      h('p', { class: 'hint' }, '当前会话的 Agent 已停用，仍可继续本次对话。'));
+    const choices = h('div', { role: 'radiogroup', 'aria-label': '已启用的 Agent' });
+    body.append(choices);
     for (const agent of state.agents) {
       const selected = agent.id === state.agentId;
-      body.append(rowButton({
+      choices.append(rowButton({
         iconName: 'agent',
         title: agent.name || agent.id,
-        sub: agent.description || agent.cwd || '',
+        sub: agent.description || '',
         role: 'radio',
         selected,
-        badges: [selected ? { text: '当前', tone: 'accent' } : null],
+        badges: [agent.id === state.defaultAgent ? { text: '默认' } : null, selected ? { text: '当前', tone: 'accent' } : null],
         onClick: () => selected ? close() : actions.switchAgent(agent.id, agent.cwd, carry.checked),
       }));
     }
-    const input = h('input', {
-      type: 'text', value: state.cwd || '', spellcheck: 'false', autocomplete: 'off',
-      placeholder: state.defaultCwd || 'Agent 默认目录', 'aria-label': '工作目录',
-    });
-    const change = () => actions.switchAgent(state.agentId, input.value.trim(), carry.checked);
-    input.addEventListener('keydown', event => { if (event.key === 'Enter' && !MoriTone.isImeComposingEvent(event)) { event.preventDefault(); change(); } });
+    const agent = state.agents.find(a => a.id === state.agentId);
+    const base = agent?.cwd || state.defaultCwd;
+    const cwd = state.cwd || base;
+    async function choose() {
+      if (choosingDirectory || !agent) return;
+      const request = ++directoryRequest;
+      choosingDirectory = true;
+      render();
+      try {
+        const folder = await actions.selectDirectory(cwd);
+        if (request !== directoryRequest || !folder || state.agentId !== agent.id) return;
+        await actions.switchAgent(agent.id, folder, carrySessionId === sessionId && !!sessionId);
+      } catch (error) {
+        if (request === directoryRequest) MoriTone.toneToast(error.message, { variant: 'destructive', dismissLabel: '关闭' });
+      } finally {
+        if (request === directoryRequest) {
+          choosingDirectory = false;
+          render();
+          sheet.querySelector('#chooseDirectory')?.focus({ preventScroll: true });
+        }
+      }
+    }
     body.append(
-      h('div', { class: 'field' }, h('span', {}, '工作目录'), input),
-      h('p', { class: 'hint' }, `留空时使用 ${state.defaultCwd || 'Agent 默认目录'}。`),
+      h('div', { class: 'field directory' }, h('span', {}, '工作目录'),
+        h('button', { class: 'directory-button', type: 'button', id: 'chooseDirectory', 'aria-label': '选择工作目录', title: cwd,
+          disabled: !agent || choosingDirectory, on: { click: choose } }, icon('folder'),
+          h('span', { class: 'path' }, cwd || '默认工作目录'), h('span', {}, choosingDirectory ? '选择中…' : '选择文件夹'))),
       h('div', { class: 'actions' },
-        h('button', { class: 'button small primary', type: 'button', disabled: !state.agentId, on: { click: change } }, '使用此目录'),
+        agent && cwd !== base ? h('button', { class: 'button small', type: 'button', disabled: choosingDirectory,
+          on: { click: () => actions.switchAgent(agent.id, base, carry.checked) } }, '恢复默认目录') : null,
         h('button', { class: 'button small', type: 'button', on: { click: actions.settings } }, icon('sliders'), '管理 Agent')));
   }
 

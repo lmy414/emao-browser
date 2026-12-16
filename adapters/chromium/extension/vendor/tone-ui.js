@@ -21,6 +21,7 @@ var MoriTone = (() => {
   // adapters/shared/tone-ui.js
   var tone_ui_exports = {};
   __export(tone_ui_exports, {
+    bindSelect: () => bindSelect,
     control: () => control,
     createFocusTrap: () => Ae2,
     createRovingFocus: () => de,
@@ -28,6 +29,7 @@ var MoriTone = (() => {
     enter: () => enter,
     exit: () => exit,
     isImeComposingEvent: () => G,
+    syncSelect: () => syncSelect,
     toneToast: () => ca
   });
 
@@ -1821,11 +1823,11 @@ var MoriTone = (() => {
           let me = Pe2.$bindState;
           try {
             Ie(me);
-          } catch (Ve) {
-            return ie2(L, M, $2.type, { code: "FORBIDDEN_PROP", elementKey: M, componentType: $2.type, message: Ve instanceof Error ? Ve.message : `Invalid $bindState pointer "${me}".` }, b);
+          } catch (Ve2) {
+            return ie2(L, M, $2.type, { code: "FORBIDDEN_PROP", elementKey: M, componentType: $2.type, message: Ve2 instanceof Error ? Ve2.message : `Invalid $bindState pointer "${me}".` }, b);
           }
-          W[ue2] = me, pe || (pe = me), J[ue2] = (Ve) => {
-            de2(me, Ve, 0, true);
+          W[ue2] = me, pe || (pe = me), J[ue2] = (Ve2) => {
+            de2(me, Ve2, 0, true);
           }, ne2[ue2] = Z(o, me);
         } else try {
           ne2[ue2] = Ee(Pe2, o, { repeat: H, functions: i });
@@ -1837,14 +1839,14 @@ var MoriTone = (() => {
         let se2 = $2.type === "Form" ? M : Y;
         $2.validate && T.push({ fieldKey: L, elementKey: M, formScopeKey: se2, statePath: pe, rule: $2.validate });
         let pt2 = H, Kt = $2.on, zt = async (ue2, Pe2) => {
-          let me = Kt?.[ue2], Ve = Ft(me);
-          for (let to of Ve) await je2(to, Pe2, { elementKey: M, instanceKey: L, eventName: ue2, formScopeKey: se2, repeat: pt2 });
+          let me = Kt?.[ue2], Ve2 = Ft(me);
+          for (let to of Ve2) await je2(to, Pe2, { elementKey: M, instanceKey: L, eventName: ue2, formScopeKey: se2, repeat: pt2 });
         }, ft2 = [...q, M], Gn = [];
         if (Array.isArray($2.children)) for (let ue2 = 0; ue2 < $2.children.length; ue2 += 1) {
           let Pe2 = $2.children[ue2];
           if (typeof Pe2 != "string") continue;
           let me = B(Pe2, `${L}/${Pe2}#${ue2}`, ft2, z + 1, se2, H);
-          for (let Ve of me) Gn.push(Ve);
+          for (let Ve2 of me) Gn.push(Ve2);
           if (k) break;
         }
         let jn = Object.hasOwn(m, L) ? m[L] : Object.hasOwn(m, M) ? m[M] : void 0;
@@ -3343,6 +3345,9 @@ ${K}` }] : O = [...g, { kind: "markdown", id: `md-${j2 + 1}`, text: K }];
     let r = e.getAttribute("role");
     return r === "textbox" || r === "searchbox" || r === "combobox" ? t === "INPUT" || t === "TEXTAREA" || e.isContentEditable : false;
   }
+  function Ve(...e) {
+    return e.filter((t) => typeof t == "string" && t.trim().length > 0).join(" ");
+  }
   function ee2(e) {
     let t = Object.keys(e.slots);
     function n() {
@@ -4266,6 +4271,7 @@ ${K}` }] : O = [...g, { kind: "markdown", id: `md-${j2 + 1}`, text: K }];
   function It2(e) {
     return e.map((t) => ({ id: t.value, label: t.label, disabled: t.disabled }));
   }
+  var Ie2 = { slot: "root", tag: "div", children: [{ slot: "trigger", tag: "button", children: [{ slot: "value", tag: "span" }] }, { slot: "clear", tag: "button" }, { slot: "content", tag: "div", children: [{ slot: "input", tag: "input" }, { slot: "list", tag: "div", repeat: { slot: "option", tag: "div", getItems: (e) => e.filteredOptions.map((t) => ({ key: t.value, params: { value: t.value }, label: t.label })) } }, { slot: "empty", tag: "div" }] }] };
   var Ce = ee2({ name: "picker", options: () => ({ label: "Picker", options: [], selectionMode: "single", defaultSelected: [], defaultOpen: false, placement: "bottom-start", placeholder: "Select an option...", searchPlaceholder: "Search options...", emptyMessage: "No matching options", closeOnSelect: true, typeaheadTimeoutMs: 500 }), state: (e) => {
     let t = e.selected ?? e.defaultSelected, n = t.find((r) => e.options.some((o) => o.value === r && !o.disabled)) ?? e.options.find((r) => !r.disabled)?.value ?? null;
     return { open: e.open ?? e.defaultOpen, query: "", selected: [...t], highlightedValue: n, options: [...e.options], filteredOptions: [...e.options], composing: false };
@@ -4533,6 +4539,101 @@ ${K}` }] : O = [...g, { kind: "markdown", id: `md-${j2 + 1}`, text: K }];
     let r = n.rovingFocus.movePrev({ focus: false });
     return r && n.select(r), { value: t().value };
   } } } }) });
+  var Lt2 = [{ prop: "onClick", domEvent: "click" }, { prop: "onKeyDown", domEvent: "keydown" }, { prop: "onKeyUp", domEvent: "keyup" }, { prop: "onInput", domEvent: "input" }, { prop: "onChange", domEvent: "change" }, { prop: "onFocus", domEvent: "focus" }, { prop: "onBlur", domEvent: "blur" }, { prop: "onPointerDown", domEvent: "pointerdown" }, { prop: "onPointerMove", domEvent: "pointermove" }, { prop: "onPointerUp", domEvent: "pointerup" }, { prop: "onPointerEnter", domEvent: "pointerenter" }, { prop: "onCompositionStart", domEvent: "compositionstart" }, { prop: "onCompositionEnd", domEvent: "compositionend" }];
+  function ze2(e) {
+    let t = [];
+    for (let { prop: n, domEvent: r } of Lt2) {
+      let o = (a) => {
+        let c = e.latestProps[n];
+        c?.(a);
+      };
+      e.element.addEventListener(r, o), t.push({ domEvent: r, listener: o });
+    }
+    return () => {
+      for (let { domEvent: n, listener: r } of t) e.element.removeEventListener(n, r);
+    };
+  }
+  function We2(e, t, n) {
+    let r = e.element;
+    e.latestProps = t, t.id !== void 0 && (r.id = t.id), t.role !== void 0 ? r.setAttribute("role", t.role) : r.removeAttribute("role");
+    let o = Ve(t.className, e.extraClassName);
+    if (r.className !== o && (r.className = o), t.style) for (let [c, l] of Object.entries(t.style)) l !== void 0 && (c.startsWith("--") ? r.style.setProperty(c, String(l)) : r.style[c] = String(l));
+    if (t.tabIndex !== void 0 && (r.tabIndex = t.tabIndex, r.setAttribute("tabindex", String(t.tabIndex))), r.hidden = !!t.hidden, "disabled" in r && (r.disabled = !!t.disabled), t.type !== void 0 && "type" in r && r.setAttribute("type", t.type), t.placeholder !== void 0 && "placeholder" in r && (r.placeholder = t.placeholder), t.value !== void 0 && "value" in r) {
+      let c = r;
+      c.value !== t.value && (c.value = t.value);
+    }
+    let a = /* @__PURE__ */ new Set();
+    for (let [c, l] of Object.entries(t)) {
+      if (!c.startsWith("data-") && !c.startsWith("aria-") || l === void 0 || l === false) continue;
+      let g = l === true ? "true" : String(l);
+      a.add(c), r.getAttribute(c) !== g && r.setAttribute(c, g);
+    }
+    for (let c of e.managedDynamicAttrs) a.has(c) || r.removeAttribute(c);
+    if (e.managedDynamicAttrs = a, !e.hasElementChildren) {
+      let c = e.explicitText ?? t.textContent ?? n;
+      c !== void 0 && r.textContent !== c && (r.textContent = c);
+    }
+  }
+  function Ft2(e, t, n) {
+    let r = t.ownerDocument ?? document, o = e.create(n.options), a = [], c = /* @__PURE__ */ new Map(), l = [];
+    function g(y) {
+      let A2 = r.createElement(y.tag), R = !!(y.children && y.children.length > 0 || y.repeat), p = { element: A2, slot: y.slot, extraClassName: y.className, explicitText: y.text, hasElementChildren: R, latestProps: {}, managedDynamicAttrs: /* @__PURE__ */ new Set(), unbindEvents: () => {
+      } };
+      if (p.unbindEvents = ze2(p), a.push(p), c.set(y.slot, A2), y.children) for (let s of y.children) A2.appendChild(g(s));
+      return y.repeat && l.push({ parentElement: A2, config: y.repeat, itemRecords: /* @__PURE__ */ new Map() }), A2;
+    }
+    let v = g(n.tree);
+    t.appendChild(v);
+    for (let y of a) o.getSlotProps(y.slot).ref?.(y.element);
+    function S() {
+      let y = o.getState();
+      for (let A2 of l) {
+        let R = A2.config.getItems(y, o.api), p = new Set(R.map((s) => s.key));
+        for (let [s, m] of Array.from(A2.itemRecords.entries())) p.has(s) || (m.latestProps.ref?.(null), m.unbindEvents(), m.element.remove(), A2.itemRecords.delete(s));
+        R.forEach((s, m) => {
+          let d = A2.itemRecords.get(s.key), i = o.getSlotProps(A2.config.slot, s.params);
+          d || (d = { element: r.createElement(A2.config.tag), slot: A2.config.slot, extraClassName: A2.config.className, hasElementChildren: false, latestProps: i, managedDynamicAttrs: /* @__PURE__ */ new Set(), unbindEvents: () => {
+          } }, d.unbindEvents = ze2(d), A2.itemRecords.set(s.key, d)), We2(d, i, s.label), i.ref?.(d.element);
+          let u = A2.parentElement.children[m] ?? null;
+          u !== d.element && A2.parentElement.insertBefore(d.element, u);
+        });
+      }
+    }
+    function P() {
+      if (!o.isDestroyed()) {
+        for (let y of a) {
+          let A2 = o.getSlotProps(y.slot);
+          We2(y, A2);
+        }
+        S();
+      }
+    }
+    P();
+    let k = o.subscribe(() => {
+      P();
+    }), E2 = n.agent ? n.agent.attach(o, { ref: n.agentRef, label: n.agentLabel, framework: "vanilla", getRootElement: () => v }) : null, h = false;
+    return { instance: o, root: v, getElement(y) {
+      return c.get(y) ?? null;
+    }, getRepeatedElements(y) {
+      let A2 = [];
+      for (let R of l) if (R.config.slot === y) for (let p of R.itemRecords.values()) A2.push(p.element);
+      return A2;
+    }, sync: P, destroy() {
+      if (!h) {
+        h = true, E2?.(), k();
+        for (let y of l) {
+          for (let A2 of y.itemRecords.values()) A2.latestProps.ref?.(null), A2.unbindEvents(), A2.element.remove();
+          y.itemRecords.clear();
+        }
+        for (let y of a) y.latestProps.ref?.(null), y.unbindEvents();
+        o.destroy(), v.remove();
+      }
+    } };
+  }
+  function no2(e, t = {}) {
+    let { agent: n, agentRef: r, agentLabel: o, ...a } = t;
+    return Ft2(Ce, e, { options: a, tree: Ie2, agent: n, agentRef: r, agentLabel: o });
+  }
 
   // adapters/shared/tone-ui.js
   var transitions = /* @__PURE__ */ new WeakMap();
@@ -4604,8 +4705,73 @@ ${K}` }] : O = [...g, { kind: "markdown", id: `md-${j2 + 1}`, text: K }];
       el.classList.add("tone-segmented");
       el.querySelectorAll("label").forEach((label) => label.classList.add("tone-segmented-item"));
     });
-    document.querySelectorAll("select").forEach((el) => el.classList.add("tone-select-trigger"));
     document.querySelectorAll("#send,#pickElement,#attach,#historyButton,#newChat,#settings,#theme,#openAgent").forEach((el) => gr(el, { scale: 0.93 }));
+  }
+  var pickers = /* @__PURE__ */ new WeakMap();
+  function syncSelect(select) {
+    const picker = pickers.get(select);
+    if (!picker) return;
+    const options = Array.from(select.options, (o) => ({ label: o.label, value: `v:${o.value}`, disabled: o.disabled }));
+    const signature = JSON.stringify([options, select.value, select.disabled]);
+    if (signature === picker.signature) return;
+    picker.signature = signature;
+    if (picker.instance.getState().open) picker.instance.api.close();
+    picker.instance.updateOptions({ options, selected: options.length ? [`v:${select.value}`] : [] });
+    picker.getElement("trigger").disabled = select.disabled;
+    picker.getElement("trigger").title = select.selectedOptions[0]?.label ?? "";
+  }
+  function bindSelect(select) {
+    const host = document.createElement("span");
+    host.className = "picker-host";
+    host.dataset.select = select.id;
+    const label = select.getAttribute("aria-label") || select.labels[0]?.querySelector(".row-title,span")?.textContent.trim() || select.id;
+    const picker = no2(host, {
+      id: `picker-${select.id}`,
+      label,
+      selected: [],
+      placeholder: "\u8BF7\u9009\u62E9",
+      searchPlaceholder: "\u641C\u7D22\u9009\u9879",
+      emptyMessage: "\u6CA1\u6709\u5339\u914D\u7684\u9009\u9879",
+      onSelectedChange: ([value]) => {
+        if (!value || select.disabled || select.value === value.slice(2)) return;
+        select.value = value.slice(2);
+        select.dispatchEvent(new Event("change", { bubbles: true }));
+      },
+      onOpenChange(open) {
+        if (!open) {
+          picker.instance.api.setQuery("");
+          return;
+        }
+        const width = trigger.getBoundingClientRect().width;
+        content.style.minWidth = `${Math.max(160, width)}px`;
+        picker.instance.api.popup.updatePosition();
+        enter(content, 3, 120);
+        if (!search.hidden) search.focus({ preventScroll: true });
+        reveal();
+      }
+    });
+    const trigger = picker.getElement("trigger"), content = picker.getElement("content"), search = picker.getElement("input");
+    const reveal = () => content.querySelector("[data-highlighted=true]")?.scrollIntoView({ block: "nearest" });
+    const parent = select.parentElement;
+    const wrapper = parent.classList.contains("select") ? parent : select;
+    picker.instance.subscribe(() => {
+      search.hidden = select.options.length < 8;
+      search.setAttribute("aria-label", `\u641C\u7D22${label}`);
+      trigger.disabled = select.disabled;
+    });
+    picker.getElement("clear").remove();
+    document.body.append(content);
+    for (const field of [...select.labels]) field.htmlFor = trigger.id;
+    select.hidden = true;
+    wrapper.after(host);
+    if (wrapper !== select) wrapper.hidden = true;
+    for (const node of [trigger, content]) node.addEventListener("keydown", (event) => {
+      if (event.key === "Tab") picker.instance.api.close();
+      else if (["ArrowUp", "ArrowDown", "Home", "End"].includes(event.key)) reveal();
+    });
+    select.addEventListener("change", () => syncSelect(select));
+    pickers.set(select, picker);
+    syncSelect(select);
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init, { once: true });
   else init();

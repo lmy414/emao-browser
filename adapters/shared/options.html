@@ -65,31 +65,40 @@
       <section class="panel" id="panel-agents" role="tabpanel" aria-labelledby="tab-agents">
         <header class="panel-head">
           <h2>Agent 管理</h2>
-          <p>选择新对话使用的 Agent，或接入新的本地命令。</p>
+          <p>选择新对话的默认 Agent。侧栏底部可以随时切换已启用的 Agent。</p>
         </header>
 
         <section class="card">
           <div class="card-head">
-            <h3>已接入的 Agent</h3>
+            <h3>本机 Agent</h3>
             <button id="refreshAgents" class="button small" type="button">
               <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 5v5h-5M4 19v-5h5m11-4a8 8 0 0 0-13.7-4L4 8m0 6a8 8 0 0 0 13.7 4l2.3-2"/></svg>
-              刷新
+              重新扫描
             </button>
+          </div>
+          <div class="row default-agent-row">
+            <label class="row-text" for="primaryAgent"><span class="row-title">默认 Agent</span><span class="row-sub" id="enabledCount"></span></label>
+            <select id="primaryAgent" aria-label="默认 Agent"></select>
           </div>
           <p id="agentDefaultHint" class="notice" hidden></p>
           <ul id="agentList" class="list"></ul>
+          <ul id="suggestAgents" class="list"></ul>
           <p id="agentMessage" class="message" role="status" hidden></p>
         </section>
 
         <section class="card" id="market">
           <div class="card-head"><h3>Agent 市场</h3><button id="browseAgents" class="button small" type="button">浏览全部</button></div>
-          <ul id="suggestAgents" class="list"></ul>
           <form id="registryForm" class="search">
             <label class="visually-hidden" for="registryQuery">搜索 ACP 注册表</label>
             <input id="registryQuery" class="input" type="search" autocomplete="off" placeholder="搜索 Agent、ID 或包名">
             <button id="registrySearch" class="button" type="submit">查询</button>
           </form>
-          <p id="registryState" class="hint">从官方 ACP 注册表查找可接入的 Agent。查询会访问网络。</p>
+          <div class="registry-bar"><p id="registryState" class="hint" role="status">从官方 ACP 注册表查找可接入的 Agent。查询会访问网络。</p>
+            <nav id="registryPages" class="actions" aria-label="市场翻页" hidden>
+              <button id="prevAgents" type="button" class="button small">上一页</button><span id="registryPage"></span>
+              <button id="nextAgents" type="button" class="button small">下一页</button>
+            </nav>
+          </div>
           <ul id="registryList" class="list"></ul>
           <p id="registryMessage" class="message" role="status" hidden></p>
         </section>
@@ -112,7 +121,7 @@
               <textarea id="addArgs" class="input mono" rows="2" spellcheck="false" placeholder="--acp"></textarea>
             </label>
             <details><summary>工作目录与环境变量</summary>
-              <label class="field">工作目录<input id="addCwd" class="input mono" placeholder="本机绝对路径"></label>
+              <div class="field"><span>工作目录</span><div class="actions directory-row"><input id="addCwd" class="input mono" aria-label="工作目录" readonly placeholder="使用默认工作目录"><button type="button" id="chooseAddCwd" class="button small">选择文件夹</button><button type="button" id="clearAddCwd" class="button small">重置</button></div></div>
               <label class="field">环境变量（保存在本机 agents.json）<textarea id="addEnv" class="input mono" spellcheck="false" placeholder="每行一个 KEY=value"></textarea></label>
             </details>
             <div class="command-box">
@@ -144,8 +153,8 @@
           <div class="rows">
             <div class="row">
               <label class="row-text" for="defaultsAgent">
-                <span class="row-title">Agent</span>
-                <span id="defaultsAgentSub" class="row-sub">为哪个 Agent 设置默认值</span>
+                <span class="row-title">默认 Agent</span>
+                <span id="defaultsAgentSub" class="row-sub">切换后用于新对话，已有会话保持原 Agent。</span>
               </label>
               <span class="select">
                 <select id="defaultsAgent"></select>

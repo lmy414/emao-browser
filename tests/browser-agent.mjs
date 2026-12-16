@@ -59,7 +59,8 @@ export async function verifySidebar({ context, worker, page, second, stateDir, r
   sidebar.setDefaultTimeout(8000);
   try {
     await sidebar.setViewportSize({ width: 320, height: 640 });
-    await sidebar.addInitScript(() => localStorage.setItem('emaoSidebarAgent', 'fixture'));
+    // A manual switch from an earlier version must not override the displayed default.
+    await sidebar.addInitScript(() => localStorage.setItem('emaoSidebarAgent', 'second'));
     await page.evaluate(() => document.title = 'Article A');
     await second.evaluate(() => document.title = 'Article B');
     await page.bringToFront();
@@ -108,8 +109,24 @@ export async function verifySidebar({ context, worker, page, second, stateDir, r
       await sidebar.locator('#input').fill(text);
       await sidebar.locator('#input').press('Enter');
     };
+    // Stall the context read, then check that sending has already updated the UI.
+    await sidebar.evaluate(() => {
+      const original = chrome.scripting.executeScript.bind(chrome.scripting);
+      chrome.scripting.executeScript = args => new Promise((resolve, reject) => {
+        chrome.scripting.executeScript = original;
+        window.finishRead = () => original(args).then(resolve, reject);
+      });
+    });
     await send('one');
+    await sidebar.locator('#outgoing .tx-user-text').filter({ hasText: 'one' }).waitFor();
+    assert.equal(await sidebar.locator('#input').inputValue(), '');
+    assert.match(await sidebar.locator('#progress').innerText(), /读取网页/);
+    await sidebar.locator('#input').fill('下一条草稿');
+    await sidebar.waitForFunction(() => !!window.finishRead);
+    await sidebar.evaluate(() => window.finishRead());
     await sidebar.getByText('reply 1: one (2 blocks)', { exact: true }).waitFor();
+    assert.equal(await sidebar.locator('#input').inputValue(), '下一条草稿');
+    assert.equal(await sidebar.locator('.tx-user-text').filter({ hasText: /^one$/ }).count(), 1);
     assert.equal(await sidebar.locator('#shared .chip-text').textContent(), 'Article A');
     await sidebar.locator('#input').fill('@');
     await sidebar.locator('#sheet .row-button').filter({ hasText: 'Article B' }).click();
@@ -270,13 +287,27 @@ export async function verifySidebar({ context, worker, page, second, stateDir, r
       await options.screenshot({ path: path.join(runDir, 'settings-appearance.png') });
       await options.locator('#tab-automation').click();
       await options.locator('#pause:enabled').waitFor();
-      await options.locator('#taskIdleMinutes').selectOption('30');
+      const choose = async (id, label) => {
+        await options.locator(`[data-select="${id}"] [role=combobox]`).click({ timeout: 6000 });
+        await options.getByRole('option', { name: label, exact: true }).click({ timeout: 4000 });
+      };
+      await choose('taskIdleMinutes', '30 分钟');
       await options.waitForFunction(async () => (await chrome.runtime.sendMessage({type:'status'})).settings.taskIdleMinutes === 30);
-      await options.locator('#taskIdleMinutes').selectOption('15');
+      await choose('taskIdleMinutes', '15 分钟');
       await options.locator('#tab-tools').click();
       await options.locator('#toolList summary').click();
       assert.match(await options.locator('#toolNames').innerText(), /snapshot/);
       await options.locator('#tab-agents').click();
+      await options.evaluate(() => chrome.storage.local.set({ emaoMarket: { at: Date.now(), items: Array.from({ length: 13 }, (_, i) => ({
+        name: `Sample ${i}`, id: `sample-${i}`, description: 'Sample agent', distribution: ['binary'], installable: false,
+      })) } }));
+      await options.locator('#browseAgents').click();
+      await options.getByText('Sample 0', { exact: true }).waitFor({ timeout: 3000 });
+      assert.equal(await options.locator('#registryList .item').count(), 4);
+      await options.locator('#nextAgents').click();
+      assert.equal(await options.getByText('Sample 4', { exact: true }).count(), 1);
+      await options.locator('#browseAgents').click();
+      assert.equal(await options.locator('#registryList .item').count(), 0);
       await options.waitForFunction(() => !document.querySelector('#agentList').textContent.includes('正在读取'));
       const fixtureRow = options.locator('#agentList .item').filter({ has: options.getByText('Fixture', { exact: true }) });
       // Browser environments without a native host can still use the test broker via storage.
@@ -284,9 +315,22 @@ export async function verifySidebar({ context, worker, page, second, stateDir, r
         await fixtureRow.getByRole('button', { name: '测试连接' }).click();
         await fixtureRow.getByText('ACP 连接成功').waitFor({ timeout: 8000 });
         await fixtureRow.getByRole('button', { name: '设为默认' }).click();
+        await options.waitForFunction(async () => (await chrome.storage.local.get('emaoDefaultAgent')).emaoDefaultAgent === 'fixture');
+        await choose('primaryAgent', 'Other agent');
+        await options.waitForFunction(async () => (await chrome.storage.local.get('emaoDefaultAgent')).emaoDefaultAgent === 'second');
+        const toggle = options.getByRole('switch', { name: '启用 Other agent' });
+        await toggle.uncheck();
+        await options.waitForFunction(async () => (await chrome.storage.local.get('emaoDefaultAgent')).emaoDefaultAgent === 'fixture');
+        await sidebar.locator('#agentButton').click();
+        await sidebar.locator('#chooseDirectory').waitFor();
+        assert.equal(await sidebar.locator('#sheet [role=radio]').filter({ hasText: 'Other agent' }).count(), 0);
+        await toggle.check();
+        await sidebar.locator('#sheet [role=radio]').filter({ hasText: 'Other agent' }).waitFor();
+        await sidebar.keyboard.press('Escape');
+        await choose('primaryAgent', 'Other agent');
         await options.locator('#tab-models').click();
-        await options.locator('#defaultsAgent').selectOption('fixture');
-        await options.locator('#defaultModel').selectOption({ label: 'Fixture / alternate' }, { timeout: 6000 });
+        await choose('defaultsAgent', 'Fixture');
+        await choose('defaultModel', 'Fixture / alternate');
         await options.waitForFunction(async () => (await chrome.storage.local.get('emaoDefaults')).emaoDefaults?.fixture?.model === 'alternate');
         await options.locator('#tab-agents').click();
         console.log('PASS native Agent connection test and saved model default');
@@ -295,9 +339,55 @@ export async function verifySidebar({ context, worker, page, second, stateDir, r
     } finally { await options.close(); }
     await sidebar.locator('#newChat').click();
     await sidebar.locator('#shared').waitFor({ state: 'hidden' });
+    await sidebar.locator('#agentButton').click();
+    const directory = sidebar.locator('#chooseDirectory');
+    const initial = await directory.getAttribute('title');
+    await sidebar.evaluate(folder => {
+      const original = chrome.runtime.sendNativeMessage.bind(chrome.runtime);
+      let cancelled = false;
+      chrome.runtime.sendNativeMessage = async (host, message) => {
+        if (message.operation !== 'selectDirectory') return original(host, message);
+        if (!cancelled) { cancelled = true; return { ok: true, cancelled }; }
+        chrome.runtime.sendNativeMessage = original;
+        return { ok: true, cwd: folder };
+      };
+    }, runDir);
+    await directory.click();
+    await sidebar.locator('#chooseDirectory:enabled').waitFor();
+    assert.equal(await directory.getAttribute('title'), initial);
+    await directory.click();
+    await sidebar.locator('#sheet').waitFor({ state: 'hidden' });
+    await sidebar.locator('#agentButton').click();
+    assert.equal(await directory.getAttribute('title'), runDir);
+    await sidebar.getByRole('button', { name: '恢复默认目录' }).click();
+    await sidebar.locator('#sheet').waitFor({ state: 'hidden' });
+    assert.ok((await sidebar.locator('#agentButton').getAttribute('title')).includes(initial));
+    // Fail only the first connection, leaving the actual retry and ACP echo intact.
+    await sidebar.evaluate(() => {
+      const original = WebSocket.prototype.send;
+      WebSocket.prototype.send = function (data) {
+        const { method, id } = JSON.parse(data);
+        if (method !== 'new') return original.call(this, data);
+        WebSocket.prototype.send = original;
+        window.failConnection = () => this.dispatchEvent(new MessageEvent('message', {
+          data: JSON.stringify({ id, error: '模拟连接失败' }),
+        }));
+      };
+    });
+    await send('configured');
+    await sidebar.locator('#outgoing .tx-user-text').filter({ hasText: 'configured' }).waitFor();
+    await sidebar.locator('#progress').filter({ hasText: '正在连接 Fixture' }).waitFor();
+    assert.equal(await sidebar.locator('#input').inputValue(), '');
+    await sidebar.locator('#input').fill('保留这条草稿');
+    await sidebar.screenshot({ path: path.join(runDir, 'connecting.png') });
+    await sidebar.evaluate(() => window.failConnection());
+    await sidebar.locator('.tx-failed').filter({ hasText: '模拟连接失败' }).waitFor();
+    await sidebar.getByRole('button', { name: '重试', exact: true }).click();
+    await sidebar.getByText(/configured \(1 blocks\)/).waitFor();
+    assert.equal(await sidebar.locator('.tx-user-text').count(), 1);
+    assert.equal(await sidebar.locator('#input').inputValue(), '保留这条草稿');
+    await sidebar.locator('#progress').waitFor({ state: 'hidden' });
     if (await worker.evaluate(async () => (await chrome.storage.local.get('emaoDefaults')).emaoDefaults?.fixture?.model)) {
-      await send('configured');
-      await sidebar.getByText(/configured \(1 blocks\)/).waitFor();
       assert.equal(await sidebar.locator('#configButton .label').textContent(), 'alternate');
     }
     assert.deepEqual(errors, []);

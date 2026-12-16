@@ -1,3 +1,13 @@
+export function enabledAgents(agents, disabledIds) {
+  const disabled = new Set(Array.isArray(disabledIds) ? disabledIds : []);
+  return agents.filter(agent => !disabled.has(agent.id));
+}
+
+export async function warmupPreferences(storage) {
+  const { emaoDefaultAgent, emaoDisabledAgents } = await storage.get(['emaoDefaultAgent', 'emaoDisabledAgents']);
+  return { defaultAgent: emaoDefaultAgent, disabledAgents: emaoDisabledAgents };
+}
+
 // The sidebar and the settings page must resolve the same ACP option, including
 // older agents that omit category and agents that group models by provider.
 export function categoryOf(option) {
