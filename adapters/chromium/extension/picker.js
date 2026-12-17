@@ -1,4 +1,63 @@
 (() => {
+  // adapters/shared/injected-en.js
+  var injected_en_default = {
+    "\u70B9\u51FB": "Click",
+    "\u8F93\u5165": "Type",
+    "\u6E05\u7A7A": "Clear",
+    "\u60AC\u505C": "Hover",
+    "\u62D6\u52A8": "Drag",
+    "\u9009\u62E9": "Select",
+    "\u52FE\u9009": "Check",
+    "\u4E0A\u4F20": "Upload",
+    "\u4E0B\u8F7D": "Download",
+    "\u6309\u952E": "Key",
+    "\u6682\u505C": "Pause",
+    "Mori \u6B63\u5728\u64CD\u4F5C": "Mori is working",
+    "\u6EDA\u52A8 {0}": "Scroll {0}",
+    "{0}  \xB7  Shift \u591A\u9009  \xB7  Esc \u9000\u51FA": "{0}  \xB7  Shift to select more  \xB7  Esc to exit"
+  };
+
+  // adapters/shared/locale.js
+  var languageKey = "emaoLanguage";
+  function resolveLanguage(choice, browserLanguage) {
+    if (choice === "zh-CN" || choice === "en") return choice;
+    return !browserLanguage || /^zh(?:[-_]|$)/i.test(browserLanguage) ? "zh-CN" : "en";
+  }
+  function translator(messages) {
+    let language = "zh-CN";
+    function tr2(source, ...values) {
+      if (!source) return source;
+      const text = language === "en" && Object.hasOwn(messages, source) ? messages[source] : source.split("|", 1)[0];
+      return values.length ? text.replace(/\{(\d+)\}/g, (_, i) => String(values[i])) : text;
+    }
+    async function watchLanguage2(api, render = () => {
+    }) {
+      let initialized = false, lastChoice;
+      function apply(value) {
+        const choice = ["auto", "en", "zh-CN"].includes(value) ? value : void 0;
+        const next = resolveLanguage(choice, api?.i18n?.getUILanguage?.() || globalThis.navigator?.language);
+        if (initialized && lastChoice === choice && language === next) return;
+        lastChoice = choice;
+        language = next;
+        initialized = true;
+        render(language, choice);
+      }
+      api?.storage?.onChanged?.addListener((changes, area) => {
+        if (area === "local" && changes[languageKey]) apply(changes[languageKey].newValue);
+      });
+      let saved;
+      try {
+        saved = await api?.storage?.local?.get(languageKey);
+      } catch {
+      }
+      if (!initialized) apply(saved?.[languageKey]);
+    }
+    return { tr: tr2, watchLanguage: watchLanguage2 };
+  }
+
+  // adapters/shared/injected-i18n.js
+  var { tr, watchLanguage } = translator(injected_en_default);
+
   // node_modules/@medv/finder/finder.js
   var acceptedAttrNames = /* @__PURE__ */ new Set(["role", "name", "aria-label", "rel", "href"]);
   function attr(name, value) {
@@ -1086,6 +1145,7 @@
   // adapters/shared/picker.js
   if (!globalThis.emaoPickerInstalled) {
     globalThis.emaoPickerInstalled = true;
+    void watchLanguage(globalThis.browser ?? chrome);
     (globalThis.browser ?? chrome).runtime.onConnect.addListener((port) => {
       if (port.name !== "emao-picker") return;
       const controller = new AbortController();
@@ -1109,7 +1169,7 @@
         if (!el) return box.remove();
         const r = el.getBoundingClientRect();
         Object.assign(box.style, { left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px` });
-        label.textContent = `${getRole(el) || el.localName}  \xB7  Shift \u591A\u9009  \xB7  Esc \u9000\u51FA`;
+        label.textContent = tr("{0}  \xB7  Shift \u591A\u9009  \xB7  Esc \u9000\u51FA", getRole(el) || el.localName);
         label.style.top = `${r.top > 40 ? r.top - 37 : Math.max(6, Math.min(r.bottom + 6, innerHeight - 37))}px`;
         if (!box.isConnected) document.documentElement.append(box);
         label.style.left = `${Math.max(6, Math.min(r.left, innerWidth - label.offsetWidth - 6))}px`;

@@ -1,3 +1,4 @@
+import { tr, localizePage } from './i18n.js';
 import { normalizeSetting } from './settings.js';
 import { createTheme } from './theme.js';
 
@@ -15,12 +16,13 @@ document.addEventListener('DOMContentLoaded', async () => {
   const disclosure = node('advancedToggle'), resetDialog = node('resetDialog'), feedback = node('resetFeedback');
   let status, actionError = '', pausedPending = false, copyTimer, spinTimer, resetTimer;
   let settingsQueue = Promise.resolve(), settingsRevision = 0, pendingSettings = 0, statusRequest = 0;
+  await localizePage(api, () => { theme.render(); if (status) renderStatus(status); });
   const currentWindow = await api.windows.getCurrent();
   node('openAgent').addEventListener('click', async () => {
     try {
       if (api.sidebarAction?.open) await api.sidebarAction.open();
       else if (api.sidePanel?.open) await api.sidePanel.open({ windowId: currentWindow.id });
-      else throw Error('当前浏览器未提供侧栏，请更新浏览器。');
+      else throw Error(tr('当前浏览器未提供侧栏，请更新浏览器。'));
       window.close();
     } catch (e) { actionError = e.message; renderError(); }
   });
@@ -40,7 +42,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   function renderStatus(value) {
     status = value;
     const state = value.paused ? 'paused' : value.connected ? 'connected' : 'offline';
-    const text = { paused: '已暂停', connected: '已连接', offline: '未连接' }[state];
+    const text = { paused: tr('已暂停'), connected: tr('已连接'), offline: tr('未连接') }[state];
     node('status').dataset.state = state;
     if (statusText.textContent !== text) statusText.textContent = text;
     node('browserName').textContent = value.browserName || '';
@@ -50,9 +52,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (id.textContent !== (value.browserId || '—')) id.textContent = value.browserId || '—';
     id.title = value.browserId || '';
     node('identities').hidden = !['firefox', 'camoufox'].includes(value.adapter);
-    node('identities').textContent = `已连接 ${value.identitiesCount ?? 0} 个身份`;
+    node('identities').textContent = tr('已连接 {0} 个身份', value.identitiesCount ?? 0);
     copy.disabled = !value.browserId;
-    pause.textContent = value.paused ? '恢复网页操作' : '暂停网页操作';
+    pause.textContent = value.paused ? tr('恢复网页操作') : tr('暂停网页操作');
     pause.disabled = pausedPending || !value.settings;
     renderError();
   }
@@ -69,7 +71,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     const request = ++statusRequest, revision = settingsRevision;
     try {
       const value = await send('status');
-      if (!value?.settings) throw Error('扩展后台未返回设置。');
+      if (!value?.settings) throw Error(tr('扩展后台未返回设置。'));
       if (request !== statusRequest) return;
       renderStatus(value);
       if (!pendingSettings && revision === settingsRevision) renderSettings(value.settings);
@@ -83,7 +85,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     pendingSettings++;
     const write = settingsQueue.then(async () => {
       const result = await send(type, params);
-      if (!result?.settings) throw Error('扩展后台未保存设置。');
+      if (!result?.settings) throw Error(tr('扩展后台未保存设置。'));
       if (revision === settingsRevision) renderSettings(result.settings);
       actionError = '';
       return true;
@@ -118,7 +120,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   resetDialog.addEventListener('close', async () => {
     if (resetDialog.returnValue !== 'reset' || !await writeSettings('resetSettings')) return;
     clearTimeout(resetTimer);
-    feedback.textContent = '已还原';
+    feedback.textContent = tr('已还原');
     resetTimer = setTimeout(() => { feedback.textContent = ''; }, 1800);
   });
 
@@ -142,7 +144,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       await navigator.clipboard.writeText(status.browserId);
       clearTimeout(copyTimer);
       copy.classList.add('copied');
-      node('announcement').textContent = '已复制浏览器 ID';
+      node('announcement').textContent = tr('已复制浏览器 ID');
       copyTimer = setTimeout(() => { copy.classList.remove('copied'); node('announcement').textContent = ''; }, 1200);
     } catch (error) { actionError = error.message; renderError(); }
   });

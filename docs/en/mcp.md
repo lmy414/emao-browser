@@ -8,8 +8,8 @@ For sidebar chat, [choose an ACP agent](usage.md#shared-agent-conversations). To
 
 ## Copy the local configuration
 
-1. [Install the host and extension](installation.md). Check the connection in **设置 → 连接与诊断**.
-2. Open **设置 → 工具与审批 · MCP → MCP 连接器**. Choose the client format and click **复制配置**.
+1. [Install the host and extension](installation.md). Check the connection in **Settings → Connection**.
+2. Open **Settings → Tools & MCP → MCP connector**. Choose the client format and click **Copy config**.
 3. Merge the `emao-browser` entry into your existing settings. Keep other servers. Update an existing entry with that name instead of adding it twice.
 4. Reconnect the MCP server in the client and look for `emao_browser` in its tool list. Try a request with the sidebar closed.
 
@@ -21,7 +21,7 @@ For sidebar chat, [choose an ACP agent](usage.md#shared-agent-conversations). To
 | OpenCode | `opencode.json` | `mcp` |
 | VS Code | `.vscode/mcp.json` | `servers` |
 
-The connector uses absolute paths to Node.js and `bin/mcp-server.mjs` and passes the local state directory via `--state-dir`. These paths are machine-specific. After moving the installation, click **重新检测** and copy the updated configuration.
+The connector uses absolute paths to Node.js and `bin/mcp-server.mjs` and passes the local state directory via `--state-dir`. These paths are machine-specific. After moving the installation, click **Detect again** and copy the updated configuration.
 
 ## Manual configuration
 
@@ -91,8 +91,8 @@ Use `bind` to select a default `browserId` for the current session and `unbind` 
 
 | Symptom | What to check |
 | --- | --- |
-| The connector cannot find the host | Run `.\scripts\install-native.ps1` in the current checkout, reload the extension and click **重新检测**. Older hosts may lack `mcpConfig`. |
+| The connector cannot find the host | Run `.\scripts\install-native.ps1` in the current checkout, reload the extension and click **Detect again**. Older hosts may lack `mcpConfig`. |
 | The server fails to start | Check Node.js, the script path and dependencies. Run `node bin/emao-browser.mjs browsers` in the repository root. |
 | The tool exists but `browsers` is empty | Check the browser and extension connection. Verify that both sides use the same state directory. `--state-dir` overrides `EMAO_BROWSER_STATE_DIR`. |
 | Browser access works but chat history is missing | Connect through the ACP proxy with the same agent, working directory and Mori session ID to share a conversation. |
-| You want to stop browser actions | Right-click the extension icon and choose **暂停网页操作**. Removing shared pages only changes what accompanies future prompts. |
+| You want to stop browser actions | Right-click the extension icon and choose **Pause page actions in this browser**. Removing shared pages only changes what accompanies future prompts. |

@@ -1,3 +1,4 @@
+import { tr } from './i18n.js';
 import { h } from './sidebar-dom.js';
 
 // Executed in the page's isolated world. A stale selector must not turn into
@@ -109,7 +110,7 @@ export function createWorkspace({ api, state, context, fail, preview, container,
     const match = t => !used.has(t.id) && (t.url === page.url || t.pendingUrl === page.url);
     let tab = current.find(t => t.id === page.tabId && match(t)) || current.find(match);
     if (!tab) {
-      if (!/^https?:\/\//i.test(page.url)) throw Error('无法恢复此地址。');
+      if (!/^https?:\/\//i.test(page.url)) throw Error(tr('无法恢复此地址。'));
       tab = await api.tabs.create({ url: page.url, active: false, windowId: scope.windowId,
         ...(scope.storeId && { cookieStoreId: scope.storeId }) });
       if (page.scroll) void afterLoad(tab.id, (url, pos) => { if (location.href === url) scrollTo(...pos); }, [page.url, page.scroll]);
@@ -136,7 +137,7 @@ export function createWorkspace({ api, state, context, fail, preview, container,
       if (!record) { await group(null, []); return; }
       const current = await tabs(), used = new Set();
       for (const page of record.pages) {
-        try { await openPage(page, current, used); } catch (e) { fail(e, '恢复网页失败：'); }
+        try { await openPage(page, current, used); } catch (e) { fail(e, tr('恢复网页失败：')); }
       }
       const focus = record.pages.find(p => p.id === record.activeId && used.has(p.tabId));
       if (focus) await api.tabs.update(focus.tabId, { active: true });
@@ -154,21 +155,21 @@ export function createWorkspace({ api, state, context, fail, preview, container,
   function draw() {
     const record = records.get(state.session?.sessionId);
     button.hidden = !record?.pages.length;
-    button.textContent = `${record?.pages.length || 0} 页`;
+    button.textContent = tr('{0} 页', record?.pages.length || 0);
     container.replaceChildren();
     if (button.hidden) { container.hidden = true; button.setAttribute('aria-expanded', 'false'); return; }
     const action = (label, click, title = label) => h('button', { class: 'button small', type: 'button', title, on: { click } }, label);
-    container.append(h('div', { class: 'actions' }, h('strong', {}, '关联网页'), action('恢复全部', () => restore(record.sessionId))));
+    container.append(h('div', { class: 'actions' }, h('strong', {}, tr('关联网页')), action(tr('恢复全部'), () => restore(record.sessionId))));
     for (const page of record.pages) {
       const open = async ref => {
         const id = await openPage(page, await tabs(), new Set());
         await api.tabs.update(id, { active: true });
         record.activeId = page.id;
         await persist(record);
-        if (ref && !await afterLoad(id, locate, [page.url, ref])) preview('原位置已变化', ref.text || ref.label);
+        if (ref && !await afterLoad(id, locate, [page.url, ref])) preview(tr('原位置已变化'), ref.text || ref.label);
       };
       container.append(h('div', { class: 'space-row' }, action(page.title, () => open().catch(fail), page.url),
-        action('取消关联', () => {
+        action(tr('取消关联'), () => {
           if (!record.excluded) record.excluded = [];
           if (!record.excluded.includes(page.url)) record.excluded.push(page.url);
           context.removePage(`tab:${page.tabId}`);

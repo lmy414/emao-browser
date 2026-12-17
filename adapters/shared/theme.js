@@ -1,3 +1,4 @@
+import { tr } from './i18n.js';
 const key = 'emaoPanelTheme';
 // Keep the original storage value for the browser's automatic color scheme.
 const normalize = value => value === 'light' || value === 'dark' ? value : 'system';
@@ -19,7 +20,7 @@ export function createTheme(api) {
     document.documentElement.dataset.theme = current;
     if (scheme) scheme.content = current;
     if (!button) return;
-    const label = `${choice === 'system' ? '跟随浏览器，' : ''}当前${names[current]}，切换至${names[opposite(current)]}`;
+    const label = tr('{0}当前{1}，切换至{2}', choice === 'system' ? tr('跟随浏览器，') : '', tr(names[current]), tr(names[opposite(current)]));
     button.title = label;
     button.setAttribute('aria-label', label);
     const radios = [...group.querySelectorAll('input[type="radio"]')];
@@ -54,7 +55,7 @@ export function createTheme(api) {
       apply(value);
       pending++;
       writes = writes.then(async () => {
-        if (!api?.storage?.local) throw Error('此页面需要在 Mori 扩展内打开。');
+        if (!api?.storage?.local) throw Error(tr('此页面需要在 Mori 扩展内打开。'));
         await api.storage.local.set({ [key]: value });
       }).then(() => onResult(), error => onResult(error)).finally(() => { pending--; });
     }
@@ -62,5 +63,5 @@ export function createTheme(api) {
     group.addEventListener('change', event => { if (event.target.checked) save(event.target.value); });
   }
 
-  return { ready, bindControls };
+  return { ready, bindControls, render };
 }

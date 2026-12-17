@@ -1,0 +1,26 @@
+// English translations keyed by the original Simplified Chinese messages.
+export default {
+  "Mori — 网页操作已暂停": "Mori — Page actions paused",
+  "Mori — 打开 Agent 侧栏": "Mori — Open agent sidebar",
+  "停": "II",
+  "操作失败": "Action failed",
+  "恢复此浏览器的网页操作": "Resume page actions in this browser",
+  "暂停此浏览器的网页操作": "Pause page actions in this browser",
+  "设置": "Settings",
+  "重新连接": "Reconnect",
+  "当前浏览器不支持原生侧栏，请更新到新版 Chrome 或 Edge。": "Update Chrome or Edge to use the native sidebar.",
+  "无法确定当前浏览器窗口。": "Cannot identify the current browser window.",
+  "无法打开 Agent 侧栏：{0}": "Cannot open agent sidebar: {0}",
+  "无法打开设置：{0}": "Cannot open settings: {0}",
+  "切换暂停失败：{0}": "Could not change pause state: {0}",
+  "本地连接未安装：{0}。请运行 scripts/install-native.ps1。": "Local connection not installed: {0}. Run scripts/install-native.ps1.",
+  "无效连接配置": "Invalid connection settings",
+  "浏览器服务连接中断": "Browser service disconnected",
+  "浏览器标识尚未就绪，请稍后重试。": "Browser identity is not ready. Try again shortly.",
+  "TAB_NOT_FOUND：无法确认侧栏所在的标签页。": "TAB_NOT_FOUND: Cannot identify the tab for this sidebar.",
+  "原生输入服务不可用。": "Native input service unavailable.",
+  "当前浏览器不支持原生侧栏，请更新 Firefox 或 Camoufox。": "Update Firefox or Camoufox to use the native sidebar.",
+  "重新连接失败：{0}": "Reconnect failed: {0}",
+  "Camoufox 身份运行时仍在初始化。": "Camoufox runtime is still initializing.",
+  "TAB_NOT_FOUND：无法确认侧栏所在的标签页属于哪个身份。": "TAB_NOT_FOUND: Cannot identify the browser identity for this tab."
+};

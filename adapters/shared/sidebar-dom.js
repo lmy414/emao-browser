@@ -1,3 +1,4 @@
+import { tr } from './i18n.js';
 // Safe DOM helpers, inline vector icons and the sidebar Markdown renderer.
 // Markdown is lexed by marked, then built from safe DOM nodes. Raw HTML is shown
 // as text, links/images are protocol-checked and no string is ever evaluated.
@@ -141,13 +142,13 @@ export function formatTime(value) {
   const date = value ? new Date(value) : null;
   if (!date || Number.isNaN(date.getTime())) return '';
   const minutes = Math.round((Date.now() - date.getTime()) / 60000);
-  if (minutes < 1) return '刚刚';
-  if (minutes < 60) return `${minutes} 分钟前`;
-  if (minutes < 24 * 60) return `${Math.floor(minutes / 60)} 小时前`;
+  if (minutes < 1) return tr('刚刚');
+  if (minutes < 60) return tr('{0} 分钟前', minutes);
+  if (minutes < 24 * 60) return tr('{0} 小时前', Math.floor(minutes / 60));
   const pad = number => String(number).padStart(2, '0');
   const now = new Date();
-  const year = date.getFullYear() === now.getFullYear() ? '' : `${date.getFullYear()} 年 `;
-  return `${year}${date.getMonth() + 1} 月 ${date.getDate()} 日 ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  const year = date.getFullYear() === now.getFullYear() ? '' : tr('{0} 年 ', date.getFullYear());
+  return tr('{0}{1} 月 {2} 日 {3}:{4}', year, date.getMonth() + 1, date.getDate(), pad(date.getHours()), pad(date.getMinutes()));
 }
 
 const MARKED_OPTIONS = { gfm: true, breaks: true };
@@ -195,8 +196,8 @@ function normalizeLanguage(value) {
 
 function languageLabel(value) {
   const language = normalizeLanguage(value);
-  if (!language) return '代码';
-  return LANGUAGE_LABELS.get(language) ?? language;
+  if (!language) return tr('代码');
+  return tr(LANGUAGE_LABELS.get(language)) ?? language;
 }
 
 function tokensOf(token) {
@@ -236,7 +237,7 @@ function safeImageUrl(value) {
 function taskCheckbox(checked) {
   return h('input', {
     class: 'md-check', type: 'checkbox', checked: Boolean(checked), disabled: true,
-    tabindex: -1, 'aria-label': checked ? '已完成' : '未完成',
+    tabindex: -1, 'aria-label': checked ? tr('已完成') : tr('未完成'),
   });
 }
 
@@ -292,7 +293,7 @@ function linkNode(token) {
   const href = safeLinkUrl(token.href);
   const media = containsImage(token.tokens);
   if (!href) {
-    const blocked = h('span', { class: 'md-link-blocked', title: '链接地址已屏蔽' });
+    const blocked = h('span', { class: 'md-link-blocked', title: tr('链接地址已屏蔽') });
     appendInlineTokens(blocked, tokensOf(token));
     return blocked;
   }
@@ -311,18 +312,18 @@ function linkNode(token) {
 }
 
 function imageNode(token) {
-  const alt = clampText(String(token.text ?? '').trim() || '图片', 80);
+  const alt = clampText(String(token.text ?? '').trim() || tr('图片'), 80);
   const src = safeImageUrl(token.href);
   if (!src) {
-    return h('span', { class: 'md-image-blocked', title: '图片地址已屏蔽' },
+    return h('span', { class: 'md-image-blocked', title: tr('图片地址已屏蔽') },
       icon('image'), h('span', {}, alt));
   }
   const button = h('button', {
-    type: 'button', class: 'md-image-card', title: token.title || `加载图片：${alt}`,
-    'aria-label': `点击加载图片：${alt}`,
+    type: 'button', class: 'md-image-card', title: token.title || tr('加载图片：{0}', alt),
+    'aria-label': tr('点击加载图片：{0}', alt),
   }, icon('image'), h('span', { class: 'md-image-label' }, alt),
   h('span', { class: 'md-image-host' }, hostOf(src)),
-  h('span', { class: 'md-image-action' }, '点击加载'));
+  h('span', { class: 'md-image-action' }, tr('点击加载')));
   button.addEventListener('click', () => loadImage(button, src, alt, token.title));
   return button;
 }
@@ -332,7 +333,7 @@ function loadImage(button, src, alt, title) {
   button.dataset.loading = 'true';
   button.disabled = true;
   const action = button.querySelector('.md-image-action');
-  if (action) action.textContent = '加载中…';
+  if (action) action.textContent = tr('加载中…');
   const image = document.createElement('img');
   image.className = 'md-image';
   image.alt = alt;
@@ -349,8 +350,8 @@ function loadImage(button, src, alt, title) {
     button.dataset.loading = 'false';
     button.disabled = false;
     if (!button.isConnected) return;
-    if (action) action.textContent = '加载失败，重试';
-    button.setAttribute('aria-label', `重新加载图片：${alt}`);
+    if (action) action.textContent = tr('加载失败，重试');
+    button.setAttribute('aria-label', tr('重新加载图片：{0}', alt));
   });
   image.src = src;
 }
@@ -424,13 +425,13 @@ function codeNode(token) {
   else code.textContent = source;
   const pre = h('pre', { class: 'md-pre', tabindex: 0, dataset: { lang: label } }, code);
   const copy = h('button', {
-    type: 'button', class: 'md-copy', 'aria-label': '复制代码', title: '复制代码',
-  }, icon('copy'), h('span', { class: 'md-copy-text' }, '复制'));
+    type: 'button', class: 'md-copy', 'aria-label': tr('复制代码'), title: tr('复制代码'),
+  }, icon('copy'), h('span', { class: 'md-copy-text' }, tr('复制')));
   copy.addEventListener('click', () => {
     copyText(source).then(() => flashCopy(copy, true)).catch(() => flashCopy(copy, false));
   });
   return h('div', {
-    class: 'md-code-block', role: 'group', 'aria-label': `代码块，${label}`,
+    class: 'md-code-block', role: 'group', 'aria-label': tr('代码块，{0}', label),
     dataset: { lang: label },
   }, h('div', { class: 'md-code-head' },
     h('span', { class: 'md-code-lang' }, label), copy), pre);
@@ -439,15 +440,15 @@ function codeNode(token) {
 function flashCopy(button, ok) {
   clearTimeout(copyTimers.get(button));
   button.dataset.copied = ok ? 'true' : 'failed';
-  button.setAttribute('aria-label', ok ? '已复制代码' : '复制失败');
+  button.setAttribute('aria-label', ok ? tr('已复制代码') : tr('复制失败'));
   button.replaceChildren(icon(ok ? 'check' : 'copy'),
-    h('span', { class: 'md-copy-text' }, ok ? '已复制' : '复制失败'));
+    h('span', { class: 'md-copy-text' }, ok ? tr('已复制') : tr('复制失败')));
   copyTimers.set(button, setTimeout(() => {
     copyTimers.delete(button);
     if (!button.isConnected) return;
     delete button.dataset.copied;
-    button.setAttribute('aria-label', '复制代码');
-    button.replaceChildren(icon('copy'), h('span', { class: 'md-copy-text' }, '复制'));
+    button.setAttribute('aria-label', tr('复制代码'));
+    button.replaceChildren(icon('copy'), h('span', { class: 'md-copy-text' }, tr('复制')));
   }, ok ? 1500 : 2200));
 }
 
@@ -463,7 +464,7 @@ async function copyText(text) {
   area.setAttribute('readonly', '');
   area.setAttribute('aria-hidden', 'true');
   area.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:1px;opacity:0;pointer-events:none;';
-  if (!document.body) throw new Error('无法复制');
+  if (!document.body) throw new Error(tr('无法复制'));
   document.body.append(area);
   let copied = false;
   try {
@@ -473,7 +474,7 @@ async function copyText(text) {
   } finally {
     area.remove();
   }
-  if (!copied) throw new Error('无法复制');
+  if (!copied) throw new Error(tr('无法复制'));
 }
 
 function headingNode(token) {
@@ -493,7 +494,7 @@ function tableCellNode(cell, header) {
 
 function tableNode(token) {
   const scroll = h('div', {
-    class: 'md-table-scroll', tabindex: 0, role: 'region', 'aria-label': '表格，可横向滚动',
+    class: 'md-table-scroll', tabindex: 0, role: 'region', 'aria-label': tr('表格，可横向滚动'),
   });
   const table = h('table', { class: 'md-table' });
   const head = h('thead');
@@ -634,7 +635,9 @@ function commit(target, nodes, previous) {
 export function renderMarkdown(target, text) {
   if (!target) return;
   const source = String(text ?? '');
-  const previous = renderStates.get(target);
+  const locale = target.ownerDocument?.documentElement?.lang;
+  const cached = renderStates.get(target);
+  const previous = cached?.locale === locale ? cached : undefined;
   if (previous && previous.text === source) {
     const current = Array.from(target.childNodes);
     if (current.length === previous.nodes.length
@@ -648,7 +651,7 @@ export function renderMarkdown(target, text) {
     const node = h('div', { class: 'md-plain' }, source);
     target.replaceChildren(node);
     renderStates.set(target, {
-      text: source, entries: [{ type: 'plain', raw: source, node }], nodes: [node],
+      locale, text: source, entries: [{ type: 'plain', raw: source, node }], nodes: [node],
     });
     return;
   }
@@ -681,5 +684,5 @@ export function renderMarkdown(target, text) {
   } catch {
     replaceChildren(target, nodes);
   }
-  renderStates.set(target, { text: source, entries, nodes });
+  renderStates.set(target, { locale, text: source, entries, nodes });
 }

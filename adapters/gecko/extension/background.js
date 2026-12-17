@@ -3,7 +3,7 @@
   const capabilities=['status','list_pages','open_browser','new_page','open','snapshot','find','screenshot','navigate','focus','close_page','click','fill','type','insert_text','clear','clipboard_read','clipboard_write','select','check','upload','hover','press','scroll','wait','evaluate','reload','task_end','task_keep','task_pause','task_touch','task_cleanup'];
   const connections=new Map(),downloads=[];
   const menuIds={settings:'emao-settings',pause:'emao-pause',reconnect:'emao-reconnect'};
-  const { createSettingsStore, settingsChanged, taskActions } = EmaoExtensionTools;
+  const { tr, watchLanguage, createSettingsStore, settingsChanged, taskActions } = EmaoExtensionTools;
   const settingsStore = createSettingsStore(browser, EMAO_GECKO_TARGET);
   const metadata = { adapter: EMAO_GECKO_TARGET, browserName: EMAO_GECKO_TARGET === 'camoufox' ? 'Camoufox' : 'Firefox',
     version: browser.runtime.getManifest().version };
@@ -15,7 +15,7 @@
   const send=(ws,value)=>{if(ws?.readyState===WebSocket.OPEN)ws.send(JSON.stringify(value));};
   async function runtimeCall(path,body,signal){
     const r=await fetch(`http://127.0.0.1:${runtime.port}${path}`,{method:body?'POST':'GET',headers:{Authorization:'Bearer '+runtime.token,...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{}),signal});
-    const value=await r.json();if(!r.ok||value.ok===false)throw Error(value.error||'原生输入服务不可用。');return value;
+    const value=await r.json();if(!r.ok||value.ok===false)throw Error(value.error||tr('原生输入服务不可用。'));return value;
   }
   async function firefoxIdentities() {
     const scopes = [{ id: 'default', name: 'Firefox', cookieStoreId: 'firefox-default' }];
@@ -33,12 +33,12 @@
   function actionTitle(){
     const detail=actionError||lastError;
     if(detail)return `Mori：${Array.from(detail).slice(0,160).join('')}`;
-    if(paused)return 'Mori — 网页操作已暂停';
-    return 'Mori — 打开 Agent 侧栏';
+    if(paused)return tr('Mori — 网页操作已暂停');
+    return tr('Mori — 打开 Agent 侧栏');
   }
   async function badge(){
     const online=connected().length > 0;
-    const text=paused?'停':actionError?'!':online?'':'!';
+    const text=paused?tr('停'):actionError?'!':online?'':'!';
     const color=paused?'#6e7781':actionError||!online?'#cf222e':'#6e7781';
     try{
       await browser.browserAction.setBadgeText({text});
@@ -47,13 +47,13 @@
     }catch{}
   }
   function reportError(message){
-    actionError=String(message||'操作失败');
+    actionError=String(message||tr('操作失败'));
     clearTimeout(actionErrorTimer);
     actionErrorTimer=setTimeout(()=>{actionError='';void badge();},8000);
     console.warn('Mori：'+actionError);
     void badge();
   }
-  function pauseTitle(value=paused){return value?'恢复此浏览器的网页操作':'暂停此浏览器的网页操作';}
+  function pauseTitle(value=paused){return value?tr('恢复此浏览器的网页操作'):tr('暂停此浏览器的网页操作');}
   function syncMenus(value=paused){
     if(!browser.menus)return;
     try{const updated=browser.menus.update(menuIds.pause,{title:pauseTitle(value)});if(updated?.catch)updated.catch(()=>{});}catch{}
@@ -61,10 +61,10 @@
   function createMenus(){
     if(!browser.menus)return;
     const items=[
-      {id:menuIds.settings,title:'设置',contexts:['browser_action']},
+      {id:menuIds.settings,title:tr('设置'),contexts:['browser_action']},
       {id:'emao-sep',type:'separator',contexts:['browser_action']},
       {id:menuIds.pause,title:pauseTitle(),contexts:['browser_action']},
-      {id:menuIds.reconnect,title:'重新连接',contexts:['browser_action']},
+      {id:menuIds.reconnect,title:tr('重新连接'),contexts:['browser_action']},
     ];
     let clearing;
     try{clearing=browser.menus.removeAll();}catch{return;}
@@ -77,22 +77,22 @@
   function openAgentSidebar(){
     try{
       const action=browser.sidebarAction;
-      if(!action)throw Error('当前浏览器不支持原生侧栏，请更新 Firefox 或 Camoufox。');
+      if(!action)throw Error(tr('当前浏览器不支持原生侧栏，请更新 Firefox 或 Camoufox。'));
       const opener=action.open?.bind(action)??action.toggle?.bind(action);
-      if(!opener)throw Error('当前浏览器不支持原生侧栏，请更新 Firefox 或 Camoufox。');
+      if(!opener)throw Error(tr('当前浏览器不支持原生侧栏，请更新 Firefox 或 Camoufox。'));
       const opening=opener();
       actionError='';
       void badge();
-      if(opening?.catch)opening.catch(error=>reportError(`无法打开 Agent 侧栏：${error.message}`));
-    }catch(error){reportError(`无法打开 Agent 侧栏：${error.message}`);}
+      if(opening?.catch)opening.catch(error=>reportError(tr('无法打开 Agent 侧栏：{0}', error.message)));
+    }catch(error){reportError(tr('无法打开 Agent 侧栏：{0}', error.message));}
   }
   async function openOptions(){
     try{await browser.runtime.openOptionsPage();actionError='';void badge();}
-    catch(error){reportError(`无法打开设置：${error.message}`);}
+    catch(error){reportError(tr('无法打开设置：{0}', error.message));}
   }
   async function togglePaused(){
     try{await setPaused(!paused);syncMenus();}
-    catch(error){reportError(`切换暂停失败：${error.message}`);}
+    catch(error){reportError(tr('切换暂停失败：{0}', error.message));}
   }
   function reconnect(){
     for(const c of connections.values())c.socket?.close();
@@ -103,7 +103,7 @@
     actionError='';
     void badge();
     try{await reconnect();}
-    catch(error){reportError(`重新连接失败：${error.message}`);}
+    catch(error){reportError(tr('重新连接失败：{0}', error.message));}
   }
   async function setPaused(value,except){
     paused=!!value;
@@ -125,7 +125,7 @@
       runtime = local?.ok ? local : undefined;
       if(runtime){const s=await runtimeCall('/bootstrap');
         // Restored pages need the container fingerprints before their first document loads.
-        if (s.ready === false) throw Error('Camoufox 身份运行时仍在初始化。');
+        if (s.ready === false) throw Error(tr('Camoufox 身份运行时仍在初始化。'));
         identities=s.identities;rootName=s.rootIdentity;
         if(stored.restoredRuntime!==local.port&&s.restoreTabs?.length){for(const t of s.restoreTabs){const scope=identities.find(i=>i.id===t.identity);if(scope&&/^https?:\/\//.test(t.url||''))await browser.tabs.create({url:t.url,cookieStoreId:scope.cookieStoreId});}await browser.storage.local.set({restoredRuntime:local.port});}
       }else{identities=await firefoxIdentities();}
@@ -166,7 +166,7 @@
         finally{c.pending.delete(m.id);checkpoint().catch(()=>{});}
       };
       ws.onclose=()=>{clearTimeout(timer);c.connecting=false;for(const p of c.pending.values())p.abort();if(connections.get(scope.id)===c)connections.delete(scope.id);badge();};
-      ws.onerror=()=>{lastError='浏览器服务连接中断';};
+      ws.onerror=()=>{lastError=tr('浏览器服务连接中断');};
     }catch(error){lastError=error.message;c.connecting=false;if(connections.get(scope.id)===c)connections.delete(scope.id);badge();}
   }
   async function publish(){
@@ -206,7 +206,7 @@
       return initialize().then(async()=>{
         const tab=Number.isInteger(m.tabId)?await browser.tabs.get(m.tabId).catch(()=>null):null;
         const scope=tab&&identities.find(identity=>identity.cookieStoreId===tab.cookieStoreId);
-        if(!scope)return {error:'TAB_NOT_FOUND：无法确认侧栏所在的标签页属于哪个身份。'};
+        if(!scope)return {error:tr('TAB_NOT_FOUND：无法确认侧栏所在的标签页属于哪个身份。')};
         return {browserId:browserId(scope)};
       });
     }
@@ -227,7 +227,7 @@
   for(const event of[browser.contextualIdentities.onCreated,browser.contextualIdentities.onUpdated,browser.contextualIdentities.onRemoved])event.addListener(refresh);
   browser.downloads.onChanged.addListener(async d=>{if(d.state?.current==='complete'){const[item]=await browser.downloads.search({id:d.id});const scope=identities.find(i=>i.cookieStoreId===item?.cookieStoreId);if(scope){downloads.push({identity:scope.id,path:item.filename});if(downloads.length>100)downloads.shift();schedule();}}});
   let cookieTimer;browser.cookies.onChanged.addListener(()=>{clearTimeout(cookieTimer);cookieTimer=setTimeout(()=>checkpoint().catch(()=>{}),500);});
-  createMenus();
+  void watchLanguage(browser, () => { createMenus(); void badge(); });
   if(browser.browserAction?.onClicked)browser.browserAction.onClicked.addListener(openAgentSidebar);
   if(browser.menus)browser.menus.onClicked.addListener(info=>{
     if(info.menuItemId===menuIds.settings)void openOptions();

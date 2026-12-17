@@ -81,6 +81,7 @@ function init() {
 // Use Tone's Vanilla picker for both the trigger and the popup. Keep the select
 // as the form value so typed ACP defaults and native change handlers stay intact.
 const pickers = new WeakMap();
+const tr = (zh, en, value) => (document.documentElement.lang === 'en' ? en : zh).replace('{0}', () => value);
 export function syncSelect(select) {
   const picker = pickers.get(select);
   if (!picker) return;
@@ -95,12 +96,20 @@ export function syncSelect(select) {
 }
 
 export function bindSelect(select) {
+  const previous = pickers.get(select);
+  if (previous) {
+    for (const field of previous.fields) field.htmlFor = select.id;
+    const content = previous.getElement('content');
+    previous.destroy();
+    content.remove();
+    previous.host.remove();
+  }
   const host = document.createElement('span');
   host.className = 'picker-host';
   host.dataset.select = select.id;
   const label = select.getAttribute('aria-label') || select.labels[0]?.querySelector('.row-title,span')?.textContent.trim() || select.id;
   const picker = mountTonePicker(host, {
-    id: `picker-${select.id}`, label, selected: [], placeholder: '请选择', searchPlaceholder: '搜索选项', emptyMessage: '没有匹配的选项',
+    id: `picker-${select.id}`, label, selected: [], placeholder: tr('请选择', 'Select'), searchPlaceholder: tr('搜索选项', 'Search options'), emptyMessage: tr('没有匹配的选项', 'No matches'),
     onSelectedChange: ([value]) => {
       if (!value || select.disabled || select.value === value.slice(2)) return;
       select.value = value.slice(2);
@@ -122,13 +131,15 @@ export function bindSelect(select) {
   const wrapper = parent.classList.contains('select') ? parent : select;
   picker.instance.subscribe(() => {
     search.hidden = select.options.length < 8;
-    search.setAttribute('aria-label', `搜索${label}`);
+    search.setAttribute('aria-label', tr('搜索{0}', 'Search {0}', label));
     trigger.disabled = select.disabled;
   });
   picker.getElement('clear').remove();
   // Portal out of cards, animated panels and wrapping labels.
   document.body.append(content);
-  for (const field of [...select.labels]) field.htmlFor = trigger.id;
+  picker.host = host;
+  picker.fields = [...select.labels];
+  for (const field of picker.fields) field.htmlFor = trigger.id;
   select.hidden = true;
   wrapper.after(host);
   if (wrapper !== select) wrapper.hidden = true;
@@ -136,7 +147,7 @@ export function bindSelect(select) {
     if (event.key === 'Tab') picker.instance.api.close();
     else if (['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) reveal();
   });
-  select.addEventListener('change', () => syncSelect(select));
+  if (!previous) select.addEventListener('change', () => syncSelect(select));
   pickers.set(select, picker);
   syncSelect(select);
 }

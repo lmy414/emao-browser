@@ -104,6 +104,8 @@ svg :is(path, circle, rect) { vector-effect: non-scaling-stroke; }
 .segment-pill { position: absolute; inset: 3px auto 3px 3px; width: calc((100% - 6px) / var(--size)); border-radius: var(--radius-pill); background: var(--tone-bg-elevated); box-shadow: var(--tone-shadow-border),var(--tone-shadow-sm); transform: translateX(calc(var(--index) * 100%)); transition: transform var(--tone-dur-spring) var(--spring); pointer-events: none; }
 .segments label { padding: 0; color: var(--muted); font-size: 12px; white-space: nowrap; }
 .segments label span { padding: 2px; border-radius: var(--radius-pill); }
+:lang(en).segments[aria-labelledby=newTabLabel] { --segment-width: 96px; }
+:lang(en).segments:is([aria-labelledby=toolDisplayLabel], [aria-labelledby=densityLabel]) { --segment-width: 82px; }
 .segments input:checked + span { color: var(--ink); font-weight: 600; }
 .colors { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; gap: 6px 14px; padding: 8px 0; }
 .colors label { position: relative; display: grid; place-items: center; cursor: pointer; }

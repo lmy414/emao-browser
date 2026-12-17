@@ -25,7 +25,7 @@ Click the extension icon to open the native sidebar. The header contains the ses
 ### Compose and reference pages
 
 - Type `@` to select pages. Click a page title to preview the content or remove a page before sending.
-- Click **选元素** to pick an element. Hold Shift to pick several or press Escape to leave. A local crop replaces the reference icon when available.
+- Click **Pick** to pick an element. Hold Shift to pick several or press Escape to leave. A local crop replaces the reference icon when available.
 - Filter models and history by typing. Use the up and down arrows and press Enter to select. Escape closes the popover. The search field stays mounted during result refreshes to preserve input method composition.
 - Enter sends a message. Shift + Enter inserts a newline. During an active run, Enter queues a text message.
 - Sending clears the composer immediately and displays the message in the conversation. Page reads, connection progress and pending approvals appear in the conversation. Retrying a failed connection keeps the next draft intact.
@@ -40,22 +40,22 @@ Click the page count by the title to restore linked pages, open one page, locate
 
 ## Settings and legacy panel
 
-Settings open in a separate tab. Press Ctrl + K or click **搜索设置** to locate a setting. At 720 px or below, the navigation moves to the top. Arrow keys follow its orientation. Home and End select the first and last sections.
+Settings open in a separate tab. Press Ctrl + K or click **Search settings** to locate a setting. At 720 px or below, the navigation moves to the top. Arrow keys follow its orientation. Home and End select the first and last sections.
 
 | Navigation | Controls |
 | --- | --- |
-| Agent 管理 | Local discovery, enable switches, default agent, connection tests, paginated marketplace and local command form |
-| 模型和默认值 | Default agent for new chats, model, reasoning effort and mode |
-| 浏览器自动化 | Pause, tab reuse, cleanup, discard, grouping and overlay |
-| 工具与审批 · MCP | [MCP connector](mcp.md), tool display, approvals and browser capabilities |
-| 对话与外观 | Sharing, automatic quotes, theme, text size, density and live preview |
-| 连接与诊断 | Browser ID, version, connection and diagnostics |
+| Agents | Local discovery, enable switches, default agent, connection tests, paginated marketplace and local command form |
+| Models & defaults | Default agent for new chats, model, reasoning effort and mode |
+| Automation | Pause, tab reuse, cleanup, discard, grouping and overlay |
+| Tools & MCP | [MCP connector](mcp.md), tool display, approvals and browser capabilities |
+| Chat & appearance | Sharing, automatic quotes, theme, text size, density and live preview |
+| Connection | Browser ID, version, connection and diagnostics |
 
 The legacy `panel.html` remains 408 px wide. It provides ID copying, pause and resume, reconnect, tab grouping and pointer settings. `adapters/shared/settings.js` defines browser defaults.
 
 ## Theme and motion
 
-The interface follows the browser by default. The sun and moon button in settings selects a fixed theme. Restore browser tracking in **对话与外观**. The extension stores the choice in `storage.local`. The browser draws the native sidebar header.
+The interface follows the browser by default. The sun and moon button in settings selects a fixed theme. Restore browser tracking in **Chat & appearance**. The extension stores the choice in `storage.local`. The browser draws the native sidebar header.
 
 `mori.css` maps `--bg`, `--surface` and `--ink` to Tone tokens. The canvas is `#f7f7f5` in light mode and `#111110` in dark mode. The send button, focus rings and selection indicators use Mori’s cobalt accent. The extension icon retains the white M on black.
 

@@ -74,7 +74,7 @@ Broker 只监听 `127.0.0.1`，所有本地连接需要随机令牌，并校验 
 
 ### 2. 安装依赖并构建扩展
 
-以下步骤适用于源码。已有 `mori-host-0.4.0.tgz` 时，可按[本机服务包安装步骤](docs/installation.md#使用本机服务包)跳过构建。
+以下步骤适用于源码。已有 `mori-host-0.5.0.tgz` 时，可按[本机服务包安装步骤](docs/installation.md#使用本机服务包)跳过构建。
 
 ```powershell
 git clone https://github.com/lmy414/mori.git
@@ -106,6 +106,8 @@ npm run build
 ```powershell
 node bin/emao-browser.mjs status
 ```
+
+首次打开 Mori 0.5.0 侧栏时，可选择“跟随浏览器语言”、“简体中文”或“English”。以后可在“设置 → 对话与外观 → 界面语言”中切换。
 
 只用侧栏时，可以直接在“设置 → Agent 管理”中选择 Agent。要从外部调用浏览器，请打开“设置 → 工具与审批 · MCP → MCP 连接器”，选择客户端格式并复制配置。把配置合并到客户端已有设置中，然后重新连接。
 

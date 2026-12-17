@@ -1,8 +1,9 @@
 {
   "manifest_version": 3,
   "name": "Mori",
-  "version": "0.4.0",
-  "description": "Mori 是 AI 浏览器工作区与自动化桥梁。在侧栏连接本地 ACP Agent，或让外部 Agent 通过 MCP 操作已登录的标签页。",
+  "version": "0.5.0",
+  "default_locale": "en",
+  "description": "__MSG_description__",
   "permissions": [
     "tabs",
     "tabGroups",
@@ -29,7 +30,7 @@
     "open_in_tab": true
   },
   "action": {
-    "default_title": "Mori — 打开 Agent 侧栏",
+    "default_title": "__MSG_openSidebar__",
     "default_icon": "icon.png"
   },
   "icons": {

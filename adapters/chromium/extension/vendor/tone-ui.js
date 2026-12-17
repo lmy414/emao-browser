@@ -4708,6 +4708,7 @@ ${K}` }] : O = [...g, { kind: "markdown", id: `md-${j2 + 1}`, text: K }];
     document.querySelectorAll("#send,#pickElement,#attach,#historyButton,#newChat,#settings,#theme,#openAgent").forEach((el) => gr(el, { scale: 0.93 }));
   }
   var pickers = /* @__PURE__ */ new WeakMap();
+  var tr2 = (zh, en2, value) => (document.documentElement.lang === "en" ? en2 : zh).replace("{0}", () => value);
   function syncSelect(select) {
     const picker = pickers.get(select);
     if (!picker) return;
@@ -4721,6 +4722,14 @@ ${K}` }] : O = [...g, { kind: "markdown", id: `md-${j2 + 1}`, text: K }];
     picker.getElement("trigger").title = select.selectedOptions[0]?.label ?? "";
   }
   function bindSelect(select) {
+    const previous = pickers.get(select);
+    if (previous) {
+      for (const field of previous.fields) field.htmlFor = select.id;
+      const content2 = previous.getElement("content");
+      previous.destroy();
+      content2.remove();
+      previous.host.remove();
+    }
     const host = document.createElement("span");
     host.className = "picker-host";
     host.dataset.select = select.id;
@@ -4729,9 +4738,9 @@ ${K}` }] : O = [...g, { kind: "markdown", id: `md-${j2 + 1}`, text: K }];
       id: `picker-${select.id}`,
       label,
       selected: [],
-      placeholder: "\u8BF7\u9009\u62E9",
-      searchPlaceholder: "\u641C\u7D22\u9009\u9879",
-      emptyMessage: "\u6CA1\u6709\u5339\u914D\u7684\u9009\u9879",
+      placeholder: tr2("\u8BF7\u9009\u62E9", "Select"),
+      searchPlaceholder: tr2("\u641C\u7D22\u9009\u9879", "Search options"),
+      emptyMessage: tr2("\u6CA1\u6709\u5339\u914D\u7684\u9009\u9879", "No matches"),
       onSelectedChange: ([value]) => {
         if (!value || select.disabled || select.value === value.slice(2)) return;
         select.value = value.slice(2);
@@ -4756,12 +4765,14 @@ ${K}` }] : O = [...g, { kind: "markdown", id: `md-${j2 + 1}`, text: K }];
     const wrapper = parent.classList.contains("select") ? parent : select;
     picker.instance.subscribe(() => {
       search.hidden = select.options.length < 8;
-      search.setAttribute("aria-label", `\u641C\u7D22${label}`);
+      search.setAttribute("aria-label", tr2("\u641C\u7D22{0}", "Search {0}", label));
       trigger.disabled = select.disabled;
     });
     picker.getElement("clear").remove();
     document.body.append(content);
-    for (const field of [...select.labels]) field.htmlFor = trigger.id;
+    picker.host = host;
+    picker.fields = [...select.labels];
+    for (const field of picker.fields) field.htmlFor = trigger.id;
     select.hidden = true;
     wrapper.after(host);
     if (wrapper !== select) wrapper.hidden = true;
@@ -4769,7 +4780,7 @@ ${K}` }] : O = [...g, { kind: "markdown", id: `md-${j2 + 1}`, text: K }];
       if (event.key === "Tab") picker.instance.api.close();
       else if (["ArrowUp", "ArrowDown", "Home", "End"].includes(event.key)) reveal();
     });
-    select.addEventListener("change", () => syncSelect(select));
+    if (!previous) select.addEventListener("change", () => syncSelect(select));
     pickers.set(select, picker);
     syncSelect(select);
   }

@@ -295,11 +295,13 @@ try {
     return url;
   `);
   await firefox.selectTab(panelUrl);
-  await until(() => firefox.content("return document.querySelector('#status')?.textContent.includes('已暂停');"), 'the paused extension panel');
+  await until(() => firefox.content("return document.querySelector('#status')?.dataset.state === 'paused';"), 'the paused extension panel');
+  const english = await firefox.content("return document.documentElement.lang === 'en';");
   assert.deepEqual(await firefox.content(`
     const text=id=>document.querySelector('#'+id).textContent;
     return [text('pause'),text('browserName'),text('browserId'),text('version'),text('identities'),document.body.getBoundingClientRect().width];
-  `), ['恢复网页操作','Firefox',main.id,`v${status.version}`,`已连接 ${(await inventory()).length} 个身份`,408]);
+  `), [english ? 'Resume page actions' : '恢复网页操作','Firefox',main.id,`v${status.version}`,
+    english ? `Connected identities: ${(await inventory()).length}` : `已连接 ${(await inventory()).length} 个身份`,408]);
   await firefox.content(`
     window.emaoPanelErrors = [];
     for (const type of ['error', 'unhandledrejection', 'securitypolicyviolation']) addEventListener(type, event => window.emaoPanelErrors.push(type + ': ' + (event.message ?? event.violatedDirective ?? event.reason)));
@@ -340,7 +342,7 @@ try {
   assert.equal((await until(() => tab(background), 'explicit background tab')).active, false);
   await firefox.selectTab(panelUrl);
   await firefox.content("document.querySelector('#reset').click(); document.querySelector('#confirmReset').click();");
-  await until(() => firefox.content("return document.querySelector('#resetFeedback').textContent === '已还原';"), 'reset feedback');
+  await until(() => firefox.content("return document.querySelector('#resetFeedback').textContent === arguments[0];", english ? 'Defaults restored' : '已还原'), 'reset feedback');
   assert.deepEqual((await call('status')).settings,defaultSettings('firefox'));
   assert.deepEqual(await firefox.content('return window.emaoPanelErrors;'), []);
   assert.deepEqual(await firefox.chrome(`
@@ -357,6 +359,13 @@ try {
   `);
   await firefox.selectTab(optionsUrl);
   await until(() => firefox.content("return document.documentElement.hasAttribute('data-ready') && !document.querySelector('#pause').disabled;"), 'the settings page');
+  for (const lang of ['zh-CN', 'en']) {
+    await firefox.content(`const field = document.querySelector('#language'); field.value = arguments[0];
+      field.dispatchEvent(new Event('change', { bubbles: true }));`, lang);
+    await until(() => firefox.content('return document.documentElement.lang === arguments[0];', lang), 'settings language');
+    assert.equal(await firefox.content("return document.querySelector('#pause').textContent;"), lang === 'en' ? 'Pause page actions' : '暂停网页操作');
+  }
+  pass('Firefox settings switch between Chinese and English');
   assert.deepEqual(await firefox.content(`
     document.querySelector('#tab-automation').click();
     return [document.querySelectorAll('[role=tab]').length, document.querySelector('#panel-automation').hidden,

@@ -85,6 +85,7 @@ The built Firefox extension matches:
 - \`node_modules/dom-accessibility-api\` -> \`vendor/accessibility.js\`
 
 Background scripts, icons, HTML and CSS are copied from \`adapters/gecko/extension/\` and \`adapters/shared/\`. Third-party licenses are included in vendor/.
+The build writes English and Simplified Chinese manifest messages to \`_locales/\`. The UI translation catalogs are bundled locally. The language choice is stored in browser.storage.local.
 
 The original MIT web distributions from https://tonenote.chendahuang.com/packs/tone/ are included in \`adapters/shared/tone/\`. The build verifies sha256.json, copies tone.css and LICENSE, and extracts scoped tokens for picker.js and overlay.js. No network access to Tone UI is needed. Upstream source is at https://github.com/realchendahuang/tonenote.
 

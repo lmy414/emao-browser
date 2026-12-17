@@ -1,3 +1,4 @@
+import { tr, watchLanguage } from './injected-i18n.js';
 import { planMotion } from './overlay-motion.js';
 import { normalizeSetting } from './settings.js';
 
@@ -122,7 +123,7 @@ function mount(preferences) {
   pointer.hidden = true;
 
   const presence = element('div', 'presence');
-  const pause = element('button', '', '暂停');
+  const pause = element('button', '', tr('暂停'));
   pause.type = 'button';
   pause.addEventListener('pointerdown', event => event.preventDefault());
   pause.addEventListener('click', event => {
@@ -133,7 +134,7 @@ function mount(preferences) {
   });
   const indicator = element('span', 'indicator');
   indicator.setAttribute('aria-hidden', 'true');
-  presence.append(indicator, element('span', 'presence-text', 'Mori 正在操作'), pause);
+  presence.append(indicator, element('span', 'presence-text', tr('Mori 正在操作')), pause);
   presence.hidden = true;
   layer.append(trail, pointer, presence);
   shadow.append(layer);
@@ -282,7 +283,7 @@ function mount(preferences) {
     opacity?.cancel();
     pointer.style.opacity = '1';
     const direction = Math.abs(dx ?? 0) > Math.abs(dy ?? 0) ? (dx < 0 ? '←' : '→') : (dy < 0 ? '↑' : '↓');
-    label.textContent = ['scroll', 'wheel'].includes(action) ? `滚动 ${direction}` : labels[action] ?? '';
+    label.textContent = ['scroll', 'wheel'].includes(action) ? tr('滚动 {0}', direction) : tr(labels[action]) ?? '';
     label.hidden = !label.textContent;
     if (!await move(point, { width: box?.width, trace: true, drag: action === 'drag' && !approach, from, token, duration })) return;
     avoid(point);
@@ -303,6 +304,10 @@ function mount(preferences) {
 
   return {
     host, avoid,
+    refreshLanguage() {
+      pause.textContent = tr('暂停');
+      presence.querySelector('.presence-text').textContent = tr('Mori 正在操作');
+    },
     configure(changes) {
       if (changes.pointerMotion && changes.pointerMotion.oldValue !== changes.pointerMotion.newValue) {
         pointerMotion = normalizeSetting('pointerMotion', changes.pointerMotion.newValue);
@@ -350,6 +355,7 @@ if (typeof document !== 'undefined' && !globalThis.__EMAO_OVERLAY__) {
   let overlay;
   globalThis.__EMAO_OVERLAY__ = { avoid: point => overlay?.avoid(point) };
   const api = globalThis.browser ?? globalThis.chrome;
+  void watchLanguage(api, () => overlay?.refreshLanguage());
   api.storage.onChanged.addListener((changes, area) => { if (area === 'local') overlay?.configure(changes); });
   api.runtime.onMessage.addListener((message, sender, reply) => {
     const command = message?.emaoOverlay;

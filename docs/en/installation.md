@@ -2,7 +2,7 @@
 
 # Mori Installation & Setup
 
-This guide covers [Mori v0.4.0](https://github.com/lmy414/mori/releases/tag/v0.4.0). If you are staying on Emao Browser v0.3.1, follow the [v0.3.1 installation guide](https://github.com/lmy414/mori/blob/v0.3.1/docs/en/installation.md). The MCP connector in Settings requires 0.4.0 or later.
+This guide covers Mori 0.5.0. For earlier versions, see the guides for [0.4.0](https://github.com/lmy414/mori/blob/v0.4.0/docs/en/installation.md) or [0.3.1](https://github.com/lmy414/mori/blob/v0.3.1/docs/en/installation.md).
 
 Mori needs a local host and a browser extension. Once installed, you can [connect a sidebar agent](usage.md#shared-agent-conversations), [automate the browser from an external MCP client](mcp.md), or use both.
 
@@ -30,11 +30,11 @@ Reload the extension and reconnect MCP clients. For a signed Firefox installatio
 
 ## Use the host package
 
-If you have `mori-host-0.4.0.tgz`, it includes all three built extensions. Open PowerShell in the download directory, extract the archive to a new permanent folder and install runtime dependencies. Continue with [host registration](#register-the-native-messaging-host). Run subsequent commands in the extracted directory.
+If you have `mori-host-0.5.0.tgz`, it includes all three built extensions. Open PowerShell in the download directory, extract the archive to a new permanent folder and install runtime dependencies. Continue with [host registration](#register-the-native-messaging-host). Run subsequent commands in the extracted directory.
 
 ```powershell
 New-Item -ItemType Directory -Path mori-host
-tar -xzf mori-host-0.4.0.tgz -C mori-host --strip-components 1
+tar -xzf mori-host-0.5.0.tgz -C mori-host --strip-components 1
 Set-Location mori-host
 npm install --omit=dev
 ```
@@ -78,6 +78,10 @@ Re-running `install-native.ps1` without `-Firefox` or `-Python` preserves existi
 
 ## Browser Setup
 
+The first time you open the sidebar after installing or upgrading to 0.5.0, select **English** or **简体中文**, or click **OK** to keep **Browser default**. Mori uses Simplified Chinese for Chinese browser interfaces and English for other languages.
+
+Change the language anytime under **Settings → Chat & appearance → Language**. Each browser profile remembers its own choice. Your conversation and draft stay open when you switch.
+
 ### Chromium (Chrome / Edge)
 
 1. Open `chrome://extensions` (Chrome) or `edge://extensions` (Edge).
@@ -86,7 +90,7 @@ Re-running `install-native.ps1` without `-Firefox` or `-Python` preserves existi
 4. The manifest includes a fixed public key so the extension ID matches the `allowed_origins` registered by `install-native.ps1`.
 5. After pulling updates and running `npm run build`, click **Reload** on Mori in the extensions list.
 
-Click the Mori toolbar icon (a white M on black) to open the sidebar. Check the version and connection under **设置 → 连接与诊断**.
+Click the Mori toolbar icon (a white M on black) to open the sidebar. Check the version and connection under **Settings → Connection**.
 
 ### Firefox
 
@@ -94,7 +98,7 @@ The Gecko extension ID is `browser@emaostudio.dev`. When Firefox Multi-Account C
 
 #### Option 1: Install a Mozilla-signed XPI
 
-1. Download the [Mozilla-signed Firefox extension for v0.4.0](https://github.com/lmy414/mori/releases/download/v0.4.0/mori-firefox-0.4.0-signed.xpi). For other versions, choose the `-signed.xpi` matching your host version on [GitHub Releases](https://github.com/lmy414/mori/releases).
+1. Choose the Mozilla-signed file matching your host version, such as `mori-firefox-0.5.0-signed.xpi`. Published builds are available on [GitHub Releases](https://github.com/lmy414/mori/releases).
 2. Open `about:addons` in Firefox, click the gear icon, and select **Install Add-on From File** (or drag the `.xpi` file into Firefox).
 
 #### Option 2: Temporary Loading (Local Development)
@@ -169,7 +173,7 @@ Use the native container menu inside Camoufox to create, rename, and delete iden
 
 ## Connect an MCP Client
 
-Open **设置 → 工具与审批 · MCP → MCP 连接器** and copy the configuration for your client. See [all four formats and a first call](mcp.md). The following manual examples apply to clients using `mcpServers`.
+Open **Settings → Tools & MCP → MCP connector** and copy the configuration for your client. See [all four formats and a first call](mcp.md). The following manual examples apply to clients using `mcpServers`.
 
 Add this entry to your client configuration and replace `<path-to-mori>` with your absolute repository path:
 
@@ -238,4 +242,4 @@ node bin/emao-browser.mjs browsers
 
 When your loaded Chrome, Edge, Firefox, or Camoufox instances appear in the returned `browsers` array, the setup is complete.
 
-This verifies the browser connection. For the sidebar, click **测试连接** under **Agent 管理** to verify an ACP handshake. For external clients, [try a read-only request](mcp.md#try-a-read-only-request) to verify that the client sees the same browser.
+This verifies the browser connection. For the sidebar, click **Test connection** under **Agents** to verify an ACP handshake. For external clients, [try a read-only request](mcp.md#try-a-read-only-request) to verify that the client sees the same browser.

@@ -2,7 +2,7 @@
 
 # Mori 安装与配置指南
 
-本页适用于 [Mori v0.4.0](https://github.com/lmy414/mori/releases/tag/v0.4.0)。如果你继续使用 Emao Browser v0.3.1，请查看 [v0.3.1 安装指南](https://github.com/lmy414/mori/blob/v0.3.1/docs/installation.md)。设置页的 MCP 连接器从 0.4.0 开始提供。
+本页适用于 Mori 0.5.0。使用旧版时，请查看 [0.4.0 安装指南](https://github.com/lmy414/mori/blob/v0.4.0/docs/installation.md)或 [0.3.1 安装指南](https://github.com/lmy414/mori/blob/v0.3.1/docs/installation.md)。
 
 Mori 需要本机服务和浏览器扩展。两者装好后，就可以[连接侧栏 Agent](usage.md#选择-agent)或[让外部 MCP 客户端操作浏览器](mcp.md)。可以只用其中一种方式。
 
@@ -30,11 +30,11 @@ node bin/emao-browser.mjs restart
 
 ## 使用本机服务包
 
-已有 `mori-host-0.4.0.tgz` 时，包内已包含三个扩展目录。在安装包所在目录打开 PowerShell，解压到新的固定目录并安装运行依赖。以下命令以 `mori-host` 为例。完成后直接[注册本机宿主](#注册本机-native-messaging-宿主)，后续命令都在解压后的目录运行。
+`mori-host-0.5.0.tgz` 包含三个扩展目录。在安装包所在目录打开 PowerShell，解压到新的固定目录并安装运行依赖。以下命令以 `mori-host` 为例。完成后直接[注册本机宿主](#注册本机-native-messaging-宿主)，后续命令都在解压后的目录运行。
 
 ```powershell
 New-Item -ItemType Directory -Path mori-host
-tar -xzf mori-host-0.4.0.tgz -C mori-host --strip-components 1
+tar -xzf mori-host-0.5.0.tgz -C mori-host --strip-components 1
 Set-Location mori-host
 npm install --omit=dev
 ```
@@ -78,6 +78,10 @@ npm run build
 
 ## 浏览器安装步骤
 
+安装或升级到 0.5.0 后，首次打开 Mori 侧栏时，可选择“跟随浏览器语言”、“简体中文”或“English”。保留默认选项时，点击“确定”。浏览器界面使用中文时，Mori 显示简体中文，其他语言默认显示英文。
+
+以后可在“设置 → 对话与外观 → 界面语言”中切换。英文界面的入口是 **Settings → Chat & appearance → Language**。每个浏览器配置文件单独保存选择。切换语言会保留当前对话和草稿。
+
 ### Chromium（Chrome / Edge）
 
 1. 打开 `chrome://extensions`（Chrome）或 `edge://extensions`（Edge）。
@@ -94,7 +98,7 @@ Firefox 扩展 ID 为 `browser@emaostudio.dev`。开启 Firefox 容器（Multi-A
 
 #### 方式一：安装已签名的 XPI
 
-1. 下载 [Mozilla 签名的 Firefox v0.4.0 扩展](https://github.com/lmy414/mori/releases/download/v0.4.0/mori-firefox-0.4.0-signed.xpi)。其他版本请在 [GitHub Releases](https://github.com/lmy414/mori/releases) 选择与本机服务版本匹配的 `-signed.xpi` 文件。
+1. 选择与本机服务版本匹配的 Mozilla 签名包，例如 `mori-firefox-0.5.0-signed.xpi`。已发布的版本可从 [GitHub Releases](https://github.com/lmy414/mori/releases) 下载。
 2. 在 Firefox 打开 `about:addons`，点击右上角齿轮图标，选择“从文件安装附加组件”并选中该文件（或直接将 `.xpi` 文件拖入 Firefox 窗口）。
 
 #### 方式二：临时加载（本地开发调试）

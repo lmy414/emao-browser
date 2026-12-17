@@ -1,3 +1,4 @@
+import { tr, localizePage, localError } from './i18n.js';
 // Mori settings: agents, per-agent defaults, browser automation, tools,
 // appearance and connection. Every value comes from extension storage, the
 // extension background or the native host and is written as text. Management
@@ -65,7 +66,7 @@ import { createTheme } from './theme.js';
   function toast(text, tone = 'ok') {
     dismissToast?.();
     dismissToast = MoriTone.toneToast(text, { variant: tone === 'error' ? 'destructive' : 'default',
-      duration: tone === 'error' ? 4500 : 1800, dismissLabel: '关闭提示' });
+      duration: tone === 'error' ? 4500 : 1800, dismissLabel: tr('关闭提示') });
   }
 
   const theme = createTheme(api);
@@ -123,7 +124,7 @@ import { createTheme } from './theme.js';
 
   async function loadPrefs() {
     try { storedPrefs = await storageGet(PREF_KEYS); }
-    catch (error) { toast(`读取设置失败：${error.message}`, 'error'); return; }
+    catch (error) { toast(tr('读取设置失败：{0}', error.message), 'error'); return; }
     readPrefs(storedPrefs);
     renderPrefs();
     renderAgents();
@@ -162,7 +163,7 @@ import { createTheme } from './theme.js';
     renderDiagnostics();
   }
 
-  const unsupported = () => Error('此页面需要在 Mori 扩展内打开。');
+  const unsupported = () => Error(tr('此页面需要在 Mori 扩展内打开。'));
 
   // Writes one preference and reports the outcome. `undefined` removes the key.
   function commitPref(key, value, label) {
@@ -174,12 +175,12 @@ import { createTheme } from './theme.js';
     prefQueue = task.catch(() => {});
     return task.then(() => {
       applyOwnWrite({ [key]: value });
-      toast(`已保存：${label}`);
+      toast(tr('已保存：{0}', label));
     }, error => {
       renderPrefs();
       renderAgents();
       renderDefaults();
-      toast(`保存失败：${error.message}`, 'error');
+      toast(tr('保存失败：{0}', error.message), 'error');
     });
   }
 
@@ -202,10 +203,10 @@ import { createTheme } from './theme.js';
     prefQueue = task.catch(() => {});
     return task.then(next => {
       applyOwnWrite({ emaoDefaults: next });
-      toast(`已保存：${label}`);
+      toast(tr('已保存：{0}', label));
     }, error => {
       renderDefaults();
-      toast(`保存失败：${error.message}`, 'error');
+      toast(tr('保存失败：{0}', error.message), 'error');
     });
   }
 
@@ -236,7 +237,7 @@ import { createTheme } from './theme.js';
   const send = async (type, params) => {
     let response;
     try { response = await api.runtime.sendMessage({ type, ...params }); }
-    catch (error) { throw Error(`扩展后台未响应：${error.message}`); }
+    catch (error) { throw Error(tr('扩展后台未响应：{0}', error.message)); }
     if (response?.error) throw Error(response.error);
     return response;
   };
@@ -254,14 +255,14 @@ import { createTheme } from './theme.js';
   function renderStatus(value) {
     status = value;
     const key = value.paused ? 'paused' : value.connected ? 'connected' : 'offline';
-    const text = { paused: '已暂停', connected: '已连接', offline: '未连接' }[key];
+    const text = { paused: tr('已暂停'), connected: tr('已连接'), offline: tr('未连接') }[key];
     const pill = $('status');
     pill.dataset.state = key;
     pill.title = text;
     pill.setAttribute('aria-label', text);
     setText($('statusText'), text);
     const version = value.version ? `v${value.version}` : '';
-    setText($('meta'), ['设置', value.browserName, version].filter(Boolean).join(' · '));
+    setText($('meta'), [tr('设置'), value.browserName, version].filter(Boolean).join(' · '));
     const id = value.browserId || '';
     setText($('browserId'), id || '—');
     $('browserId').title = id;
@@ -270,20 +271,20 @@ import { createTheme } from './theme.js';
     setText($('connVersion'), version || '—');
     $('identitiesRow').hidden = !['firefox', 'camoufox'].includes(value.adapter);
     setText($('identities'), String(value.identitiesCount ?? 0));
-    setText($('connPaused'), value.paused ? '已暂停' : '正常');
+    setText($('connPaused'), value.paused ? tr('已暂停') : tr('正常'));
     const conn = $('connState');
     conn.dataset.state = key;
     setText(conn, text);
     const automation = $('automationState');
     automation.dataset.state = key;
-    setText(automation, { paused: '网页操作已暂停', connected: '网页操作正常', offline: '未连接' }[key]);
+    setText(automation, { paused: tr('网页操作已暂停'), connected: tr('网页操作正常'), offline: tr('未连接') }[key]);
     setText($('automationHintText'), {
-      paused: '网页操作已暂停，Agent 的页面操作会等待你恢复。',
-      connected: '暂停后，所有 Agent 的网页操作立即停止，直到你恢复。',
-      offline: '未连接到本机服务，暂时无法暂停或恢复。',
+      paused: tr('网页操作已暂停，Agent 的页面操作会等待你恢复。'),
+      connected: tr('暂停后，所有 Agent 的网页操作立即停止，直到你恢复。'),
+      offline: tr('未连接到本机服务，暂时无法暂停或恢复。'),
     }[key]);
     $('toConnection').hidden = key !== 'offline';
-    setText(pause, value.paused ? '恢复网页操作' : '暂停网页操作');
+    setText(pause, value.paused ? tr('恢复网页操作') : tr('暂停网页操作'));
     pause.disabled = pausedPending || !value.settings;
     renderErrors();
     renderFeatures(value.features);
@@ -308,7 +309,7 @@ import { createTheme } from './theme.js';
     const revision = settingsRevision;
     try {
       const value = await send('status');
-      if (!value?.settings) throw Error('扩展后台未返回设置。');
+      if (!value?.settings) throw Error(tr('扩展后台未返回设置。'));
       if (request !== statusRequest) return;
       renderStatus(value);
       if (!pendingSettings && revision === settingsRevision) renderSettings(value.settings);
@@ -322,7 +323,7 @@ import { createTheme } from './theme.js';
     pendingSettings++;
     const write = settingsQueue.then(async () => {
       const result = await send(type, params);
-      if (!result?.settings) throw Error('扩展后台未保存设置。');
+      if (!result?.settings) throw Error(tr('扩展后台未保存设置。'));
       if (revision === settingsRevision) renderSettings(result.settings);
       actionError = '';
       return true;
@@ -357,7 +358,7 @@ import { createTheme } from './theme.js';
     resetDialog.addEventListener('close', async () => {
       if (resetDialog.returnValue !== 'reset' || !await writeSettings('resetSettings')) return;
       clearTimeout(resetTimer);
-      $('resetFeedback').textContent = '已还原';
+      $('resetFeedback').textContent = tr('已还原');
       resetTimer = setTimeout(() => { $('resetFeedback').textContent = ''; }, 1800);
     });
 
@@ -382,24 +383,24 @@ import { createTheme } from './theme.js';
         await navigator.clipboard.writeText(status.browserId);
         clearTimeout(copyTimer);
         copy.classList.add('copied');
-        toast('已复制浏览器 ID');
+        toast(tr('已复制浏览器 ID'));
         copyTimer = setTimeout(() => copy.classList.remove('copied'), 1200);
-      } catch (error) { toast(`复制失败：${error.message}`, 'error'); }
+      } catch (error) { toast(tr('复制失败：{0}', error.message), 'error'); }
     });
 
     $('copyDiagnostics').addEventListener('click', async () => {
       try {
         await navigator.clipboard.writeText(diagnosticsText());
-        toast('已复制诊断信息');
-      } catch { toast('复制失败，请手动选择下方文本复制。', 'error'); }
+        toast(tr('已复制诊断信息'));
+      } catch { toast(tr('复制失败，请手动选择下方文本复制。'), 'error'); }
     });
 
     $('openAgent').addEventListener('click', async () => {
       try {
         if (api?.sidebarAction?.open) await api.sidebarAction.open();
         else if (api?.sidePanel?.open) await api.sidePanel.open({ windowId: (await api.windows.getCurrent()).id });
-        else throw Error('当前浏览器未提供侧栏。');
-      } catch (error) { toast(`无法打开侧栏：${error.message}`, 'error'); }
+        else throw Error(tr('当前浏览器未提供侧栏。'));
+      } catch (error) { toast(tr('无法打开侧栏：{0}', error.message), 'error'); }
     });
 
     $('toConnection').addEventListener('click', () => selectTab('connection', true));
@@ -420,7 +421,8 @@ import { createTheme } from './theme.js';
     if (key === featuresKey) return;
     featuresKey = key;
     $('featureList').replaceChildren(...FEATURES.map(([name, title, sub]) => {
-      const [label, tone] = !known ? ['读取中', ''] : known[name] ? ['可用', 'green'] : ['不可用', ''];
+      title = tr(title); sub = tr(sub);
+      const [label, tone] = !known ? [tr('读取中'), ''] : known[name] ? [tr('可用'), 'green'] : [tr('不可用'), ''];
       return h('li', {},
         h('span', { class: 'row-text' }, h('span', { class: 'row-title' }, title), h('span', { class: 'row-sub' }, sub)),
         h('span', { class: `badge ${tone}` }, label));
@@ -430,18 +432,18 @@ import { createTheme } from './theme.js';
   // --- connection diagnostics ------------------------------------------------
 
   function diagnosticsText() {
-    const agentsText = agents.loading ? '读取中' : agents.error ? '读取失败' : String(agents.list.length);
+    const agentsText = agents.loading ? tr('读取中') : agents.error ? tr('读取失败') : String(agents.list.length);
     return [
-      'Mori 诊断',
-      `扩展版本：${status?.version || '—'}`,
-      `浏览器：${status?.browserName || '—'}`,
-      `适配器：${status?.adapter || '—'}`,
-      `连接：${!status ? '读取中' : status.connected ? '已连接' : '未连接'}`,
-      `浏览器 ID：${status?.browserId || '—'}`,
-      `网页操作：${status?.paused ? '已暂停' : '正常'}`,
-      `已接入 Agent：${agentsText}`,
-      `默认 Agent：${resolveDefaultsAgent() || '无可用 Agent'}`,
-      `最近错误：${actionError || status?.lastError || '无'}`,
+      tr('Mori 诊断'),
+      tr('扩展版本：{0}', status?.version || '—'),
+      tr('浏览器：{0}', status?.browserName || '—'),
+      tr('适配器：{0}', status?.adapter || '—'),
+      tr('连接：{0}', !status ? tr('读取中') : status.connected ? tr('已连接') : tr('未连接')),
+      tr('浏览器 ID：{0}', status?.browserId || '—'),
+      tr('网页操作：{0}', status?.paused ? tr('已暂停') : tr('正常')),
+      tr('已接入 Agent：{0}', agentsText),
+      tr('默认 Agent：{0}', resolveDefaultsAgent() || tr('无可用 Agent')),
+      tr('最近错误：{0}', actionError || status?.lastError || tr('无')),
     ].join('\n');
   }
 
@@ -472,8 +474,8 @@ import { createTheme } from './theme.js';
     prefQueue = task.catch(() => {});
     return task.then(next => {
       applyOwnWrite(next);
-      toast(`${enabled ? '已启用' : '已停用'} ${agentLabel(id)}`);
-    }, error => { renderAgents(); toast(`保存失败：${error.message}`, 'error'); });
+      toast(`${enabled ? tr('已启用') : tr('已停用')} ${agentLabel(id)}`);
+    }, error => { renderAgents(); toast(tr('保存失败：{0}', error.message), 'error'); });
   }
 
   async function manage(operation, params = {}) {
@@ -481,12 +483,12 @@ import { createTheme } from './theme.js';
     let result;
     try { result = await api.runtime.sendNativeMessage('com.emaostudio.browser', { action: 'manage_agents', operation, ...params }); }
     catch (error) {
-      const failure = Error(`无法连接本机服务：${error.message}`);
+      const failure = Error(tr('无法连接本机服务：{0}', error.message));
       failure.unavailable = true;
       throw failure;
     }
-    if (!result || typeof result !== 'object') throw Error('本机服务没有返回结果。');
-    if (!result.ok) throw Error(result.error || '本机服务执行失败。');
+    if (!result || typeof result !== 'object') throw Error(tr('本机服务没有返回结果。'));
+    if (!result.ok) throw Error(localError(result.error) || tr('本机服务执行失败。'));
     return result;
   }
 
@@ -504,7 +506,7 @@ import { createTheme } from './theme.js';
     };
     setText($('mcpConfig'), configs[format]);
     $('copyMcp').disabled = false;
-    showMessage($('mcpHint'), 'info', '配置使用本机路径，只在这台电脑上生效。');
+    showMessage($('mcpHint'), 'info', tr('配置使用本机路径，只在这台电脑上生效。'));
   }
 
   async function detectMcp() {
@@ -512,15 +514,15 @@ import { createTheme } from './theme.js';
     $('refreshMcp').disabled = $('copyMcp').disabled = true;
     $('mcpConfig').hidden = true;
     mcpLaunch = null;
-    showMessage($('mcpHint'), 'info', '正在读取本机服务路径…');
+    showMessage($('mcpHint'), 'info', tr('正在读取本机服务路径…'));
     try {
       const result = await manage('mcpConfig');
-      if (!result.command || !Array.isArray(result.args)) throw Error('本机服务未返回启动参数。');
+      if (!result.command || !Array.isArray(result.args)) throw Error(tr('本机服务未返回启动参数。'));
       mcpLaunch = result;
       $('mcpConfig').hidden = false;
       renderMcp();
     } catch (error) {
-      showMessage($('mcpHint'), 'error', `请安装或更新 Mori 本机服务后重新检测。${error.message}`);
+      showMessage($('mcpHint'), 'error', tr('请安装或更新 Mori 本机服务后重新检测。{0}', error.message));
     } finally { $('refreshMcp').disabled = false; }
   }
 
@@ -611,8 +613,8 @@ import { createTheme } from './theme.js';
         if (item && typeof item === 'object' && !Array.isArray(item)) {
           // An empty object marks a supported capability, such as sessionCapabilities.list.
           if (Object.keys(item).length) walk(item, path, depth + 1);
-          else found.push(CAPABILITY_LABELS[path] ?? path);
-        } else if (item !== false && item !== null && item !== undefined) found.push(CAPABILITY_LABELS[path] ?? path);
+          else found.push(tr(CAPABILITY_LABELS[path]) ?? path);
+        } else if (item !== false && item !== null && item !== undefined) found.push(tr(CAPABILITY_LABELS[path]) ?? path);
       }
     };
     walk(value, '', 0);
@@ -622,19 +624,19 @@ import { createTheme } from './theme.js';
   const authMethodName = method => (typeof method === 'string' ? method : method?.name || method?.id || '').trim();
 
   function testResult(test) {
-    if (test.loading) return h('p', { class: 'result', role: 'status' }, '正在测试 ACP 连接…');
+    if (test.loading) return h('p', { class: 'result', role: 'status' }, tr('正在测试 ACP 连接…'));
     if (test.error) {
       return h('div', { class: 'result', 'data-tone': 'error', role: 'status' },
-        h('div', { class: 'result-head' }, icon(ALERT), h('strong', {}, '连接失败')),
+        h('div', { class: 'result-head' }, icon(ALERT), h('strong', {}, tr('连接失败'))),
         h('p', {}, test.error));
     }
     const capabilities = describeCapabilities(test.capabilities);
     const methods = (Array.isArray(test.authMethods) ? test.authMethods : []).map(authMethodName).filter(Boolean);
     return h('div', { class: 'result', 'data-tone': 'ok', role: 'status' },
-      h('div', { class: 'result-head' }, icon(CHECK), h('strong', {}, 'ACP 连接成功')),
-      capabilities.length ? h('ul', { class: 'chips' }, capabilities.map(item => h('li', { class: 'chip' }, item))) : h('p', {}, 'Agent 没有报告额外能力。'),
-      h('p', {}, methods.length ? `Agent 声明的登录方式：${methods.join('、')}。` : 'Agent 没有声明登录方式。'),
-      h('p', { class: 'result-note' }, '测试只验证 ACP 连接，不代表已登录。'));
+      h('div', { class: 'result-head' }, icon(CHECK), h('strong', {}, tr('ACP 连接成功'))),
+      capabilities.length ? h('ul', { class: 'chips' }, capabilities.map(item => h('li', { class: 'chip' }, item))) : h('p', {}, tr('Agent 没有报告额外能力。')),
+      h('p', {}, methods.length ? tr('Agent 声明的登录方式：{0}。', methods.join(tr('、'))) : tr('Agent 没有声明登录方式。')),
+      h('p', { class: 'result-note' }, tr('测试只验证 ACP 连接，不代表已登录。')));
   }
 
   function agentRow(agent) {
@@ -646,37 +648,37 @@ import { createTheme } from './theme.js';
       h('div', { class: 'item-main' },
         h('div', { class: 'item-title' },
           h('span', { class: 'item-name' }, agent.name),
-          isDefault ? h('span', { class: 'badge accent' }, '默认') : null,
-          agent.removable ? null : h('span', { class: 'badge', title: '由本机 PATH 自动发现，不在 agents.json 中' }, '自动发现')),
+          isDefault ? h('span', { class: 'badge accent' }, tr('默认')) : null,
+          agent.removable ? null : h('span', { class: 'badge', title: tr('由本机 PATH 自动发现，不在 agents.json 中') }, tr('自动发现'))),
         h('div', { class: 'item-sub', title: command }, agent.description || agent.id)),
       h('div', { class: 'actions item-actions' },
-        !enabled || isDefault ? null : h('button', { class: 'button small', type: 'button', on: { click: () => { void commitPref('emaoDefaultAgent', agent.id, '默认 Agent'); } } }, '设为默认'),
-        h('button', { class: 'button small', type: 'button', disabled: test?.loading === true, on: { click: () => { void testAgent(agent); } } }, test?.loading ? '测试中…' : '测试连接'),
-        agent.removable ? h('button', { class: 'button small danger', type: 'button', on: { click: () => confirmRemove(agent) } }, '移除') : null,
-        h('label', { class: 'switch' }, h('input', { type: 'checkbox', role: 'switch', 'aria-label': `启用 ${agent.name}`, checked: enabled,
+        !enabled || isDefault ? null : h('button', { class: 'button small', type: 'button', on: { click: () => { void commitPref('emaoDefaultAgent', agent.id, tr('默认 Agent')); } } }, tr('设为默认')),
+        h('button', { class: 'button small', type: 'button', disabled: test?.loading === true, on: { click: () => { void testAgent(agent); } } }, test?.loading ? tr('测试中…') : tr('测试连接')),
+        agent.removable ? h('button', { class: 'button small danger', type: 'button', on: { click: () => confirmRemove(agent) } }, tr('移除')) : null,
+        h('label', { class: 'switch' }, h('input', { type: 'checkbox', role: 'switch', 'aria-label': tr('启用 {0}', agent.name), checked: enabled,
           on: { change: e => void setEnabled(agent.id, e.target.checked) } }), h('span', { class: 'switch-track', 'aria-hidden': 'true' }))),
       test ? testResult(test) : null);
   }
 
   function renderAgents() {
     const list = $('agentList');
-    $('enabledCount').textContent = agents.loading ? '正在扫描本机…' : `已启用 ${available().length} / ${agents.list.length} 个，停用后仍保留会话和配置。`;
+    $('enabledCount').textContent = agents.loading ? tr('正在扫描本机…') : tr('已启用 {0} / {1} 个，停用后仍保留会话和配置。', available().length, agents.list.length);
     $('suggestAgents').replaceChildren(...[['codex-acp', 'Codex'], ['claude-acp', 'Claude Code'], ['pi-acp', 'Pi']]
       .filter(([id]) => agents.detected?.includes(id) && !installedAgent(id)).map(([id, name]) => h('li', { class: 'item' },
-        h('div', { class: 'item-main' }, h('strong', {}, name), h('p', { class: 'item-desc' }, '已检测到 CLI，需安装 ACP 适配器')),
+        h('div', { class: 'item-main' }, h('strong', {}, name), h('p', { class: 'item-desc' }, tr('已检测到 CLI，需安装 ACP 适配器'))),
         h('button', { class: 'button small', type: 'button', disabled: agents.loading || agents.unavailable, on: { click: async () => {
           try {
             const entry = (await manage('registry', { query: id })).agents.find(a => a.id === id);
-            if (!entry?.installable) throw Error(entry?.hint || '暂时无法安装此适配器');
+            if (!entry?.installable) throw Error(registryHint(entry) || tr('暂时无法安装此适配器'));
             confirmInstall(entry, $('agentMessage'));
           } catch (error) { showMessage($('agentMessage'), 'error', error.message); }
-        } } }, '接入并启用'))));
-    const retry = () => h('button', { class: 'button small', type: 'button', on: { click: () => { void loadAgents(); } } }, '重试');
-    if (agents.loading) list.replaceChildren(h('li', { class: 'state' }, '正在读取已接入的 Agent…'));
+        } } }, tr('接入并启用')))));
+    const retry = () => h('button', { class: 'button small', type: 'button', on: { click: () => { void loadAgents(); } } }, tr('重试'));
+    if (agents.loading) list.replaceChildren(h('li', { class: 'state' }, tr('正在读取已接入的 Agent…')));
     else if (agents.error) {
       list.replaceChildren(h('li', { class: 'state', 'data-tone': 'error' },
-        h('span', {}, `${agents.error}${agents.unavailable ? ' 请确认本机 Mori 服务已安装并正在运行。' : ''}`), retry()));
-    } else if (!agents.list.length) list.replaceChildren(h('li', { class: 'state' }, '还没有接入的 Agent。可以在下方添加本地 Agent，或从 ACP 注册表安装。'));
+        h('span', {}, `${agents.error}${agents.unavailable ? tr(' 请确认本机 Mori 服务已安装并正在运行。') : ''}`), retry()));
+    } else if (!agents.list.length) list.replaceChildren(h('li', { class: 'state' }, tr('还没有接入的 Agent。可以在下方添加本地 Agent，或从 ACP 注册表安装。')));
     else {
       const focused = document.activeElement;
       const switchId = focused?.matches('[role=switch]') && focused.closest('[data-agent]')?.dataset.agent;
@@ -690,8 +692,8 @@ import { createTheme } from './theme.js';
     hint.hidden = !missing;
     if (missing) {
       hint.replaceChildren(
-        h('span', {}, `默认 Agent“${id}”当前不可用。`),
-        h('button', { class: 'link-button', type: 'button', on: { click: () => { void commitPref('emaoDefaultAgent', undefined, '默认 Agent'); } } }, '清除默认设置'));
+        h('span', {}, tr('默认 Agent“{0}”当前不可用。', id)),
+        h('button', { class: 'link-button', type: 'button', on: { click: () => { void commitPref('emaoDefaultAgent', undefined, tr('默认 Agent')); } } }, tr('清除默认设置')));
     }
   }
 
@@ -726,7 +728,7 @@ import { createTheme } from './theme.js';
   }
 
   async function runManage(operation, params, messageNode, describe) {
-    showMessage(messageNode, 'info', '正在执行…');
+    showMessage(messageNode, 'info', tr('正在执行…'));
     try {
       const result = await manage(operation, params);
       showMessage(messageNode, 'ok', typeof result.note === 'string' && result.note ? result.note : describe(result));
@@ -744,15 +746,15 @@ import { createTheme } from './theme.js';
 
   function confirmRemove(agent) {
     confirmRun({
-      title: `移除 Agent“${agent.name}”？`,
-      description: '将从本机 agents.json 中移除该 Agent。已有的对话记录不会被删除。',
+      title: tr('移除 Agent“{0}”？', agent.name),
+      description: tr('将从本机 agents.json 中移除该 Agent。已有的对话记录不会被删除。'),
       command: cli('mori', 'agents', 'remove', agent.id),
-      confirmLabel: '移除',
+      confirmLabel: tr('移除'),
       danger: true,
       run: async () => {
-        const result = await runManage('remove', { id: agent.id }, $('agentMessage'), () => `已移除“${agent.id}”。`);
+        const result = await runManage('remove', { id: agent.id }, $('agentMessage'), () => tr('已移除“{0}”。', agent.id));
         if (!result) return;
-        if (prefs.defaultAgent === agent.id) await commitPref('emaoDefaultAgent', undefined, '默认 Agent');
+        if (prefs.defaultAgent === agent.id) await commitPref('emaoDefaultAgent', undefined, tr('默认 Agent'));
         agents.tests.delete(agent.id);
         renderAgents();
       },
@@ -771,26 +773,26 @@ import { createTheme } from './theme.js';
 
   function updateAddPreview() {
     const { id, command, args } = readAddForm();
-    $('addPreview').textContent = cli('mori', 'agents', 'add', id || '<id>', command || '<可执行文件>', ...args);
+    $('addPreview').textContent = cli('mori', 'agents', 'add', id || '<id>', command || tr('<可执行文件>'), ...args);
   }
 
   function requestAdd() {
     const { id, command, args } = readAddForm();
     const message = $('addMessage');
-    if (!ID.test(id)) return showMessage(message, 'error', 'Agent ID 无效：只允许字母、数字、点、下划线和短横线，最长 64 个字符。');
-    if (!command) return showMessage(message, 'error', '请填写可执行文件。');
+    if (!ID.test(id)) return showMessage(message, 'error', tr('Agent ID 无效：只允许字母、数字、点、下划线和短横线，最长 64 个字符。'));
+    if (!command) return showMessage(message, 'error', tr('请填写可执行文件。'));
     const lines = $('addEnv').value.split(/\r?\n/).filter(line => line.trim());
-    if (lines.some(line => !/^[A-Za-z_][A-Za-z_0-9]*=/.test(line))) return showMessage(message, 'error', '环境变量请按 KEY=value 填写。');
+    if (lines.some(line => !/^[A-Za-z_][A-Za-z_0-9]*=/.test(line))) return showMessage(message, 'error', tr('环境变量请按 KEY=value 填写。'));
     const env = Object.fromEntries(lines.map(line => [line.slice(0, line.indexOf('=')), line.slice(line.indexOf('=') + 1)]));
     const name = $('addName').value.trim(), cwd = $('addCwd').value.trim();
     message.hidden = true;
     confirmRun({
-      title: `添加 Agent“${id}”？`,
-      description: `将把“${id}”写入本机 agents.json。启动命令：${formatCommand(command, args)}`,
+      title: tr('添加 Agent“{0}”？', id),
+      description: tr('将把“{0}”写入本机 agents.json。启动命令：{1}', id, formatCommand(command, args)),
       command: cli('mori', 'agents', 'add', id, command, ...args),
-      confirmLabel: '添加',
+      confirmLabel: tr('添加'),
       run: async () => {
-        const result = await runManage('add', { id, command, args, name, cwd, env }, message, () => `已添加“${id}”。`);
+        const result = await runManage('add', { id, command, args, name, cwd, env }, message, () => tr('已添加“{0}”。', id));
         if (!result) return;
         $('addId').value = '';
         $('addCommand').value = '';
@@ -804,6 +806,12 @@ import { createTheme } from './theme.js';
   function installedAgent(id) {
     return agents.list.some(a => a.id.toLowerCase() === id.toLowerCase() || (id === 'claude-acp' && a.id === 'claude-agent-acp'));
   }
+  function registryHint(entry) {
+    if (!entry?.hint) return '';
+    if (entry.hint.startsWith('该条目提供 ')) return tr('该条目提供 {0} 分发，请用 agents add {1} <可执行文件> 手动接入。',
+      entry.distribution.join(tr('、')) || tr('未知'), entry.id);
+    return localError(entry.hint);
+  }
   function registryRow(entry) {
     const installed = installedAgent(entry.id);
     return h('li', { class: 'item' },
@@ -811,15 +819,15 @@ import { createTheme } from './theme.js';
         h('div', { class: 'item-title' },
           h('span', { class: 'item-name' }, entry.name),
           entry.version ? h('span', { class: 'badge' }, entry.version) : null,
-          installed ? h('span', { class: 'badge green' }, '已接入') : null),
+          installed ? h('span', { class: 'badge green' }, tr('已接入')) : null),
         h('div', { class: 'item-sub' },
           h('span', { class: 'mono' }, entry.id),
           entry.package ? h('code', { class: 'command' }, entry.package) : null),
         entry.description ? h('p', { class: 'item-desc' }, entry.description) : null,
         entry.distribution.length ? h('ul', { class: 'chips' }, entry.distribution.map(item => h('li', { class: 'chip' }, item))) : null,
-        !entry.installable && entry.hint ? h('p', { class: 'item-desc' }, entry.hint) : null),
+        !entry.installable && entry.hint ? h('p', { class: 'item-desc' }, registryHint(entry)) : null),
       entry.installable && !installed ? h('div', { class: 'actions item-actions' },
-        h('button', { class: 'button small', type: 'button', disabled: agents.unavailable, on: { click: () => confirmInstall(entry) } }, '安装')) : null);
+        h('button', { class: 'button small', type: 'button', disabled: agents.unavailable, on: { click: () => confirmInstall(entry) } }, tr('安装'))) : null);
   }
 
   function renderRegistry() {
@@ -827,17 +835,17 @@ import { createTheme } from './theme.js';
     const list = $('registryList');
     $('registrySearch').disabled = registry.loading;
     $('registryPages').hidden = true;
-    $('browseAgents').textContent = registry.searched ? '收起市场' : '浏览全部';
+    $('browseAgents').textContent = registry.searched ? tr('收起市场') : tr('浏览全部');
     $('browseAgents').setAttribute('aria-expanded', String(registry.searched));
     $('browseAgents').disabled = registry.loading;
     stateNode.dataset.tone = registry.error ? 'error' : '';
-    if (registry.loading) { stateNode.textContent = '正在查询注册表…'; list.replaceChildren(); return; }
-    if (registry.error) { stateNode.textContent = `查询失败：${registry.error}`; list.replaceChildren(); return; }
-    if (!registry.searched) { stateNode.textContent = '从官方 ACP 注册表查找可接入的 Agent。查询会访问网络。'; list.replaceChildren(); return; }
-    if (!registry.items.length) { stateNode.textContent = '没有匹配的条目。'; list.replaceChildren(); return; }
+    if (registry.loading) { stateNode.textContent = tr('正在查询注册表…'); list.replaceChildren(); return; }
+    if (registry.error) { stateNode.textContent = tr('查询失败：{0}', registry.error); list.replaceChildren(); return; }
+    if (!registry.searched) { stateNode.textContent = tr('从官方 ACP 注册表查找可接入的 Agent。查询会访问网络。'); list.replaceChildren(); return; }
+    if (!registry.items.length) { stateNode.textContent = tr('没有匹配的条目。'); list.replaceChildren(); return; }
     const total = Math.ceil(registry.items.length / PAGE_SIZE);
     const start = registry.page * PAGE_SIZE;
-    stateNode.textContent = `共 ${registry.items.length} 个 Agent`;
+    stateNode.textContent = tr('共 {0} 个 Agent', registry.items.length);
     $('registryPages').hidden = total < 2;
     $('prevAgents').disabled = registry.page === 0;
     $('nextAgents').disabled = registry.page + 1 >= total;
@@ -870,17 +878,17 @@ import { createTheme } from './theme.js';
 
   function confirmInstall(entry, message = $('registryMessage')) {
     confirmRun({
-      title: `安装“${entry.name}”？`,
-      description: '下载固定版本，写入本机 agents.json，然后启动 Agent 测试 ACP 连接。',
+      title: tr('安装“{0}”？', entry.name),
+      description: tr('下载固定版本，写入本机 agents.json，然后启动 Agent 测试 ACP 连接。'),
       command: entry.package || `${entry.id} ${entry.version} · Windows · SHA-256`,
-      note: entry.package ? `包：${entry.package}` : '',
-      confirmLabel: '安装',
+      note: entry.package ? tr('包：{0}', entry.package) : '',
+      confirmLabel: tr('安装'),
       run: async () => {
-        const result = await runManage('install', { id: entry.id, version: entry.version }, message, () => `已安装“${entry.name}”，正在测试连接…`);
+        const result = await runManage('install', { id: entry.id, version: entry.version }, message, () => tr('已安装“{0}”，正在测试连接…', entry.name));
         if (!result) return;
         await testAgent(entry);
         const error = agents.tests.get(entry.id)?.error;
-        showMessage(message, error ? 'error' : 'ok', error || `${entry.name} 已接入，ACP 连接正常。`);
+        showMessage(message, error ? 'error' : 'ok', error || tr('{0} 已接入，ACP 连接正常。', entry.name));
       },
     });
   }
@@ -972,13 +980,13 @@ import { createTheme } from './theme.js';
     const list = available();
     for (const select of [$('primaryAgent'), $('defaultsAgent')]) {
       const options = list.map(agent => h('option', { value: agent.id }, agent.name));
-      const auto = agentId ? `自动 · ${agentLabel(list[0].id)}` : agents.loading ? '正在扫描…' : '暂无已启用的 Agent';
+      const auto = agentId ? tr('自动 · {0}', agentLabel(list[0].id)) : agents.loading ? tr('正在扫描…') : tr('暂无已启用的 Agent');
       select.replaceChildren(h('option', { value: '' }, auto), ...options);
       select.value = agentId === prefs.defaultAgent ? agentId : '';
       select.disabled = !list.length || agents.loading;
       MoriTone.syncSelect(select);
     }
-    setText($('defaultsAgentSub'), agentId ? '切换后用于新对话，已有会话保持原 Agent。' : '请先在 Agent 管理中启用一个 Agent。');
+    setText($('defaultsAgentSub'), agentId ? tr('切换后用于新对话，已有会话保持原 Agent。') : tr('请先在 Agent 管理中启用一个 Agent。'));
 
     const catalog = catalogFor(agentId);
     const fields = catalog ? catalogFields(catalog) : {};
@@ -992,8 +1000,8 @@ import { createTheme } from './theme.js';
       const choices = option ? optionValues(option) : [];
       const value = saved[field.key];
       const index = choices.findIndex(item => item.value === value);
-      const items = [h('option', { value: '' }, '跟随 Agent')];
-      if (value !== undefined && index < 0) items.push(h('option', { value: 'saved' }, `已保存：${String(value)}（当前不可用）`));
+      const items = [h('option', { value: '' }, tr('跟随 Agent'))];
+      if (value !== undefined && index < 0) items.push(h('option', { value: 'saved' }, tr('已保存：{0}（当前不可用）', String(value))));
       choices.forEach((item, position) => items.push(h('option', { value: String(position) }, item.label)));
       node.replaceChildren(...items);
       node.value = value === undefined ? '' : index < 0 ? 'saved' : String(index);
@@ -1001,21 +1009,21 @@ import { createTheme } from './theme.js';
       MoriTone.syncSelect(node);
       values[field.key] = choices;
       if (catalog && value !== undefined && index < 0) stale = true;
-      setText($(field.sub), !agentId ? '请先选择 Agent。' : !catalog ? '尚未获取模型列表。' : !option ? '该 Agent 没有提供这项配置。'
-        : typeof option.description === 'string' && option.description ? option.description : field.hint);
-      summary.push(`${field.label}：${value === undefined ? '跟随 Agent' : index < 0 ? String(value) : choices[index].label}`);
+      setText($(field.sub), !agentId ? tr('请先选择 Agent。') : !catalog ? tr('尚未获取模型列表。') : !option ? tr('该 Agent 没有提供这项配置。')
+        : typeof option.description === 'string' && option.description ? option.description : tr(field.hint));
+      summary.push(`${tr(field.label)}${tr('：')}${value === undefined ? tr('跟随 Agent') : index < 0 ? String(value) : choices[index].label}`);
     }
     renderedAgent = agentId;
     renderedValues = values;
     $('defaultsNotice').hidden = !(agentId && !catalog);
     $('defaultsWarning').hidden = !stale;
     $('defaultsReset').disabled = !agentId || !Object.keys(saved).length;
-    setText($('defaultsSummary'), agentId ? `${agentLabel(agentId)} · ${summary.join(' · ')}` : '选择 Agent 后可以设置默认值。');
+    setText($('defaultsSummary'), agentId ? `${agentLabel(agentId)} · ${summary.join(' · ')}` : tr('选择 Agent 后可以设置默认值。'));
   }
 
   function wireDefaults() {
     for (const id of ['primaryAgent', 'defaultsAgent']) $(id).addEventListener('change', event => {
-      void commitPref('emaoDefaultAgent', event.target.value || undefined, '默认 Agent');
+      void commitPref('emaoDefaultAgent', event.target.value || undefined, tr('默认 Agent'));
     });
     for (const field of FIELDS) {
       $(field.select).addEventListener('change', event => {
@@ -1024,12 +1032,12 @@ import { createTheme } from './theme.js';
         const picked = raw === '' ? undefined : renderedValues[field.key]?.[Number(raw)]?.value;
         // A stale render or an unchanged stale value never rewrites storage.
         if (!agentId || agentId !== renderedAgent || raw === 'saved' || (raw !== '' && picked === undefined)) return renderDefaults();
-        void commitDefaults(agentId, { [field.key]: picked }, `${agentLabel(agentId)}的${field.label}`);
+        void commitDefaults(agentId, { [field.key]: picked }, tr('{0}的{1}', agentLabel(agentId), tr(field.label)));
       });
     }
     $('defaultsReset').addEventListener('click', () => {
       const agentId = resolveDefaultsAgent();
-      if (agentId) void commitDefaults(agentId, { model: undefined, thought_level: undefined, mode: undefined }, `${agentLabel(agentId)}的默认值`);
+      if (agentId) void commitDefaults(agentId, { model: undefined, thought_level: undefined, mode: undefined }, tr('{0}的默认值', agentLabel(agentId)));
     });
   }
 
@@ -1040,8 +1048,8 @@ import { createTheme } from './theme.js';
     preview.style.setProperty('--preview-font', `${prefs.fontSize ?? 14}px`);
     preview.dataset.density = prefs.density;
     $('previewTool').open = prefs.toolDisplay === 'expanded';
-    const font = prefs.fontSize === null ? '字号未设置（预览使用 14px）' : `字号 ${prefs.fontSize}px`;
-    setText($('previewCaption'), `${font} · ${prefs.density === 'compact' ? '紧凑' : '标准'}密度 · 工具步骤${TOOL_DISPLAY_TEXT[prefs.toolDisplay]}`);
+    const font = prefs.fontSize === null ? tr('字号未设置（预览使用 14px）') : tr('字号 {0}px', prefs.fontSize);
+    setText($('previewCaption'), tr('{0} · {1}密度 · 工具步骤{2}', font, prefs.density === 'compact' ? tr('紧凑') : tr('标准'), tr(TOOL_DISPLAY_TEXT[prefs.toolDisplay])));
   }
 
   function renderPrefs() {
@@ -1061,21 +1069,21 @@ import { createTheme } from './theme.js';
 
   function wirePrefs() {
     theme.bindControls($('themeSegments'), error => {
-      if (error) toast(`保存失败：${error.message}`, 'error');
-      else toast('已保存：主题');
+      if (error) toast(tr('保存失败：{0}', error.message), 'error');
+      else toast(tr('已保存：主题'));
     });
     for (const input of document.querySelectorAll('input[name="emaoFontSize"]')) {
       input.addEventListener('change', () => {
-        if (input.checked) void commitPref('emaoFontSize', input.value === 'default' ? undefined : Number(input.value), '对话字号');
+        if (input.checked) void commitPref('emaoFontSize', input.value === 'default' ? undefined : Number(input.value), tr('对话字号'));
       });
     }
     for (const input of document.querySelectorAll('input[name="emaoDensity"]')) {
-      input.addEventListener('change', () => { if (input.checked) void commitPref('emaoDensity', input.value, '对话密度'); });
+      input.addEventListener('change', () => { if (input.checked) void commitPref('emaoDensity', input.value, tr('对话密度')); });
     }
     for (const input of document.querySelectorAll('input[name="emaoToolDisplay"]')) {
-      input.addEventListener('change', () => { if (input.checked) void commitPref('emaoToolDisplay', input.value, '工具步骤显示'); });
+      input.addEventListener('change', () => { if (input.checked) void commitPref('emaoToolDisplay', input.value, tr('工具步骤显示')); });
     }
-    $('sharePage').addEventListener('change', () => { void commitPref('emaoSharePage', $('sharePage').checked, '网页分享'); });
+    $('sharePage').addEventListener('change', () => { void commitPref('emaoSharePage', $('sharePage').checked, tr('网页分享')); });
   }
 
   // --- sections --------------------------------------------------------------
@@ -1146,7 +1154,7 @@ import { createTheme } from './theme.js';
             label === section ? null : h('span', { class: 'secondary' }, section)));
         }
       }
-      results.replaceChildren(...(matches.length ? matches : [h('p', { class: 'hint' }, '没有匹配的设置') ]));
+      results.replaceChildren(...(matches.length ? matches : [h('p', { class: 'hint' }, tr('没有匹配的设置')) ]));
       results.scrollTop = 0;
     }
     $('searchSettings').onclick = open;
@@ -1171,8 +1179,8 @@ import { createTheme } from './theme.js';
     $('copyMcp').addEventListener('click', async () => {
       try {
         await navigator.clipboard.writeText($('mcpConfig').textContent);
-        toast('已复制 MCP 配置');
-      } catch { toast('无法写入剪贴板，请选中配置手动复制。', 'error'); }
+        toast(tr('已复制 MCP 配置'));
+      } catch { toast(tr('无法写入剪贴板，请选中配置手动复制。'), 'error'); }
     });
     const tablist = $('tablist');
     const syncOrientation = () => {
@@ -1201,7 +1209,19 @@ import { createTheme } from './theme.js';
     });
   }
 
-  function boot() {
+  async function boot() {
+    await localizePage(api, () => {
+      theme.render();
+      featuresKey = '';
+      if (status) renderStatus(status);
+      renderAgents();
+      renderRegistry();
+      renderDefaults();
+      renderPreview();
+      renderMcp();
+      updateAddPreview();
+      document.querySelectorAll('select').forEach(MoriTone.bindSelect);
+    }, message => toast(message, 'error'));
     collectElements();
     document.querySelectorAll('select').forEach(MoriTone.bindSelect);
     wireTabs();
@@ -1217,8 +1237,8 @@ import { createTheme } from './theme.js';
     renderDiagnostics();
     if (!hasApi) {
       agents.loading = false;
-      agents.error = '此页面需要在 Mori 扩展内打开。';
-      renderStatus({ connected: false, lastError: '此页面需要在 Mori 扩展内打开。' });
+      agents.error = tr('此页面需要在 Mori 扩展内打开。');
+      renderStatus({ connected: false, lastError: tr('此页面需要在 Mori 扩展内打开。') });
       renderAgents();
       reveal();
       return;

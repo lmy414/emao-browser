@@ -1,5 +1,5 @@
 import { run as legacy, cdp, mouseClick, pressKey, setSignal, setPaused, isPaused } from './legacy.js';
-import { createTabGroups, groupedActions, createOverlayController, createSettingsStore, settingsChanged, createTaskTabs, taskActions, installWorkspaceTabs, warmupPreferences } from './extension-tools.js';
+import { tr, watchLanguage, createTabGroups, groupedActions, createOverlayController, createSettingsStore, settingsChanged, createTaskTabs, taskActions, installWorkspaceTabs, warmupPreferences } from './extension-tools.js';
 
 const epoch = crypto.randomUUID(), revisions = new Map(), contexts = new Map(), running = new Map();
 const adapter = 'chromium', browserName = navigator.userAgent.includes('Edg/') ? 'Edge' : 'Chrome';
@@ -22,33 +22,33 @@ async function state() {
 function actionTitle() {
   const detail = actionError || lastError;
   if (detail) return `Mori：${Array.from(detail).slice(0, 160).join('')}`;
-  if (isPaused()) return 'Mori — 网页操作已暂停';
-  return 'Mori — 打开 Agent 侧栏';
+  if (isPaused()) return tr('Mori — 网页操作已暂停');
+  return tr('Mori — 打开 Agent 侧栏');
 }
 function badge() {
   const online = socket?.readyState === 1;
-  chrome.action.setBadgeText({ text: isPaused() ? '停' : online && !actionError ? '' : '!' });
+  chrome.action.setBadgeText({ text: isPaused() ? tr('停') : online && !actionError ? '' : '!' });
   chrome.action.setBadgeBackgroundColor({ color: isPaused() ? '#6e7781' : actionError || !online ? '#cf222e' : '#6e7781' });
   chrome.action.setTitle({ title: actionTitle() });
 }
 function reportError(message) {
-  actionError = String(message || '操作失败');
+  actionError = String(message || tr('操作失败'));
   clearTimeout(actionErrorTimer);
   actionErrorTimer = setTimeout(() => { actionError = ''; badge(); }, 8000);
   console.warn('Mori：' + actionError);
   badge();
 }
 function syncMenus(value = isPaused()) {
-  chrome.contextMenus.update(menuIds.pause, { title: value ? '恢复此浏览器的网页操作' : '暂停此浏览器的网页操作' }, () => void chrome.runtime.lastError);
+  chrome.contextMenus.update(menuIds.pause, { title: value ? tr('恢复此浏览器的网页操作') : tr('暂停此浏览器的网页操作') }, () => void chrome.runtime.lastError);
 }
 function createMenus() {
   chrome.contextMenus.removeAll(() => {
     void chrome.runtime.lastError;
     const items = [
-      { id: menuIds.settings, title: '设置', contexts: ['action'] },
+      { id: menuIds.settings, title: tr('设置'), contexts: ['action'] },
       { id: 'emao-sep', type: 'separator', contexts: ['action'] },
-      { id: menuIds.pause, title: isPaused() ? '恢复此浏览器的网页操作' : '暂停此浏览器的网页操作', contexts: ['action'] },
-      { id: menuIds.reconnect, title: '重新连接', contexts: ['action'] },
+      { id: menuIds.pause, title: isPaused() ? tr('恢复此浏览器的网页操作') : tr('暂停此浏览器的网页操作'), contexts: ['action'] },
+      { id: menuIds.reconnect, title: tr('重新连接'), contexts: ['action'] },
     ];
     for (const item of items) chrome.contextMenus.create(item, () => void chrome.runtime.lastError);
     chrome.storage.local.get({ paused: false }).then(({ paused }) => syncMenus(paused), () => {});
@@ -56,21 +56,21 @@ function createMenus() {
 }
 function openAgentSidebar(tab) {
   try {
-    if (!chrome.sidePanel?.open) throw Error('当前浏览器不支持原生侧栏，请更新到新版 Chrome 或 Edge。');
-    if (!Number.isInteger(tab?.windowId)) throw Error('无法确定当前浏览器窗口。');
+    if (!chrome.sidePanel?.open) throw Error(tr('当前浏览器不支持原生侧栏，请更新到新版 Chrome 或 Edge。'));
+    if (!Number.isInteger(tab?.windowId)) throw Error(tr('无法确定当前浏览器窗口。'));
     actionError = '';
     const opening = chrome.sidePanel.open({ windowId: tab.windowId });
-    if (opening?.catch) opening.catch(error => reportError(`无法打开 Agent 侧栏：${error.message}`));
+    if (opening?.catch) opening.catch(error => reportError(tr('无法打开 Agent 侧栏：{0}', error.message)));
     badge();
-  } catch (error) { reportError(`无法打开 Agent 侧栏：${error.message}`); }
+  } catch (error) { reportError(tr('无法打开 Agent 侧栏：{0}', error.message)); }
 }
 async function openOptions() {
   try { await chrome.runtime.openOptionsPage(); actionError = ''; badge(); }
-  catch (error) { reportError(`无法打开设置：${error.message}`); }
+  catch (error) { reportError(tr('无法打开设置：{0}', error.message)); }
 }
 async function togglePaused() {
   try { await setPaused(!isPaused()); syncMenus(); badge(); }
-  catch (error) { reportError(`切换暂停失败：${error.message}`); }
+  catch (error) { reportError(tr('切换暂停失败：{0}', error.message)); }
 }
 function reconnect() { socket?.close(); setTimeout(connect, 100); }
 function reconnectFromMenu() {
@@ -97,8 +97,8 @@ async function connect() {
     await chrome.storage.local.set({ browserId });
     let endpoint;
     try { const r = await chrome.runtime.sendNativeMessage('com.emaostudio.browser', { action: 'endpoint' }); if (!r.ok) throw Error(r.error); endpoint = r; }
-    catch (e) { if (!stored.endpoint) throw Error(`本地连接未安装：${e.message}。请运行 scripts/install-native.ps1。`); endpoint = stored.endpoint; }
-    if (!Number.isInteger(endpoint.port) || !/^[a-f0-9]{64}$/.test(endpoint.token)) throw Error('无效连接配置');
+    catch (e) { if (!stored.endpoint) throw Error(tr('本地连接未安装：{0}。请运行 scripts/install-native.ps1。', e.message)); endpoint = stored.endpoint; }
+    if (!Number.isInteger(endpoint.port) || !/^[a-f0-9]{64}$/.test(endpoint.token)) throw Error(tr('无效连接配置'));
     const ws = new WebSocket(`ws://127.0.0.1:${endpoint.port}/ws/browser?token=${endpoint.token}`); socket = ws;
     const timeout = setTimeout(() => { if (ws.readyState === 0) ws.close(); }, 8000);
     ws.onopen = async () => { clearTimeout(timeout); connecting = false; lastError = ''; badge(); ws.send(JSON.stringify({ type: 'hello', browserId, name: browserName, state: await state(), capabilities,
@@ -115,7 +115,7 @@ async function connect() {
       }); queue = task;
     };
     ws.onclose = () => { clearTimeout(timeout); connecting = false; if (socket === ws) socket = undefined; for (const c of running.values()) c.abort(); badge(); setTimeout(connect, 1500); };
-    ws.onerror = () => { lastError = '浏览器服务连接中断'; };
+    ws.onerror = () => { lastError = tr('浏览器服务连接中断'); };
   } catch (e) { connecting = false; socket = undefined; lastError = e.message; badge(); setTimeout(connect, 3000); }
 }
 chrome.alarms.create('emao-browser-keepalive', { periodInMinutes: 0.5 });
@@ -126,8 +126,7 @@ chrome.storage.onChanged.addListener(async (changes, area) => {
   const prefs = await warmupPreferences(chrome.storage.local);
   if (socket?.readyState === 1) socket.send(JSON.stringify({ type: 'preheat', ...prefs }));
 });
-chrome.runtime.onStartup.addListener(createMenus);
-chrome.runtime.onInstalled.addListener(createMenus);
+void watchLanguage(chrome, () => { createMenus(); badge(); });
 chrome.action.onClicked.addListener(openAgentSidebar);
 chrome.contextMenus.onClicked.addListener(info => {
   if (info.menuItemId === menuIds.settings) void openOptions();
@@ -139,9 +138,9 @@ chrome.storage.local.get({ paused: false }).then(({ paused }) => syncMenus(pause
 async function sidebarIdentity(m) {
   const stored = await chrome.storage.local.get('browserId');
   const id = browserId || stored.browserId;
-  if (!id) return { error: '浏览器标识尚未就绪，请稍后重试。' };
-  if (m.tabId !== undefined && !Number.isInteger(m.tabId)) return { error: 'TAB_NOT_FOUND：无法确认侧栏所在的标签页。' };
-  if (Number.isInteger(m.tabId) && !await chrome.tabs.get(m.tabId).catch(() => null)) return { error: 'TAB_NOT_FOUND：无法确认侧栏所在的标签页。' };
+  if (!id) return { error: tr('浏览器标识尚未就绪，请稍后重试。') };
+  if (m.tabId !== undefined && !Number.isInteger(m.tabId)) return { error: tr('TAB_NOT_FOUND：无法确认侧栏所在的标签页。') };
+  if (Number.isInteger(m.tabId) && !await chrome.tabs.get(m.tabId).catch(() => null)) return { error: tr('TAB_NOT_FOUND：无法确认侧栏所在的标签页。') };
   return { browserId: id };
 }
 chrome.runtime.onMessage.addListener((m, sender, reply) => {

@@ -62,12 +62,22 @@ const extensionTools = { ...browserBundle, entryPoints: [path.join(shared, 'exte
 await build({ ...extensionTools, format: 'esm', outfile: path.join(chromium, 'extension-tools.js') });
 const geckoTools = (await build({ ...extensionTools, format: 'iife', globalName: 'EmaoExtensionTools', write: false })).outputFiles[0].contents;
 
-const variants = {
-  firefox: { title: manifest.name, description: manifest.description },
-  camoufox: { title: `${manifest.name} — Camoufox`, description: 'Mori 是 AI 浏览器工作区与自动化桥梁。在侧栏连接本地 ACP Agent，或让外部 Agent 通过 MCP 操作指定 Camoufox 身份下的网页。' },
-};
-for (const [target, { title, description }] of Object.entries(variants)) {
+async function writeLocales(output, en, zh) {
+  for (const [locale, description, title] of [['en', en, 'Mori — Open agent sidebar'], ['zh_CN', zh, 'Mori — 打开 Agent 侧栏']]) {
+    const dir = path.join(output, '_locales', locale);
+    await fs.mkdir(dir, { recursive: true });
+    const messages = { description: { message: description }, openSidebar: { message: title } };
+    await fs.writeFile(path.join(dir, 'messages.json'), JSON.stringify(messages, null, 2) + '\n');
+  }
+}
+await writeLocales(chromium, 'Chat with local ACP agents in the sidebar or let external agents control your signed-in tabs via MCP.',
+  'Mori 是 AI 浏览器工作区与自动化桥梁。在侧栏连接本地 ACP Agent，或让外部 Agent 通过 MCP 操作已登录的标签页。');
+for (const target of ['firefox', 'camoufox']) {
+  const title = target === 'firefox' ? manifest.name : `${manifest.name} — Camoufox`;
   const output = path.join(ROOT, 'adapters', target, 'extension');
+  const scope = target === 'firefox' ? 'Firefox container' : 'Camoufox identity';
+  await writeLocales(output, `Chat with local ACP agents in the sidebar or let external agents control tabs in a chosen ${scope} via MCP.`,
+    `Mori 是 AI 浏览器工作区与自动化桥梁。在侧栏连接本地 ACP Agent，或让外部 Agent 通过 MCP 操作指定 ${target === 'firefox' ? 'Firefox 容器中' : 'Camoufox 身份下'}的网页。`);
   await fs.mkdir(path.join(output, 'vendor'), { recursive: true });
   for (const file of ['background.js', 'browser-tools.js', 'icon.svg']) {
     await fs.copyFile(path.join(gecko, file), path.join(output, file));
@@ -76,8 +86,7 @@ for (const [target, { title, description }] of Object.entries(variants)) {
     'vendor/accessibility.js', 'vendor/dom-accessibility-api-LICENSE.md', ...licenses.map(name => `vendor/${name}-LICENSE.txt`)]) {
     await fs.copyFile(path.join(chromium, file), path.join(output, file));
   }
-  const targetManifest = { ...manifest, version: metadata.version, name: title, description,
-    browser_action: { ...manifest.browser_action, default_title: title } };
+  const targetManifest = { ...manifest, version: metadata.version, name: title };
   await fs.writeFile(path.join(output, 'manifest.json'), JSON.stringify(targetManifest, null, 2) + '\n');
   await fs.writeFile(path.join(output, 'target.js'), `const EMAO_GECKO_TARGET = ${JSON.stringify(target)};\n`);
   await fs.writeFile(path.join(output, 'extension-tools.js'), geckoTools);

@@ -1,3 +1,4 @@
+import { tr } from './i18n.js';
 export function enabledAgents(agents, disabledIds) {
   const disabled = new Set(Array.isArray(disabledIds) ? disabledIds : []);
   return agents.filter(agent => !disabled.has(agent.id));
@@ -21,7 +22,7 @@ export function categoryOf(option) {
 
 export function choices(option) {
   if (!option) return [];
-  if (option.type === 'boolean') return [{ value: true, name: '开启' }, { value: false, name: '关闭' }];
+  if (option.type === 'boolean') return [{ value: true, name: tr('开启') }, { value: false, name: tr('关闭|toggle') }];
   if (!Array.isArray(option.options)) return [];
   const seen = new Set();
   return option.options.flatMap(group => Array.isArray(group?.options)

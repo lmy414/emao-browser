@@ -1,9 +1,11 @@
+import { tr, watchLanguage } from './injected-i18n.js';
 import { finder } from '@medv/finder';
 import { computeAccessibleName, getRole } from 'dom-accessibility-api';
 
 // The isolated-world port lives exactly as long as its owning sidebar.
 if (!globalThis.emaoPickerInstalled) {
   globalThis.emaoPickerInstalled = true;
+  void watchLanguage(globalThis.browser ?? chrome);
   (globalThis.browser ?? chrome).runtime.onConnect.addListener(port => {
     if (port.name !== 'emao-picker') return;
     const controller = new AbortController();
@@ -27,7 +29,7 @@ if (!globalThis.emaoPickerInstalled) {
       if (!el) return box.remove();
       const r = el.getBoundingClientRect();
       Object.assign(box.style, { left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px` });
-      label.textContent = `${getRole(el) || el.localName}  ·  Shift 多选  ·  Esc 退出`;
+      label.textContent = tr('{0}  ·  Shift 多选  ·  Esc 退出', getRole(el) || el.localName);
       label.style.top = `${r.top > 40 ? r.top - 37 : Math.max(6, Math.min(r.bottom + 6, innerHeight - 37))}px`;
       if (!box.isConnected) document.documentElement.append(box);
       label.style.left = `${Math.max(6, Math.min(r.left, innerWidth - label.offsetWidth - 6))}px`;

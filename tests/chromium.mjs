@@ -39,7 +39,7 @@ try{
  const browserSession=await context.browser().newBrowserCDPSession();
   await browserSession.send('Extensions.loadUnpacked',{path:extension});
   const worker=context.serviceWorkers()[0]||await context.waitForEvent('serviceworker',{timeout:20000});
-  await worker.evaluate(endpoint=>chrome.storage.local.set({endpoint}),{port:endpoint.port,token:endpoint.token});
+  await worker.evaluate(endpoint=>chrome.storage.local.set({endpoint,emaoLanguage:'zh-CN'}),{port:endpoint.port,token:endpoint.token});
  const browserId=await until(async()=>worker.evaluate(()=>chrome.storage.local.get('browserId')).then(async s=>{const list=await requestAt(endpoint,{action:'browsers'});return list.browsers.some(b=>b.id===s.browserId)?s.browserId:null;}));
   const call=a=>requestAt(endpoint,{browserId,...a});
   const status=await call({action:'status'});

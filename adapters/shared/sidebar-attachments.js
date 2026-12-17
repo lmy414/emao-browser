@@ -1,3 +1,4 @@
+import { tr } from './i18n.js';
 // User attachments for the sidebar composer: images, text/code files, pasted images
 // and an explicit screenshot of the visible page. Everything stays in this page;
 // only ACP content blocks leave it when the host calls blocks().
@@ -71,14 +72,14 @@ function extensionOf(name) {
 }
 
 function withExtension(name, extension) {
-  const base = String(name ?? '').replace(/\.(?:png|jpe?g|webp|gif)$/i, '') || '附件';
+  const base = String(name ?? '').replace(/\.(?:png|jpe?g|webp|gif)$/i, '') || tr('附件');
   const room = Math.max(1, NAME_CHARS - extension.length - 1);
   const characters = Array.from(base);
   const stem = characters.length > room ? `${characters.slice(0, room - 1).join('')}…` : base;
   return `${stem}.${extension}`;
 }
 
-function cleanName(value, fallback = '附件') {
+function cleanName(value, fallback = tr('附件')) {
   const text = basename(String(value ?? ''))
     .replace(CONTROL_OR_BIDI, ' ')
     .replace(/\s+/g, ' ')
@@ -169,13 +170,13 @@ function jpegSize(data) {
 
 function validateImage(info, name, bytes) {
   if (!info || !info.width || !info.height) {
-    throw new Error(`图片「${name}」格式不受支持或已损坏，只支持 PNG、JPEG、WebP、GIF。`);
+    throw new Error(tr('图片「{0}」格式不受支持或已损坏，只支持 PNG、JPEG、WebP、GIF。', name));
   }
   if (info.width > MAX_IMAGE_SIDE || info.height > MAX_IMAGE_SIDE
     || info.width * info.height > MAX_IMAGE_PIXELS) {
-    throw new Error(`图片「${name}」尺寸 ${info.width}×${info.height} 超出限制（最大 ${MAX_IMAGE_SIDE} 像素边长、${MAX_IMAGE_PIXELS / 10000} 万像素）。`);
+    throw new Error(tr('图片「{0}」尺寸 {1}×{2} 超出限制（最大 {3} 像素边长、{4} 万像素）。', name, info.width, info.height, MAX_IMAGE_SIDE, MAX_IMAGE_PIXELS / 10000));
   }
-  if (!bytes?.length) throw new Error(`图片「${name}」为空。`);
+  if (!bytes?.length) throw new Error(tr('图片「{0}」为空。', name));
 }
 
 function base64ToBytes(value) {
@@ -195,7 +196,7 @@ function bytesToBase64(bytes) {
 
 function dataUrlBytes(value) {
   const match = /^data:([^;,]+);base64,([\s\S]+)$/i.exec(String(value ?? '').trim());
-  if (!match) throw Error('浏览器返回的截图数据无效。');
+  if (!match) throw Error(tr('浏览器返回的截图数据无效。'));
   return base64ToBytes(match[2]);
 }
 
@@ -245,7 +246,7 @@ function decodeText(bytes) {
   try {
     return new TextDecoder('utf-8', { fatal: true }).decode(bytes).replace(/^\uFEFF/, '');
   } catch {
-    throw Error('不是有效的 UTF-8 文本。');
+    throw Error(tr('不是有效的 UTF-8 文本。'));
   }
 }
 
@@ -268,7 +269,7 @@ function looksBinary(text) {
  *   count: () => number, setDisabled: (value: boolean) => void }}
  */
 export function createAttachments({ button, container, input, onChange, onError }) {
-  if (!button || !container) throw Error('附件控件缺少按钮或容器。');
+  if (!button || !container) throw Error(tr('附件控件缺少按钮或容器。'));
 
   const items = [];
   const body = document.body;
@@ -303,7 +304,7 @@ export function createAttachments({ button, container, input, onChange, onError 
   const totalBytes = () => items.reduce((total, item) => total + item.bytes, 0);
 
   function report(error) {
-    const value = error instanceof Error ? error : Error(String(error ?? '未知错误'));
+    const value = error instanceof Error ? error : Error(String(error ?? tr('未知错误')));
     try { onError?.(value); } catch { /* The host owns error rendering. */ }
   }
 
@@ -322,17 +323,18 @@ export function createAttachments({ button, container, input, onChange, onError 
   function ensureRoom(bytes, name) {
     const remaining = MAX_TOTAL_BYTES - totalBytes();
     if (bytes > remaining) {
-      const prefix = name ? `「${name}」为 ${formatBytes(bytes)}，` : '';
-      throw Error(`${prefix}附件合计不能超过 4 MiB（还可添加 ${formatBytes(Math.max(0, remaining))}）。`);
+      const prefix = name ? tr('「{0}」为 {1}，', name, formatBytes(bytes)) : '';
+      throw Error(tr('{0}附件合计不能超过 4 MiB（还可添加 {1}）。', prefix, formatBytes(Math.max(0, remaining))));
     }
   }
 
   function itemMeta(item) {
     if (item.kind === 'image') {
-      const label = item.source === 'screenshot' ? '网页截图' : '图片';
+      const label = item.source === 'screenshot' ? tr('网页截图') : tr('图片');
       return `${label} · ${item.width}×${item.height} · ${formatBytes(item.bytes)}`;
     }
-    return `${item.code ? '代码' : '文本'} · ${item.lines} 行 · ${formatBytes(item.bytes)}`;
+    const lines = item.lines === 1 ? tr('1 行') : tr('{0} 行', item.lines);
+    return [item.code ? tr('代码') : tr('文本'), lines, formatBytes(item.bytes)].join(' · ');
   }
 
   function revoke(item) {
@@ -355,11 +357,11 @@ export function createAttachments({ button, container, input, onChange, onError 
   }
 
   function makeTextItem(bytes, { name, source }) {
-    if (!bytes.length) throw Error(`文件「${name}」为空。`);
+    if (!bytes.length) throw Error(tr('文件「{0}」为空。', name));
     ensureRoom(bytes.length, name);
     let text;
-    try { text = decodeText(bytes); } catch (error) { throw Error(`文本文件「${name}」${error.message}`); }
-    if (looksBinary(text)) throw Error(`「${name}」看起来不是文本文件。`);
+    try { text = decodeText(bytes); } catch (error) { throw Error(tr('文本文件「{0}」{1}', name, error.message)); }
+    if (looksBinary(text)) throw Error(tr('「{0}」看起来不是文本文件。', name));
     const extension = extensionOf(name);
     return {
       id: ++nextId, kind: 'text', source, name, bytes: bytes.length, text,
@@ -371,25 +373,25 @@ export function createAttachments({ button, container, input, onChange, onError 
     try {
       return new Uint8Array(await file.arrayBuffer());
     } catch {
-      throw Error(`无法读取「${name}」。`);
+      throw Error(tr('无法读取「{0}」。', name));
     }
   }
 
   async function prepareFile(file) {
-    const name = cleanName(file.name, '未命名文件');
-    if (!file.size) throw Error(`文件「${name}」为空。`);
+    const name = cleanName(file.name, tr('未命名文件'));
+    if (!file.size) throw Error(tr('文件「{0}」为空。', name));
     const remaining = MAX_TOTAL_BYTES - totalBytes();
     if (file.size > remaining) {
-      throw Error(`「${name}」为 ${formatBytes(file.size)}，附件合计不能超过 4 MiB（还可添加 ${formatBytes(Math.max(0, remaining))}）。`);
+      throw Error(tr('「{0}」为 {1}，附件合计不能超过 4 MiB（还可添加 {2}）。', name, formatBytes(file.size), formatBytes(Math.max(0, remaining))));
     }
     const bytes = await readBytes(file, name);
     const image = imageInfo(bytes);
     if (image) return makeImageItem(bytes, { name, source: 'file' });
     if (imageCandidate(file)) {
-      throw Error(`图片「${name}」格式不受支持或已损坏，只支持 PNG、JPEG、WebP、GIF。`);
+      throw Error(tr('图片「{0}」格式不受支持或已损坏，只支持 PNG、JPEG、WebP、GIF。', name));
     }
     if (!textCandidate(file)) {
-      throw Error(`「${name}」不是支持的图片或文本/代码文件。`);
+      throw Error(tr('「{0}」不是支持的图片或文本/代码文件。', name));
     }
     return makeTextItem(bytes, { name, source: 'file' });
   }
@@ -414,14 +416,14 @@ export function createAttachments({ button, container, input, onChange, onError 
       render();
       notify();
     }
-    if (errors.length) report(Error(errors.length === 1 ? errors[0] : `${errors[0]}（另有 ${errors.length - 1} 个文件未添加）`));
+    if (errors.length) report(Error(errors.length === 1 ? errors[0] : tr('{0}（另有 {1} 个文件未添加）', errors[0], errors.length - 1)));
   }
 
   function pasteName(file) {
     const raw = cleanName(file?.name, '');
     const generic = !raw || /^image(\.(png|jpe?g|webp|gif))?$/i.test(raw);
     if (!generic) return raw;
-    return `粘贴的图片 ${++pasteCounter}`;
+    return tr('粘贴的图片 {0}', ++pasteCounter);
   }
 
   async function addPasted(files, token = generation) {
@@ -431,14 +433,14 @@ export function createAttachments({ button, container, input, onChange, onError 
     for (const file of files) {
       if (token !== generation) return;
       try {
-        if (!file.size) throw Error('粘贴的图片为空。');
+        if (!file.size) throw Error(tr('粘贴的图片为空。'));
         const remaining = MAX_TOTAL_BYTES - totalBytes();
         if (file.size > remaining) {
-          throw Error(`粘贴的图片为 ${formatBytes(file.size)}，附件合计不能超过 4 MiB（还可添加 ${formatBytes(Math.max(0, remaining))}）。`);
+          throw Error(tr('粘贴的图片为 {0}，附件合计不能超过 4 MiB（还可添加 {1}）。', formatBytes(file.size), formatBytes(Math.max(0, remaining))));
         }
-        const bytes = await readBytes(file, '粘贴的图片');
+        const bytes = await readBytes(file, tr('粘贴的图片'));
         const info = imageInfo(bytes);
-        if (!info) throw Error('粘贴的内容不是支持的图片。');
+        if (!info) throw Error(tr('粘贴的内容不是支持的图片。'));
         const name = withExtension(pasteName(file), IMAGE_TYPES[info.type].extension);
         const item = makeImageItem(bytes, { name, source: 'paste' });
         if (token !== generation) { revoke(item); return; }
@@ -453,7 +455,7 @@ export function createAttachments({ button, container, input, onChange, onError 
       render();
       notify();
     }
-    if (errors.length) report(Error(errors.length === 1 ? errors[0] : `${errors[0]}（另有 ${errors.length - 1} 张图片未添加）`));
+    if (errors.length) report(Error(errors.length === 1 ? errors[0] : tr('{0}（另有 {1} 张图片未添加）', errors[0], errors.length - 1)));
   }
 
   function onPaste(event) {
@@ -476,15 +478,15 @@ export function createAttachments({ button, container, input, onChange, onError 
     if (capturing || token !== generation) return;
     const api = globalThis.browser ?? globalThis.chrome;
     const tabs = api?.tabs;
-    if (!tabs?.query) return report(Error('当前浏览器不支持截取网页。'));
+    if (!tabs?.query) return report(Error(tr('当前浏览器不支持截取网页。')));
     capturing = true;
     pendingCapture = true;
     render();
     try {
       let [tab] = await tabs.query({ active: true, currentWindow: true });
       if (!tab) [tab] = await tabs.query({ active: true, lastFocusedWindow: true });
-      if (!tab) throw Error('找不到当前标签页。');
-      if (!isHttpPage(tab.url || tab.pendingUrl)) throw Error('只能截取普通 HTTP(S) 网页。');
+      if (!tab) throw Error(tr('找不到当前标签页。'));
+      if (!isHttpPage(tab.url || tab.pendingUrl)) throw Error(tr('只能截取普通 HTTP(S) 网页。'));
       let dataUrl;
       let visible = false;
       if (typeof tabs.captureVisibleTab === 'function') {
@@ -498,25 +500,25 @@ export function createAttachments({ button, container, input, onChange, onError 
       } else if (typeof tabs.captureTab === 'function') {
         dataUrl = await tabs.captureTab(tab.id, { format: 'jpeg', quality: 90 });
       } else {
-        throw Error('当前浏览器不支持截取网页。');
+        throw Error(tr('当前浏览器不支持截取网页。'));
       }
       if (token !== generation) return;
       if (visible) {
         const [active] = await tabs.query({ active: true, currentWindow: true }).catch(() => []);
-        if (active && active.id !== tab.id) throw Error('页面已切换，请重新截取。');
+        if (active && active.id !== tab.id) throw Error(tr('页面已切换，请重新截取。'));
       }
       if (typeof tabs.get === 'function') {
         const current = await tabs.get(tab.id).catch(() => null);
         if (current?.url) {
-          if (!isHttpPage(current.url)) throw Error('页面已离开普通 HTTP(S) 网页，无法截取。');
-          if (!samePage(tab.url || tab.pendingUrl, current.url)) throw Error('页面在截取时发生了变化，请重试。');
+          if (!isHttpPage(current.url)) throw Error(tr('页面已离开普通 HTTP(S) 网页，无法截取。'));
+          if (!samePage(tab.url || tab.pendingUrl, current.url)) throw Error(tr('页面在截取时发生了变化，请重试。'));
         }
       }
       const bytes = dataUrlBytes(dataUrl);
       const info = imageInfo(bytes);
-      if (!info) throw Error('浏览器返回了不支持的截图格式。');
+      if (!info) throw Error(tr('浏览器返回了不支持的截图格式。'));
       const title = compactTitle(tab.title);
-      const name = withExtension(`网页截图 · ${clampText(title || hostOf(tab.url) || '当前网页', 72)}`, IMAGE_TYPES[info.type].extension);
+      const name = withExtension(tr('网页截图 · {0}', clampText(title || hostOf(tab.url) || tr('当前网页'), 72)), IMAGE_TYPES[info.type].extension);
       ensureRoom(bytes.length, name);
       const item = makeImageItem(bytes, { name, source: 'screenshot' });
       if (token !== generation) { revoke(item); return; }
@@ -530,12 +532,12 @@ export function createAttachments({ button, container, input, onChange, onError 
         render();
         const message = error?.message ?? String(error);
         report(Error(/permission|权限|host/i.test(message)
-          ? `无法截取当前网页：${message}`
+          ? tr('无法截取当前网页：{0}', message)
           : /not supported|unsupported|not implemented|not available|cannot capture/i.test(message)
-            ? '当前浏览器不支持截取当前网页。'
+            ? tr('当前浏览器不支持截取当前网页。')
             : /[\u4e00-\u9fff]/.test(message)
               ? message
-              : `截取网页失败：${message}`));
+              : tr('截取网页失败：{0}', message)));
       }
     } finally {
       capturing = false;
@@ -566,9 +568,9 @@ export function createAttachments({ button, container, input, onChange, onError 
       body.append(dialog);
     }
     previewId = item.id;
-    dialog.setAttribute('aria-label', `预览 ${item.name}`);
+    dialog.setAttribute('aria-label', tr('预览 {0}', item.name));
     const close = h('button', {
-      class: 'icon-button small', type: 'button', 'aria-label': '关闭预览',
+      class: 'icon-button small', type: 'button', 'aria-label': tr('关闭预览'),
       on: { click: () => dialog.close() },
     }, icon('close'));
     const head = h('div', { class: 'attach-dialog-head' },
@@ -577,11 +579,11 @@ export function createAttachments({ button, container, input, onChange, onError 
       ? h('img', { class: 'attach-dialog-image', src: item.url, alt: item.name })
       : h('pre', { class: `attach-dialog-text${item.code ? ' code' : ''}`, tabindex: '0' },
         item.text.length > PREVIEW_CHARS
-          ? `${item.text.slice(0, PREVIEW_CHARS)}\n\n…（预览已截断，发送时包含完整内容）`
+          ? tr('{0}\n\n…（预览已截断，发送时包含完整内容）', item.text.slice(0, PREVIEW_CHARS))
           : item.text);
     if (item.kind === 'image') {
       content.addEventListener('error', () => {
-        content.replaceWith(h('p', { class: 'attach-dialog-fallback' }, '图片无法预览，发送时仍会包含这张图片。'));
+        content.replaceWith(h('p', { class: 'attach-dialog-fallback' }, tr('图片无法预览，发送时仍会包含这张图片。')));
       }, { once: true });
     }
     dialog.replaceChildren(head, content);
@@ -590,7 +592,7 @@ export function createAttachments({ button, container, input, onChange, onError 
 
   function itemRow(item) {
     const thumb = h('button', {
-      class: 'attach-thumb', type: 'button', 'aria-label': `预览 ${item.name}`, title: '预览',
+      class: 'attach-thumb', type: 'button', 'aria-label': tr('预览 {0}', item.name), title: tr('预览'),
       on: { click: () => showPreview(item) },
     }, item.kind === 'image'
       ? h('img', { src: item.url, alt: '', loading: 'lazy', decoding: 'async' })
@@ -603,13 +605,13 @@ export function createAttachments({ button, container, input, onChange, onError 
       }, { once: true });
     }
     const open = h('button', {
-      class: 'attach-open', type: 'button', 'aria-label': `预览 ${item.name}`,
+      class: 'attach-open', type: 'button', 'aria-label': tr('预览 {0}', item.name),
       on: { click: () => showPreview(item) },
     }, h('span', { class: 'attach-name', title: item.name }, item.name));
     const main = h('div', { class: 'attach-main' }, open, h('span', { class: 'attach-meta' }, itemMeta(item)));
     const removeButton = h('button', {
       class: 'attach-remove', type: 'button', disabled,
-      'aria-label': `移除 ${item.name}`, title: '移除',
+      'aria-label': tr('移除 {0}', item.name), title: tr('移除'),
       on: { click: () => remove(item) },
     }, icon('close'));
     return h('li', { class: 'attach-item', dataset: { kind: item.kind, source: item.source } },
@@ -623,10 +625,10 @@ export function createAttachments({ button, container, input, onChange, onError 
       return;
     }
     container.hidden = false;
-    const list = h('ul', { class: 'attach-list', 'aria-label': '已添加的附件' });
+    const list = h('ul', { class: 'attach-list', 'aria-label': tr('已添加的附件') });
     if (pendingCapture) {
       list.append(h('li', { class: 'attach-pending', role: 'status' },
-        icon('image'), h('span', {}, '正在截取当前网页…')));
+        icon('image'), h('span', {}, tr('正在截取当前网页…'))));
     }
     for (const item of items) list.append(itemRow(item));
     container.replaceChildren(list);
@@ -667,14 +669,14 @@ export function createAttachments({ button, container, input, onChange, onError 
           fileInput.click();
         },
       },
-    }, icon('page'), h('span', { class: 'attach-menu-label' }, '选择图片或文本文件'));
+    }, icon('page'), h('span', { class: 'attach-menu-label' }, tr('选择图片或文本文件')));
     const shot = h('button', {
       class: 'attach-menu-item', type: 'button', role: 'menuitem',
       on: { click: () => { closeMenu(true); schedule(capture); } },
-    }, icon('image'), h('span', { class: 'attach-menu-label' }, '截取当前网页'));
+    }, icon('image'), h('span', { class: 'attach-menu-label' }, tr('截取当前网页')));
     menu = h('div', {
-      class: 'attach-menu', id: menuId, role: 'menu', 'aria-label': '添加附件',
-    }, choose, shot, h('p', { class: 'attach-menu-hint' }, '也可以粘贴图片。附件合计不超过 4 MiB。'));
+      class: 'attach-menu', id: menuId, role: 'menu', 'aria-label': tr('添加附件'),
+    }, choose, shot, h('p', { class: 'attach-menu-hint' }, tr('也可以粘贴图片。附件合计不超过 4 MiB。')));
     body.append(menu);
     button.setAttribute('aria-expanded', 'true');
     positionMenu();
@@ -722,14 +724,15 @@ export function createAttachments({ button, container, input, onChange, onError 
   render();
 
   return {
+    render,
     async blocks(capabilities) {
       // A file read or screenshot may still be finishing when the user submits.
       await addTask;
       if (!items.length) return [];
       const images = items.filter(item => item.kind === 'image');
       if (images.length && !imageSupported(capabilities)) {
-        const names = images.slice(0, 3).map(item => `「${item.name}」`).join('、');
-        throw Error(`当前 Agent 不支持图片附件，请先移除${names}${images.length > 3 ? ' 等' : ''}。`);
+        const names = images.slice(0, 3).map(item => tr('「{0}」', item.name)).join(tr('、'));
+        throw Error(tr('当前 Agent 不支持图片附件，请先移除{0}{1}。', names, images.length > 3 ? tr(' 等') : ''));
       }
       return items.map(item => item.kind === 'image'
         ? {
@@ -738,7 +741,7 @@ export function createAttachments({ button, container, input, onChange, onError 
         }
         : {
           type: 'text',
-          text: `用户附加的文件：${item.name}\n\n${item.text}`,
+          text: tr('用户附加的文件：{0}\n\n{1}', item.name, item.text),
           _meta: { name: item.name },
         });
     },

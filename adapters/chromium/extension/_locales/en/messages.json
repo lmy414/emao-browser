@@ -1,0 +1,8 @@
+{
+  "description": {
+    "message": "Chat with local ACP agents in the sidebar or let external agents control your signed-in tabs via MCP."
+  },
+  "openSidebar": {
+    "message": "Mori — Open agent sidebar"
+  }
+}

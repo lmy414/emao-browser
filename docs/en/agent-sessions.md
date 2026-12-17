@@ -17,7 +17,7 @@ For a checkout at `C:/Tools/mori` and an agent named `opencode`, the client star
 node C:/Tools/mori/bin/emao-browser.mjs acp opencode
 ```
 
-You can also start a conversation through the proxy and open it from **会话** in the sidebar. For sessions started independently, discovery and recovery depend on the agent’s session capabilities and writer lock. Run `node C:/Tools/mori/bin/emao-browser.mjs sessions opencode` from the project directory to query that agent.
+You can also start a conversation through the proxy and open it from **Chat history** in the sidebar. For sessions started independently, discovery and recovery depend on the agent’s session capabilities and writer lock. Run `node C:/Tools/mori/bin/emao-browser.mjs sessions opencode` from the project directory to query that agent.
 
 Two clients attached to the same session share one active agent instance. Prompts run in order. Either client can answer a permission request if it supports interactive approvals. The first valid answer settles the request. Closing the sidebar drops unsent drafts and queued text. A running turn continues until it finishes or you stop it.
 
@@ -25,9 +25,9 @@ Two clients attached to the same session share one active agent instance. Prompt
 
 The sidebar remembers shared HTTP and HTTPS pages, sources of references and task pages marked for retention. Reopening a conversation matches URLs within the current regular window and container. Mori prefers the original tab, reuses other matches and opens missing pages. It tries to restore focus and any saved scroll position. The browser and website determine sign-in state, form values and current content.
 
-Click the page count next to the conversation title to open **关联网页**. Choose **恢复全部** to reopen missing tabs or **在新窗口打开网页** in History to open them in a new window. Opening a historical reference scrolls to and highlights the source when it still matches.
+Click the page count next to the conversation title to open **Linked pages**. Choose **Restore all** to reopen missing tabs or **Open pages in a new window** in History to open them in a new window. Opening a historical reference scrolls to and highlights the source when it still matches.
 
-Closing a tab leaves its link intact. Choose **取消关联** to remove the link and its saved references. To stop including a page in future prompts while keeping the link, remove it from the composer.
+Closing a tab leaves its link intact. Choose **Unlink** to remove the link and its saved references. To stop including a page in future prompts while keeping the link, remove it from the composer.
 
 ## Storage and removal
 
@@ -37,7 +37,7 @@ Closing a tab leaves its link intact. Choose **取消关联** to remove the link
 | `history-*.json` in the state directory | Visible question and answer text, including excerpts in replies. Tool payloads, attachments and shared page bodies are excluded from this disk cache |
 | Extension `storage.local` | Workspace URLs, titles, up to 24 recent references and location details per workspace |
 
-The default state directory is `~/.emaostudio/browser`. Cached text is available for preview while the agent is offline. Resuming after the agent exits requires session loading or resume support. Once the task finishes, **从本地删除** clears the text cache and workspace association and marks the index entry as removed. The agent manages its own history separately.
+The default state directory is `~/.emaostudio/browser`. Cached text is available for preview while the agent is offline. Resuming after the agent exits requires session loading or resume support. Once the task finishes, **Delete locally** clears the text cache and workspace association and marks the index entry as removed. The agent manages its own history separately.
 
 ## Sessions, tasks and pages
 

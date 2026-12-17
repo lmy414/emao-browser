@@ -1,3 +1,4 @@
+import { tr } from './i18n.js';
 // Transcript model: turns ACP session updates into a compact, de-duplicated message list.
 // Tool calls become grouped steps, and an Mori call hidden inside an execute tool is
 // read as its own action, target, result, duration and files.
@@ -185,7 +186,7 @@ export function createTranscript({ list, scroller, empty, latest, outgoing, onPe
       }
     } catch { done = false; }
     if (!done) done = legacyCopy(value);
-    feedback(button, done ? '已复制' : '复制失败');
+    feedback(button, done ? tr('已复制') : tr('复制失败'));
   }
 
   function lineNode(iconName, text) {
@@ -194,9 +195,9 @@ export function createTranscript({ list, scroller, empty, latest, outgoing, onPe
 
   function imageNode(media) {
     if (/^https?:/i.test(media.src)) {
-      return h('a', { href: media.src, target: '_blank', rel: 'noopener noreferrer' }, '查看远程图片');
+      return h('a', { href: media.src, target: '_blank', rel: 'noopener noreferrer' }, tr('查看远程图片'));
     }
-    return h('img', { class: 'tx-image', src: media.src, alt: media.alt ?? '图片', loading: 'lazy' });
+    return h('img', { class: 'tx-image', src: media.src, alt: media.alt ?? tr('图片'), loading: 'lazy' });
   }
 
   function readMedia(block) {
@@ -218,14 +219,14 @@ export function createTranscript({ list, scroller, empty, latest, outgoing, onPe
       : h('span', { class: 'tx-file-name', title: file.path }, label);
     const local = file.path && !/^https?:\/\//i.test(file.path);
     return h('div', { class: 'tx-file' }, icon(file.image ? 'image' : 'page'), link,
-      local ? actionButton('copy', '复制路径', button => copyText(file.path, button), 'tx-action-icon') : null);
+      local ? actionButton('copy', tr('复制路径'), button => copyText(file.path, button), 'tx-action-icon') : null);
   }
 
   function diffNode(entry) {
     const oldLines = String(entry.oldText ?? '').split('\n').length;
     const newLines = String(entry.newText ?? '').split('\n').length;
     return h('div', { class: 'tx-diff' },
-      lineNode('edit', `${entry.path ?? ''}（原 ${oldLines} 行 → 新 ${newLines} 行）`),
+      lineNode('edit', tr('{0}（原 {1} 行 → 新 {2} 行）', entry.path ?? '', oldLines, newLines)),
       h('pre', { class: 'tx-code' }, h('code', {}, clamp(entry.newText ?? '', 1200))));
   }
 
@@ -237,16 +238,16 @@ export function createTranscript({ list, scroller, empty, latest, outgoing, onPe
       h('summary', { class: 'tx-more-head' }, icon('down', 'tx-chevron'),
         h('span', { class: 'tx-more-label' }, label),
         h('span', { class: 'tx-more-preview' }, preview),
-        h('span', { class: 'tx-more-count' }, `${full.length} 字`)),
+        h('span', { class: 'tx-more-count' }, tr('{0} 字', full.length))),
       h('pre', { class: 'tx-code' }, code));
     if (full.length > OUTPUT_PAGE) {
       let shown = OUTPUT_PAGE;
-      const more = actionButton('down', '继续查看', () => {
+      const more = actionButton('down', tr('继续查看'), () => {
         code.append(full.slice(shown, shown + OUTPUT_PAGE));
         shown += OUTPUT_PAGE;
         if (shown >= full.length) more.remove();
       });
-      details.append(more, actionButton('copy', '复制完整内容', button => copyText(full, button)));
+      details.append(more, actionButton('copy', tr('复制完整内容'), button => copyText(full, button)));
     }
     details.addEventListener('toggle', () => { ui[key] = details.open; });
     return details;
@@ -255,11 +256,11 @@ export function createTranscript({ list, scroller, empty, latest, outgoing, onPe
   function outputNode(text, ui) {
     const full = String(text ?? '');
     if (full.length <= INLINE_OUTPUT) return h('pre', { class: 'tx-code' }, h('code', {}, full));
-    return moreNode('输出', clamp(firstLine(full), 80), full, ui, 'output');
+    return moreNode(tr('输出'), clamp(firstLine(full), 80), full, ui, 'output');
   }
 
   function typeLabel(type) {
-    return ATTACHMENT_TYPES[type.toLowerCase()] ?? type;
+    return tr(ATTACHMENT_TYPES[type.toLowerCase()]) ?? type;
   }
 
   // Attachments are summarised, never inlined: the user only needs to know what was sent.
@@ -267,12 +268,12 @@ export function createTranscript({ list, scroller, empty, latest, outgoing, onPe
     const listed = item.attachments ?? [];
     if (listed.length) {
       const parts = listed.slice(0, 3).map(entry => (entry.type ? `${entry.name}（${typeLabel(entry.type)}）` : entry.name));
-      if (listed.length > 3) parts.push(`等 ${listed.length} 项`);
-      return `附带 ${listed.length} 项：${parts.join('、')}`;
+      if (listed.length > 3) parts.push(tr('等 {0} 项', listed.length));
+      return tr('附带 {0} 项：{1}', listed.length, parts.join(tr('、')));
     }
     const counted = item.attachmentBlocks ?? 0;
     if (!counted) return '';
-    return item.kind === 'user' ? `附带 ${counted} 项网页内容` : `包含 ${counted} 项附件`;
+    return item.kind === 'user' ? tr('附带 {0} 项网页内容', counted) : tr('包含 {0} 项附件', counted);
   }
 
   function readAttachments(block) {
@@ -285,7 +286,7 @@ export function createTranscript({ list, scroller, empty, latest, outgoing, onPe
       const type = typeof entry.type === 'string' ? entry.type.trim() : '';
       const url = typeof entry.url === 'string' ? entry.url.trim() : '';
       if (!name && !type && !url) continue;
-      found.push({ name: name || '附件', type, url });
+      found.push({ name: name || tr('附件'), type, url });
     }
     return found.length ? found : null;
   }
@@ -340,9 +341,9 @@ export function createTranscript({ list, scroller, empty, latest, outgoing, onPe
     item.attachNode.hidden = !summary;
     item.attachNode.textContent = summary;
     const nodes = [];
-    if (item.text) nodes.push(actionButton('copy', '复制', button => copyText(item.text, button)));
+    if (item.text) nodes.push(actionButton('copy', tr('复制'), button => copyText(item.text, button)));
     if (typeof onEdit === 'function' && item.text && !item.pending) {
-      nodes.push(actionButton('edit', '编辑', () => { onEdit(item.text); }));
+      nodes.push(actionButton('edit', tr('编辑'), () => { onEdit(item.text); }));
     }
     item.actionsNode.replaceChildren(...nodes);
   }
@@ -366,10 +367,10 @@ export function createTranscript({ list, scroller, empty, latest, outgoing, onPe
     item.attachNode.hidden = !summary;
     item.attachNode.textContent = summary;
     if (!item.text || item.actionsNode.childElementCount) return;
-    const nodes = [actionButton('copy', '复制', button => copyText(item.text, button))];
+    const nodes = [actionButton('copy', tr('复制'), button => copyText(item.text, button))];
     if (typeof onRetry === 'function') {
       const question = questionFor(item);
-      if (question) nodes.push(actionButton('refresh', '重新生成', () => { onRetry(question); }));
+      if (question) nodes.push(actionButton('refresh', tr('重新生成'), () => { onRetry(question); }));
     }
     item.actionsNode.replaceChildren(...nodes);
   }
@@ -384,7 +385,7 @@ export function createTranscript({ list, scroller, empty, latest, outgoing, onPe
       item.host.append(item.details);
     }
     const lastLine = item.text.trim().split('\n').pop() ?? '';
-    item.label.textContent = lastLine ? `思考：${clamp(lastLine, 40)}` : '思考中';
+    item.label.textContent = lastLine ? tr('思考：{0}', clamp(lastLine, 40)) : tr('思考中');
     renderMarkdown(item.body, item.text);
   }
 
@@ -441,33 +442,33 @@ export function createTranscript({ list, scroller, empty, latest, outgoing, onPe
 
   function stepText(step) {
     const view = step.view;
-    if (!view) return clamp(step.title || step.name || '工具调用', 48);
+    if (!view) return clamp(step.title || step.name || tr('工具调用'), 48);
     return clamp(view.target ? `${view.label} ${view.target}` : view.label, 48);
   }
 
   function brief(tools) {
     const counts = new Map();
     for (const step of tools) {
-      const label = step.view?.label || '工具调用';
+      const label = step.view?.label || tr('工具调用');
       counts.set(label, (counts.get(label) ?? 0) + 1);
     }
     return [...counts.entries()]
       .sort((a, b) => b[1] - a[1])
       .slice(0, 3)
-      .map(([label, count]) => `${label} ${count} 次`)
+      .map(([label, count]) => tr('{0} {1} 次', label, count))
       .join(' · ');
   }
 
   function groupTitle(state, tools) {
-    if (!tools.length) return '思考';
-    if (state === 'waiting') return `等待确认 · ${stepText(tools.find(step => step.awaiting))}`;
-    if (state === 'failed') return `${tools.length} 步中有失败 · ${stepText(tools.find(step => step.status === 'failed'))}`;
+    if (!tools.length) return tr('思考');
+    if (state === 'waiting') return tr('等待确认 · {0}', stepText(tools.find(step => step.awaiting)));
+    if (state === 'failed') return tr('{0} 步中有失败 · {1}', tools.length, stepText(tools.find(step => step.status === 'failed')));
     if (state === 'running') {
       const current = tools.find(step => step.status === 'in_progress' || step.status === 'pending');
-      return `执行中 · 第 ${tools.indexOf(current) + 1} 步 · ${stepText(current)}`;
+      return tr('执行中 · 第 {0} 步 · {1}', tools.indexOf(current) + 1, stepText(current));
     }
-    if (tools.length === 1) return `已完成 · ${stepText(tools[0])}`;
-    return `已完成 ${tools.length} 步 · ${brief(tools)}`;
+    if (tools.length === 1) return tr('已完成 · {0}', stepText(tools[0]));
+    return tr('已完成 {0} 步 · {1}', tools.length, brief(tools));
   }
 
   function patchGroup(group) {
@@ -496,8 +497,8 @@ export function createTranscript({ list, scroller, empty, latest, outgoing, onPe
     const failed = item.status === 'failed';
     const action = call?.action ?? null;
     const label = call
-      ? `${actionLabel(action)}${call.more ? ` 等 ${call.more + 1} 个动作` : ''}`
-      : clamp(item.title || item.name || '工具调用', 60);
+      ? `${actionLabel(action)}${call.more ? tr(' 等 {0} 个动作', call.more + 1) : ''}`
+      : clamp(item.title || item.name || tr('工具调用'), 60);
     return {
       call,
       result,
@@ -534,13 +535,13 @@ export function createTranscript({ list, scroller, empty, latest, outgoing, onPe
     for (const entry of item.content ?? []) {
       if (!entry || typeof entry !== 'object') continue;
       if (entry.type === 'diff') { nodes.push(diffNode(entry)); continue; }
-      if (entry.type === 'terminal') { nodes.push(lineNode('terminal', `终端输出 ${entry.terminalId ?? ''}`)); continue; }
-      if (entry.type === 'session') { nodes.push(lineNode('link', `关联会话 ${entry.sessionId ?? ''}`)); continue; }
+      if (entry.type === 'terminal') { nodes.push(lineNode('terminal', tr('终端输出 {0}', entry.terminalId ?? ''))); continue; }
+      if (entry.type === 'session') { nodes.push(lineNode('link', tr('关联会话 {0}', entry.sessionId ?? ''))); continue; }
       if (entry.type !== 'content') continue;
       const block = entry.content;
       if (block?.type === 'image') {
         const media = readMedia(block);
-        nodes.push(media ? imageNode(media) : lineNode('image', '图片输出'));
+        nodes.push(media ? imageNode(media) : lineNode('image', tr('图片输出')));
         continue;
       }
       if (block?.type === 'resource_link') {
@@ -556,15 +557,15 @@ export function createTranscript({ list, scroller, empty, latest, outgoing, onPe
     const raw = view.result.data ? safeJson(view.result.data) : view.result.text;
     const output = content && raw && !content.includes(raw) ? (raw.includes(content) ? raw : `${content}\n\n${raw}`) : (content || raw);
     if (output && output !== view.summary.text) nodes.push(outputNode(output, item.ui));
-    if (view.paramsText) nodes.push(moreNode('参数', view.paramsPreview, view.paramsText, item.ui, 'params'));
-    if (view.call?.fromSource) nodes.push(moreNode('原始调用', item.title, safeJson(item.rawInput), item.ui, 'input'));
+    if (view.paramsText) nodes.push(moreNode(tr('参数'), view.paramsPreview, view.paramsText, item.ui, 'params'));
+    if (view.call?.fromSource) nodes.push(moreNode(tr('原始调用'), item.title, safeJson(item.rawInput), item.ui, 'input'));
     if (item.rawOutput != null && typeof item.rawOutput !== 'string' && item.rawOutput !== view.result.data) {
-      nodes.push(moreNode('原始结果', '', safeJson(item.rawOutput), item.ui, 'raw'));
+      nodes.push(moreNode(tr('原始结果'), '', safeJson(item.rawOutput), item.ui, 'raw'));
     }
     for (const location of item.locations ?? []) {
       nodes.push(lineNode('page', `${location.path ?? ''}${location.line ? `:${location.line}` : ''}`));
     }
-    if (!nodes.length) nodes.push(h('div', { class: 'tx-empty' }, '暂无输出'));
+    if (!nodes.length) nodes.push(h('div', { class: 'tx-empty' }, tr('暂无输出')));
     item.bodyNode.replaceChildren(...nodes);
   }
 
@@ -577,7 +578,7 @@ export function createTranscript({ list, scroller, empty, latest, outgoing, onPe
     item.labelNode.textContent = view.label;
     item.targetNode.textContent = view.target;
     item.labelNode.title = [view.label, view.target].filter(Boolean).join(' · ');
-    item.statusNode.textContent = item.awaiting ? '等待确认' : (STATUS_TEXT[item.status] ?? '');
+    item.statusNode.textContent = item.awaiting ? tr('等待确认') : (tr(STATUS_TEXT[item.status] ?? ''));
     item.timeNode.textContent = view.duration === null ? '' : formatDuration(view.duration);
     renderStepBody(item, view);
     patchGroup(item.group);
@@ -591,7 +592,7 @@ export function createTranscript({ list, scroller, empty, latest, outgoing, onPe
         h('span', { class: 'tx-plan-mark', 'aria-hidden': 'true' }, PLAN_MARK[entry.status] ?? '○'),
         h('span', {}, entry.content ?? '')));
     }
-    item.body.replaceChildren(h('div', { class: 'tx-plan-title' }, icon('tasks'), '执行计划'), entries);
+    item.body.replaceChildren(h('div', { class: 'tx-plan-title' }, icon('tasks'), tr('执行计划')), entries);
   }
 
   function patchNotice(item) {
@@ -758,7 +759,7 @@ export function createTranscript({ list, scroller, empty, latest, outgoing, onPe
     createItem({
       kind: 'notice',
       severity: update.severity ?? 'info',
-      title: update.title ?? '提示',
+      title: update.title ?? tr('提示'),
       description: update.description ?? '',
     });
   }
@@ -767,7 +768,7 @@ export function createTranscript({ list, scroller, empty, latest, outgoing, onPe
     closeStream();
     const labels = { completed: '上下文已压缩', failed: '上下文压缩失败', cancelled: '上下文压缩已取消' };
     if (update.status === 'in_progress') return;
-    createItem({ kind: 'compaction', text: labels[update.status] ?? '上下文已更新', tone: update.status === 'failed' ? 'error' : 'info' });
+    createItem({ kind: 'compaction', text: tr(labels[update.status] ?? '上下文已更新'), tone: update.status === 'failed' ? 'error' : 'info' });
   }
 
   // --- permissions ---------------------------------------------------------
@@ -788,9 +789,9 @@ export function createTranscript({ list, scroller, empty, latest, outgoing, onPe
     }
     const call = parseCall(toolCall.rawInput, { name: toolCall.name, title: toolCall.title });
     const target = call ? pickTarget(call, null) : '';
-    const title = call
+    const title = () => call
       ? `${actionLabel(call.action)}${target ? ` · ${target}` : ''}`
-      : (toolCall.title || toolCall.name || '工具调用');
+      : (toolCall.title || toolCall.name || tr('工具调用'));
     const options = h('div', { class: 'tx-permission-options' });
     entry.buttons = [];
     for (const option of request.options ?? []) {
@@ -805,15 +806,24 @@ export function createTranscript({ list, scroller, empty, latest, outgoing, onPe
     entry.optionsNode = options;
     entry.resultNode = h('div', { class: 'tx-permission-result', hidden: true });
     const nodes = [
-      h('div', { class: 'tx-permission-head' }, icon('hand'), h('strong', {}, '需要确认'),
-        h('span', { class: 'tx-permission-tool' }, title)),
+      h('div', { class: 'tx-permission-head' }, icon('hand'), h('strong', {}, tr('需要确认')),
+        h('span', { class: 'tx-permission-tool' }, title())),
       options,
       entry.resultNode,
     ];
     if (toolCall.rawInput !== undefined && toolCall.rawInput !== null) {
-      nodes.splice(1, 0, moreNode('查看参数', call ? describeParams(call.params) : '', safeJson(toolCall.rawInput), {}, 'params'));
+      nodes.splice(1, 0, moreNode(tr('查看参数'), call ? describeParams(call.params) : '', safeJson(toolCall.rawInput), {}, 'params'));
     }
-    entry.node = h('div', { class: 'tx-item tx-permission', role: 'group', 'aria-label': '需要确认的操作' }, nodes);
+    entry.node = h('div', { class: 'tx-item tx-permission', role: 'group', 'aria-label': tr('需要确认的操作') }, nodes);
+    entry.refreshLanguage = () => {
+      entry.node.setAttribute('aria-label', tr('需要确认的操作'));
+      entry.node.querySelector('.tx-permission-head strong').textContent = tr('需要确认');
+      entry.node.querySelector('.tx-permission-tool').textContent = title();
+      const label = entry.node.querySelector('.tx-more-label');
+      if (label) label.textContent = tr('查看参数');
+      if (entry.resolved) entry.resultNode.textContent = entry.choice
+        ? tr('已答复：{0}', entry.choice.name ?? entry.choice.optionId) : tr('已在其他入口处理');
+    };
     const anchor = anchorNode(entry.offset);
     if (anchor) anchor.after(entry.node);
     else list.append(entry.node);
@@ -831,7 +841,7 @@ export function createTranscript({ list, scroller, empty, latest, outgoing, onPe
       entry.busy = false;
       entry.choice = null;
       for (const button of entry.buttons) button.disabled = false;
-      note(`答复失败：${error.message}`, 'error');
+      note(tr('答复失败：{0}', error.message), 'error');
     });
   }
 
@@ -843,7 +853,7 @@ export function createTranscript({ list, scroller, empty, latest, outgoing, onPe
     entry.choice = picked; // Keep the answer so a later replay can show the same outcome.
     entry.optionsNode.hidden = true;
     entry.resultNode.hidden = false;
-    entry.resultNode.textContent = picked ? `已答复：${picked.name ?? picked.optionId}` : (fallback ?? '已在其他入口处理');
+    entry.resultNode.textContent = picked ? tr('已答复：{0}', picked.name ?? picked.optionId) : (fallback ?? tr('已在其他入口处理'));
     entry.node.classList.add('is-resolved');
     if (entry.toolCallId && awaiting.get(entry.toolCallId) === requestId) {
       awaiting.delete(entry.toolCallId);
@@ -948,7 +958,7 @@ export function createTranscript({ list, scroller, empty, latest, outgoing, onPe
       },
       fail(message, retry) {
         row.append(h('div', { class: 'tx-failed', role: 'status' }, h('span', {}, message),
-          actionButton('refresh', '重试', () => retry(row)), actionButton('copy', '复制', b => copyText(text, b))));
+          actionButton('refresh', tr('重试'), () => retry(row)), actionButton('copy', tr('复制'), b => copyText(text, b))));
         list.append(row);
         outgoing.hidden = true;
         keepBottom();
@@ -996,7 +1006,7 @@ export function createTranscript({ list, scroller, empty, latest, outgoing, onPe
     for (const item of items) {
       if (item.kind !== 'user' && item.kind !== 'agent') continue;
       const text = String(item.text ?? '').trim();
-      if (text) parts.push(`${item.kind === 'user' ? '用户' : '助手'}：${text}`);
+      if (text) parts.push(`${item.kind === 'user' ? tr('用户') : tr('助手')}${tr('：')}${text}`);
     }
     return parts.join('\n\n');
   }
@@ -1013,5 +1023,12 @@ export function createTranscript({ list, scroller, empty, latest, outgoing, onPe
     clear, applyHistory, applyBuffered, applyLive, prepareUser, confirmPending, seal, note,
     addPermission, resolvePermission, setPermissions, snapshotPermissions, restorePermissions,
     hasContent, syncEmpty, contextText, refreshTools,
+    refreshLanguage() {
+      for (const item of items) {
+        if (item.kind === 'agent') item.actionsNode.replaceChildren();
+        patch(item);
+      }
+      for (const entry of permissions.values()) entry.refreshLanguage();
+    },
   };
 }

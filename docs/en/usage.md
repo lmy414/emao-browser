@@ -27,11 +27,11 @@ Example tool call:
 
 ## Shared Agent Conversations
 
-Sign in with your agent first. Open **设置 → Agent 管理** to scan for supported commands on your PATH and review configured agents. Choose **重新扫描** after installing a new command. If Mori finds the Codex, Claude Code or Pi CLI without its ACP adapter, click **接入并启用**. You can also search **Agent 市场** or browse four entries at a time. Confirming an installation downloads the adapter and tests the ACP handshake. Model authentication is a separate step.
+Sign in with your agent first. Open **Settings → Agents** to scan for supported commands on your PATH and review configured agents. Choose **Scan again** after installing a new command. If Mori finds the Codex, Claude Code or Pi CLI without its ACP adapter, click **Connect and enable**. You can also search **Agent marketplace** or browse four entries at a time. Confirming an installation downloads the adapter and tests the ACP handshake. Model authentication is a separate step.
 
-Enable the agents you want in the sidebar. Choose a default for new conversations under **Agent 管理** or **模型和默认值**. Both pages show the same setting. Existing conversations keep their agent and model settings. Disabling the default selects the first enabled agent. Disabling all agents turns off preconnection for this browser.
+Enable the agents you want in the sidebar. Choose a default for new conversations under **Agents** or **Models & defaults**. Both pages show the same setting. Existing conversations keep their agent and model settings. Disabling the default selects the first enabled agent. Disabling all agents turns off preconnection for this browser.
 
-Click the agent name at the bottom of the sidebar and choose **选择文件夹** to pick a working directory in Windows. Cancel to keep the current folder or click **恢复默认目录** to restore the agent's default. When you send a message, Mori displays it immediately with progress underneath. You can draft the next message while Mori reads the page and connects. If the connection fails, click **重试** under the message.
+Click the agent name at the bottom of the sidebar and choose **Choose folder** to pick a working directory in Windows. Cancel to keep the current folder or click **Reset directory** to restore the agent's default. When you send a message, Mori displays it immediately with progress underneath. You can draft the next message while Mori reads the page and connects. If the connection fails, click **Retry** under the message.
 
 You can also use the CLI from the repository root.
 
@@ -54,11 +54,11 @@ When the extension connects, Mori tries to start the default agent and negotiate
 
 Choose the model, reasoning effort and mode below the composer. The first explicit connection loads available choices. Mori hides drafts until the first prompt, though the agent may record them earlier. Changes to the model keep the conversation and can reset the effort level. Switching agents or directories creates a new conversation with an optional copy of the previous questions and answers. Search, rename, pin and archive conversations in History. These labels are local to Mori.
 
-Search **会话** by title, URL, agent or working directory. Opening a conversation reuses matching tabs in the same window and container and opens missing pages. Click the page count to locate a reference or choose **取消关联** to unlink a page. See [Sessions and Workspaces](agent-sessions.md) for local history, removal and tab recovery.
+Search **Chat history** by title, URL, agent or working directory. Opening a conversation reuses matching tabs in the same window and container and opens missing pages. Click the page count to locate a reference or choose **Unlink** to unlink a page. See [Sessions and Workspaces](agent-sessions.md) for local history, removal and tab recovery.
 
 ### References and approvals
 
-With the sidebar open and sharing enabled, highlight a passage to quote it. Disable automatic quotes under **对话与外观**. Click **选元素** to pick a component. Hold Shift for multiple selections and press Esc to exit. Preview or remove references before sending. Each message accepts up to 12 references.
+With the sidebar open and sharing enabled, highlight a passage to quote it. Disable automatic quotes under **Chat & appearance**. Click **Pick** to pick a component. Hold Shift for multiple selections and press Esc to exit. Preview or remove references before sending. Each message accepts up to 12 references.
 
 An element reference includes text, role, position and a selector. Agents with image support can receive a crop of the visible element. Mori skips the crop for sensitive selections. A tab switch, scroll or resize during capture can also prevent a crop.
 

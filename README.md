@@ -74,7 +74,7 @@ The broker binds strictly to `127.0.0.1`, authenticates every local HTTP and Web
 
 ### 2. Install and Build
 
-These steps use the source checkout. If you already have `mori-host-0.4.0.tgz`, [install the host package](docs/en/installation.md#use-the-host-package) to skip the build.
+These steps use the source checkout. If you already have `mori-host-0.5.0.tgz`, [install the host package](docs/en/installation.md#use-the-host-package) to skip the build.
 
 ```powershell
 git clone https://github.com/lmy414/mori.git
@@ -107,7 +107,9 @@ Check connected browsers:
 node bin/emao-browser.mjs status
 ```
 
-For sidebar chat, choose an agent under **设置 → Agent 管理**. To control the browser from an external client, open **设置 → 工具与审批 · MCP → MCP 连接器**. Choose your client's format, merge the configuration into its existing settings, and reconnect.
+In Mori 0.5.0, choose **English**, **简体中文** or **Browser default** the first time you open the sidebar. You can switch later in **Settings → Chat & appearance → Language**.
+
+For sidebar chat, choose an agent under **Settings → Agents**. To control the browser from an external client, open **Settings → Tools & MCP → MCP connector**. Choose your client's format, merge the configuration into its existing settings, and reconnect.
 
 For manual setup, replace `<path-to-mori>` with the absolute path to your checkout in this `mcpServers` example.
 

@@ -1,3 +1,4 @@
+import { tr, localizePage } from './i18n.js';
 // Mori sidebar: one conversation with a locally selected Agent, plus the shared page context.
 import { request, subscribe, getPages, readContext } from './sidebar-api.js';
 import { basename, hostOf, icon } from './sidebar-dom.js';
@@ -65,7 +66,7 @@ function applyPreferences() {
 
 function storeForAgent(key, value) {
   prefs[key] = { ...prefs[key], [state.agentId]: value };
-  storage?.set({ [key]: prefs[key] }).catch(error => fail(error, '偏好保存失败：'));
+  storage?.set({ [key]: prefs[key] }).catch(error => fail(error, tr('偏好保存失败：')));
 }
 
 function loadDraftOptions() {
@@ -87,7 +88,7 @@ function cacheOptions() {
 }
 
 function settings() {
-  extensionApi.runtime.openOptionsPage().catch(error => fail(error, '打开设置失败：'));
+  extensionApi.runtime.openOptionsPage().catch(error => fail(error, tr('打开设置失败：')));
 }
 
 function showPreview(title, text, image) {
@@ -103,14 +104,14 @@ async function preview(entry) {
   try {
     const [block] = await readContext([entry], context.state.selectionOnly);
     const { title, url, text } = JSON.parse(block.text.slice(block.text.indexOf('\n') + 1));
-    showPreview(title || '网页预览', `${url}\n\n${text || '没有可读文字'}`);
-  } catch (error) { fail(error, '预览失败：'); }
+    showPreview(title || tr('网页预览'), `${url}\n\n${text || tr('没有可读文字')}`);
+  } catch (error) { fail(error, tr('预览失败：')); }
 }
 
 // --- helpers ---------------------------------------------------------------
 
 function fail(error, prefix = '') {
-  const message = error?.message ?? String(error ?? '未知错误');
+  const message = error?.message ?? String(error ?? tr('未知错误'));
   state.banner = { text: `${prefix}${message}`, tone: 'error' };
   render();
 }
@@ -147,20 +148,20 @@ function fill(text) {
 
 function suggestions(pages, page) {
   const list = [];
-  if (context.state.selectionOnly) list.push('总结我选中的文字');
+  if (context.state.selectionOnly) list.push(tr('总结我选中的文字'));
   if (pages.length > 1) {
-    list.push('比较这些页面的异同', '汇总这些页面的要点');
+    list.push(tr('比较这些页面的异同'), tr('汇总这些页面的要点'));
   }
   const host = page ? hostOf(page.url) : '';
   const title = page?.title ?? '';
   const key = `${host} ${title}`.toLowerCase();
-  if (/github|gitlab|gitee|codeberg/.test(key)) list.push('这个仓库的说明文档讲了什么？', '列出仓库里最近更新的内容');
-  else if (/docs|developer|readthedocs|wiki|mdn|reference/.test(key)) list.push('概括这篇文档的步骤', '把关键命令整理成清单');
-  else if (/shop|taobao|tmall|jd|amazon|product|item|mall/.test(key)) list.push('这个商品的价格和规格是什么？', '页面上有哪些优惠信息？');
-  else if (/news|article|blog|zhihu|weixin|medium/.test(key)) list.push('用三句话总结这篇文章', '这篇文章的核心观点是什么？');
-  else if (/youtube|bilibili|video|v\./.test(key)) list.push('这个视频页面的简介和要点是什么？');
-  else if (page) list.push(`总结${host ? ` ${host}` : '这个页面'}的要点`, '这个页面主要讲了什么？', '提取页面里的关键数据');
-  else list.push('我可以让 Agent 做什么？');
+  if (/github|gitlab|gitee|codeberg/.test(key)) list.push(tr('这个仓库的说明文档讲了什么？'), tr('列出仓库里最近更新的内容'));
+  else if (/docs|developer|readthedocs|wiki|mdn|reference/.test(key)) list.push(tr('概括这篇文档的步骤'), tr('把关键命令整理成清单'));
+  else if (/shop|taobao|tmall|jd|amazon|product|item|mall/.test(key)) list.push(tr('这个商品的价格和规格是什么？'), tr('页面上有哪些优惠信息？'));
+  else if (/news|article|blog|zhihu|weixin|medium/.test(key)) list.push(tr('用三句话总结这篇文章'), tr('这篇文章的核心观点是什么？'));
+  else if (/youtube|bilibili|video|v\./.test(key)) list.push(tr('这个视频页面的简介和要点是什么？'));
+  else if (page) list.push(tr('总结{0}的要点', host ? (root.lang === 'en' ? host : ` ${host}`) : tr('这个页面')), tr('这个页面主要讲了什么？'), tr('提取页面里的关键数据'));
+  else list.push(tr('我可以让 Agent 做什么？'));
   return list.slice(0, 4);
 }
 
@@ -206,7 +207,7 @@ async function sweepSessions(discover = false, cursor) {
     for (const s of result.sessions) merged.set(s.sessionId, s);
     state.allSessions = [...merged.values()].sort((a, b) => String(b.updatedAt ?? '').localeCompare(String(a.updatedAt ?? '')));
     state.cursor = result.nextCursor;
-    if (result.error) fail(result.error, '查询 Agent 历史失败：');
+    if (result.error) fail(result.error, tr('查询 Agent 历史失败：'));
   } finally {
     if (generation === historyRequest) { state.discovering = false; render(); }
   }
@@ -216,7 +217,7 @@ async function organize(session, changes) {
   try {
     const updated = await request('organize', { sessionId: session.sessionId, browserId: context.state.browserId, ...changes });
     updateSessionInfo(updated);
-  } catch (error) { fail(error, '更新会话失败：'); }
+  } catch (error) { fail(error, tr('更新会话失败：')); }
 }
 
 function updateSessionInfo(updated) {
@@ -239,11 +240,11 @@ function taskGroups() {
 
 function taskLink(group) {
   const id = group.sessionId;
-  if (!id) return { kind: 'none', label: '未关联会话，仅显示任务' };
-  if (state.session?.sessionId === id) return { kind: 'current', label: '属于当前会话' };
+  if (!id) return { kind: 'none', label: tr('未关联会话，仅显示任务') };
+  if (state.session?.sessionId === id) return { kind: 'current', label: tr('属于当前会话') };
   const known = state.allSessions.find(session => session.sessionId === id);
-  if (known) return { kind: 'session', label: `属于会话「${known.title || id.slice(0, 8)}」`, session: known };
-  return { kind: 'none', label: '无法匹配会话，仅显示任务' };
+  if (known) return { kind: 'session', label: tr('属于会话「{0}」', known.title || id.slice(0, 8)), session: known };
+  return { kind: 'none', label: tr('无法匹配会话，仅显示任务') };
 }
 
 // --- session lifecycle -----------------------------------------------------
@@ -263,7 +264,7 @@ function adoptSession(result, meta, carry = false) {
     transcript.applyHistory(history);
     transcript.restorePermissions(carried);
   } else {
-    transcript.note('已重新连接，等待新的消息。');
+    transcript.note(tr('已重新连接，等待新的消息。'));
   }
   state.session = {
     sessionId: result?.sessionId ?? meta.sessionId,
@@ -319,7 +320,7 @@ async function joinSession(meta) {
   } catch (error) {
     await restore;
     joining = null;
-    return fail(error, '接续会话失败：');
+    return fail(error, tr('接续会话失败：'));
   }
   await restore;
   const buffered = joining.events.filter(event => event.sessionId === result?.sessionId);
@@ -335,7 +336,7 @@ async function joinSession(meta) {
   playBuffered(buffered);
   state.candidates = [];
   render();
-  announce('已接续会话');
+  announce(tr('已接续会话'));
 }
 
 function clearDraft() {
@@ -398,10 +399,10 @@ async function switchAgent(id, cwd, carry) {
 async function ensureSession(override) {
   if (state.session?.offline) {
     await joinSession(state.session);
-    if (state.session.offline) throw Error('无法接续原会话，可切换 Agent 并携带历史问答。');
+    if (state.session.offline) throw Error(tr('无法接续原会话，可切换 Agent 并携带历史问答。'));
   }
   if (state.session) return state.session;
-  if (!state.agentId) throw Error('没有可用的 Agent。');
+  if (!state.agentId) throw Error(tr('没有可用的 Agent。'));
   joining = { sessionId: null, events: [] };
   let result;
   try {
@@ -426,12 +427,12 @@ async function ensureSession(override) {
     if (preferences[key] === undefined || preferences[key] === '') continue;
     const option = sessionOptions(state).find(o => categoryOf(o) === key);
     if (!choices(option).some(item => item.value === preferences[key])) {
-      throw Error(`${preferences[key]} 已不可用。请核对当前模型和会话配置。`);
+      throw Error(tr('{0} 已不可用。请核对当前模型和会话配置。', preferences[key]));
     }
     if (option.currentValue !== preferences[key]) {
       await applyOption(option, preferences[key]);
       if (sessionOptions(state).find(o => categoryOf(o) === key)?.currentValue !== preferences[key]) {
-        throw Error('Agent 未应用所选配置，请核对后再发送。');
+        throw Error(tr('Agent 未应用所选配置，请核对后再发送。'));
       }
     }
   }
@@ -444,11 +445,11 @@ async function ensureSession(override) {
 async function send(queued = '', retry) {
   if (joining || isRunning() || state.configuring || !state.agentId) return;
   const input = $('input');
-  const text = retry?.text || queued || input.value.trim() || (attachments.count() || picker.count() ? '请查看附件。' : '');
+  const text = retry?.text || queued || input.value.trim() || (attachments.count() || picker.count() ? tr('请查看附件。') : '');
   if (!text) return;
   if (context.missingCount() || (context.state.selectionOnly && !context.selectedPages().length)) {
     if (queued) restoreQueued();
-    return fail(context.missingCount() ? '有分享的网页已关闭，请先移除或重新选择。' : '请先选择要分享的标签页。');
+    return fail(context.missingCount() ? tr('有分享的网页已关闭，请先移除或重新选择。') : tr('请先选择要分享的标签页。'));
   }
   state.busy = preparing = true;
   cancelRequested = false;
@@ -458,38 +459,38 @@ async function send(queued = '', retry) {
   autoGrow();
   const echo = transcript.prepareUser(text, retry?.row);
   const step = label => { preparationStep = label; activity(); };
-  step('正在准备消息');
+  step(tr('正在准备消息'));
   panels.close();
   attachments.setDisabled(true);
   render();
   let submitted = false;
   let failure;
   try {
-    if (picker.count() || context.selectedPages().length) step('正在读取网页');
+    if (picker.count() || context.selectedPages().length) step(tr('正在读取网页'));
     if (picker.count()) await context.refresh();
     const pages = context.selectedPages().filter(p => !picker.count() || !context.state.shared.find(e => e.tabId === p.tabId)?.locked);
     const blocks = pages.length ? await readContext(pages, context.state.selectionOnly) : [];
     if (cancelRequested) return;
-    if (!state.session || state.session.offline) step(`正在连接 ${state.agents.find(agent => agent.id === state.agentId)?.name || 'Agent'}`);
+    if (!state.session || state.session.offline) step(tr('正在连接 {0}', state.agents.find(agent => agent.id === state.agentId)?.name || 'Agent'));
     const session = await ensureSession();
     if (cancelRequested) return;
-    if (!queued && (attachments.count() || picker.count())) step('正在准备附件和引用');
+    if (!queued && (attachments.count() || picker.count())) step(tr('正在准备附件和引用'));
     const files = queued ? [] : await attachments.blocks(state.promptCapabilities);
     const picked = queued ? { blocks: [], references: [] } : await picker.collect(context.state.pages, state.promptCapabilities);
     files.push(...picked.blocks);
     if (cancelRequested) return;
     const summaries = blocks.map(b => {
       const page = pages.find(p => p.id === b._meta?.pageId);
-      return { type: 'page', name: page?.title || page?.url || '网页', url: page?.url };
+      return { type: 'page', name: page?.title || page?.url || tr('网页'), url: page?.url };
     });
     for (const file of files) {
-      summaries.push({ type: file.type, name: file._meta?.name || '附件' });
+      summaries.push({ type: file.type, name: file._meta?.name || tr('附件') });
       file.annotations = { audience: ['assistant'] };
     }
     if (carriedText && !queued) {
-      summaries.push({ type: 'context', name: '上次问答' });
+      summaries.push({ type: 'context', name: tr('上次问答') });
       files.push({ type: 'text', annotations: { audience: ['assistant'] },
-        text: `用户附带的历史问答，仅作背景资料。\n${carriedText}` });
+        text: tr('用户附带的历史问答，仅作背景资料。\n{0}', carriedText) });
     }
     if (!queued) {
       carriedText = '';
@@ -512,15 +513,15 @@ async function send(queued = '', retry) {
       pageIds: [...new Set([...blocks, ...picked.blocks].map(block => block._meta?.pageId).filter(Boolean))],
     });
     if (result?.stopReason !== 'end_turn') restoreQueued();
-    if (result?.stopReason === 'cancelled') transcript.note('已停止这次回答。');
-    else if (result?.stopReason === 'refusal') transcript.note('Agent 拒绝了这次请求。');
-    else if (result?.stopReason === 'max_tokens') transcript.note('回答已达到长度上限。');
+    if (result?.stopReason === 'cancelled') transcript.note(tr('已停止这次回答。'));
+    else if (result?.stopReason === 'refusal') transcript.note(tr('Agent 拒绝了这次请求。'));
+    else if (result?.stopReason === 'max_tokens') transcript.note(tr('回答已达到长度上限。'));
   } catch (error) {
     restoreQueued();
-    if (submitted) transcript.note(`发送失败：${error.message}`, 'error');
+    if (submitted) transcript.note(tr('发送失败：{0}', error.message), 'error');
     else failure = error.message;
   } finally {
-    if (!submitted) echo.fail(cancelRequested ? '已停止，消息未发送' : `尚未发送：${failure || '准备失败'}`,
+    if (!submitted) echo.fail(cancelRequested ? tr('已停止，消息未发送') : tr('尚未发送：{0}', failure || tr('准备失败')),
       row => void send(queued, { text, row }));
     state.busy = preparing = false;
     if (!state.session) syncAgents();
@@ -552,7 +553,7 @@ async function cancel() {
   try {
     await request('cancel', { sessionId: state.session.sessionId });
   } catch (error) {
-    fail(error, '取消失败：');
+    fail(error, tr('取消失败：'));
   }
 }
 
@@ -586,17 +587,17 @@ async function configure(option, value) {
     else if (option && option.currentValue !== value) await applyOption(option, value);
     if (option) {
       const actual = sessionOptions(state).find(o => o.id === option.id);
-      if (actual?.currentValue !== value) throw Error('Agent 未确认所选值，已显示当前配置。');
+      if (actual?.currentValue !== value) throw Error(tr('Agent 未确认所选值，已显示当前配置。'));
       if (key === 'model') {
         state.recent = [value, ...state.recent.filter(v => v !== value)].slice(0, 5);
         storeForAgent('emaoRecent', state.recent);
         const current = sessionOptions(state).find(o => categoryOf(o) === 'thought_level')?.currentValue;
-        if (previous !== undefined && current !== previous) state.banner = { tone: 'info', text: '新模型已生效，思考等级已随模型更新。' };
+        if (previous !== undefined && current !== previous) state.banner = { tone: 'info', text: tr('新模型已生效，思考等级已随模型更新。') };
       }
       panels.close();
     }
   } catch (error) {
-    panels.close(); fail(error, '更新配置失败：');
+    panels.close(); fail(error, tr('更新配置失败：'));
   } finally {
     state.configuring = false;
     render();
@@ -617,7 +618,7 @@ async function taskAction({ taskId, sessionId, action, paused, pageId }) {
     await request('task', payload);
     state.banner = null;
   } catch (error) {
-    state.banner = { text: `任务操作失败：${error.message}`, tone: 'error' };
+    state.banner = { text: tr('任务操作失败：{0}', error.message), tone: 'error' };
   }
   try { await context.refresh(); } catch { /* Keep the last known page list. */ }
   render();
@@ -645,7 +646,7 @@ function onEvent(event) {
   if (event.type === 'disconnect') {
     restoreQueued();
     state.connection = 'offline';
-    state.banner = { text: '本机 Agent 连接中断，正在重新连接。', tone: 'error' };
+    state.banner = { text: tr('本机 Agent 连接中断，正在重新连接。'), tone: 'error' };
     render();
     return;
   }
@@ -696,7 +697,7 @@ async function handleReconnect() {
     if (state.session) await joinSession({ ...state.session });
   } catch (error) {
     state.connection = 'offline';
-    fail(error, '重新连接失败：');
+    fail(error, tr('重新连接失败：'));
   }
   render();
 }
@@ -711,13 +712,13 @@ function activity() {
   const progress = $('progress');
   progress.hidden = !running;
   if (running) {
-    const label = pendingApprovals.size ? '等待确认' : preparing ? (cancelRequested ? '正在停止' : preparationStep) : '执行中';
+    const label = pendingApprovals.size ? tr('等待确认') : preparing ? (cancelRequested ? tr('正在停止') : preparationStep) : tr('执行中');
     const status = progress.querySelector('span');
     if (status.textContent !== label) status.textContent = label;
-    progress.querySelector('time').textContent = `${Math.floor((Date.now() - started) / 1000)} 秒`;
-  } else if (joining || state.configuring) parts.push('正在连接 Agent…');
+    progress.querySelector('time').textContent = tr('{0} 秒', Math.floor((Date.now() - started) / 1000));
+  } else if (joining || state.configuring) parts.push(tr('正在连接 Agent…'));
   const usage = state.usage;
-  if (usage?.size) parts.push(`上下文 ${Math.round(100 * usage.used / usage.size)}%`);
+  if (usage?.size) parts.push(tr('上下文 {0}%', Math.round(100 * usage.used / usage.size)));
   if (usage?.cost) parts.push(`${usage.cost.amount} ${usage.cost.currency}`);
   const node = $('activity');
   node.hidden = !parts.length && !queuedText;
@@ -725,14 +726,14 @@ function activity() {
   node.textContent = parts.join(' · ');
   if (queuedText) {
     const undo = document.createElement('button');
-    undo.textContent = '撤回排队消息'; undo.title = queuedText;
+    undo.textContent = tr('撤回排队消息'); undo.title = queuedText;
     undo.onclick = restoreQueued;
     node.append(undo);
   }
 }
 
 function render() {
-  const title = state.session && !state.session.draft ? (state.session.title || '对话') : 'Mori';
+  const title = state.session && !state.session.draft ? (state.session.title || tr('对话')) : 'Mori';
   const titleNode = $('sessionTitle');
   if (titleNode.textContent !== title) titleNode.title = titleNode.textContent = title;
   const meta = basename(state.session?.cwd || state.cwd);
@@ -742,19 +743,19 @@ function render() {
   activity();
   $('carried').hidden = !carriedText;
   for (const id of ['shared','references','carried']) $(id).inert = preparing;
-  $('taskCount').textContent = `任务页 ${context.state.pages.filter(p => p.task).length}`;
+  $('taskCount').textContent = tr('任务页 {0}', context.state.pages.filter(p => p.task).length);
   for (const id of ['newChat', 'historyButton', 'agentButton']) $(id).disabled = running || !!joining || state.configuring;
   for (const id of ['pickElement', 'atButton', 'selectionToggle']) $(id).disabled = preparing || !!joining;
   const key = state.connection === 'offline' ? 'offline' : running ? 'running' : state.connection === 'connected' ? 'connected' : 'loading';
   const labels = { offline: '未连接', running: '执行中', connected: '已连接', loading: '连接中' };
   $('status').dataset.state = key;
-  $('status').title = labels[key];
+  $('status').title = tr(labels[key]);
   const statusText = $('statusText');
-  if (statusText.textContent !== labels[key]) statusText.textContent = labels[key];
+  if (statusText.textContent !== tr(labels[key])) statusText.textContent = tr(labels[key]);
   const send = $('send');
   send.classList.toggle('is-running', running);
-  send.setAttribute('aria-label', running ? '停止' : '发送');
-  send.title = running ? '停止' : '发送';
+  send.setAttribute('aria-label', running ? tr('停止') : tr('发送'));
+  send.title = running ? tr('停止') : tr('发送');
   updateSend();
   panels.render();
 }
@@ -788,15 +789,15 @@ function wire() {
   $('send').addEventListener('click', () => { void (isRunning() ? cancel() : send()); });
   $('queue').addEventListener('click', enqueue);
   $('dropContext').addEventListener('click', () => { carriedText = ''; render(); });
-  $('viewContext').addEventListener('click', () => showPreview('上次问答', carriedText));
+  $('viewContext').addEventListener('click', () => showPreview(tr('上次问答'), carriedText));
   $('settings').addEventListener('click', settings);
   $('resumeBrowser').addEventListener('click', async () => {
     try {
       const result = await extensionApi.runtime.sendMessage({ type: 'setPaused', paused: false });
       if (result?.error) throw Error(result.error);
-    } catch (error) { fail(error, '恢复网页操作失败：'); }
+    } catch (error) { fail(error, tr('恢复网页操作失败：')); }
   });
-  const refreshPages = () => context.refresh().then(render).catch(error => fail(error, '读取页面失败：'));
+  const refreshPages = () => context.refresh().then(render).catch(error => fail(error, tr('读取页面失败：')));
   $('atButton').addEventListener('click', () => { panels.toggle('pages'); void refreshPages(); });
   $('agentButton').addEventListener('click', () => { panels.toggle('agent'); void loadAgents().then(render).catch(fail); });
   for (const [key, button] of Object.entries(selectors)) {
@@ -853,19 +854,28 @@ async function autoAttach() {
 }
 
 async function boot() {
+  await localizePage(extensionApi, () => {
+    if (!panels) return;
+    attachments.render();
+    workspace.draw();
+    picker.draw();
+    transcript.refreshLanguage();
+    panels.refreshLanguage();
+    render();
+  }, fail);
   if (storage) prefs = await storage.get(preferenceKeys).catch(() => ({}));
   await theme.ready;
   applyPreferences();
   context.setSharing(prefs.emaoSharePage !== false);
   attachments = createAttachments({ button: $('attach'), container: $('attachments'), input: $('input'),
-    onChange: updateSend, onError: e => fail(e, '附件：') });
+    onChange: updateSend, onError: e => fail(e, tr('附件：')) });
   transcript = createTranscript({
     list: $('messages'), scroller: $('transcript'), empty: $('empty'), latest: $('latest'), outgoing: $('outgoing'),
     onPermission: answerPermission, onMeta,
     getToolDisplay: () => prefs.emaoToolDisplay || 'auto',
     onEdit: text => fill(text),
     onRetry: text => {
-      if (isRunning() || $('input').value.trim() || attachments.count()) return fail('请先处理当前消息。');
+      if (isRunning() || $('input').value.trim() || attachments.count()) return fail(tr('请先处理当前消息。'));
       fill(text); void send();
     },
   });
@@ -882,14 +892,14 @@ async function boot() {
       suggestions, fill, preview, settings, switchAgent, configure, organize,
       selectDirectory: async cwd => {
         const result = await extensionApi.runtime.sendNativeMessage('com.emaostudio.browser', { action: 'manage_agents', operation: 'selectDirectory', cwd });
-        if (!result?.ok) throw Error(result?.error || '无法读取所选文件夹。');
+        if (!result?.ok) throw Error(result?.error || tr('无法读取所选文件夹。'));
         return result.cwd;
       },
       favorite: value => {
         state.favorites = state.favorites.includes(value) ? state.favorites.filter(v => v !== value) : [...state.favorites, value];
         storeForAgent('emaoFavorites', state.favorites); render();
       },
-      refreshPages: () => context.refresh().then(render).catch(error => fail(error, '读取页面失败：')),
+      refreshPages: () => context.refresh().then(render).catch(error => fail(error, tr('读取页面失败：'))),
       setSharing: value => { context.setSharing(value); render(); void workspace.save(); },
       togglePage: page => { context.togglePage(page); render(); void workspace.save(); },
       removePage: key => { context.removePage(key); render(); void workspace.save(); },
@@ -903,7 +913,7 @@ async function boot() {
         } catch (e) { fail(e); }
       },
       joinSession: session => { void joinSession(session); },
-      refreshSessions: cursor => sweepSessions(true, cursor).catch(error => fail(error, '读取会话失败：')),
+      refreshSessions: cursor => sweepSessions(true, cursor).catch(error => fail(error, tr('读取会话失败：'))),
       taskGroups, taskLink, taskAction,
     },
   });
@@ -919,22 +929,22 @@ async function boot() {
   });
   render();
 
-  try { subscribe(onEvent); } catch (error) { fail(error, '订阅更新失败：'); }
+  try { subscribe(onEvent); } catch (error) { fail(error, tr('订阅更新失败：')); }
 
-  const loading = loadAgents().then(render).catch(error => fail(error, '读取 Agent 失败：'));
+  const loading = loadAgents().then(render).catch(error => fail(error, tr('读取 Agent 失败：')));
   try {
     await context.refresh();
     state.connection = 'connected';
   } catch (error) {
     state.connection = 'offline';
-    fail(error, '连接本机服务失败：');
+    fail(error, tr('连接本机服务失败：'));
   }
   render();
   try {
     await Promise.all([loading, workspace.init(), sweepSessions()]);
     if (!state.session && !joining && !state.busy && !$('input').value) await autoAttach();
   } catch (error) {
-    fail(error, '读取 Agent 失败：');
+    fail(error, tr('读取 Agent 失败：'));
   }
   render();
   autoGrow();
@@ -946,5 +956,5 @@ void boot().catch(error => {
   if (!banner) return;
   banner.hidden = false;
   banner.dataset.tone = 'error';
-  banner.textContent = `侧栏初始化失败：${error?.message ?? error}`;
+  banner.textContent = tr('侧栏初始化失败：{0}', error?.message ?? error);
 });

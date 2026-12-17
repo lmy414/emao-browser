@@ -133,7 +133,7 @@ Automatic tab groups are scoped by window, `cookieStoreId` and `sessionId`. Pinn
 
 Pause state persists in `storage.local` and is not cleared on reconnect. Pause can be triggered by:
 
-- Choosing **暂停网页操作** from the extension context menu or Settings.
+- Choosing **Pause page actions in this browser** from the extension context menu or Settings.
 - Clicking **Pause** on the in-page presence bar (also cancels the active action).
 - Dismissing Chromium's debugger info bar.
 - Calling `setPaused` via the local CLI.

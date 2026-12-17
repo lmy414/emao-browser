@@ -64,9 +64,31 @@ export async function verifySidebar({ context, worker, page, second, stateDir, r
     await page.evaluate(() => document.title = 'Article A');
     await second.evaluate(() => document.title = 'Article B');
     await page.bringToFront();
+    await worker.evaluate(() => chrome.storage.local.remove('emaoLanguage'));
     await sidebar.goto(`chrome-extension://${worker.url().split('/')[2]}/sidebar.html`);
     const ready = () => sidebar.locator('html[data-ready]').waitFor();
     await ready();
+    assert.ok(await sidebar.locator('#languageWelcome').isVisible());
+    assert.equal(await sidebar.evaluate(() => document.documentElement.lang),
+      await worker.evaluate(() => /^zh/i.test(chrome.i18n.getUILanguage()) ? 'zh-CN' : 'en'));
+    await sidebar.locator('#input').fill('设置 {0} $&');
+    await sidebar.locator('#language').selectOption('en');
+    await sidebar.locator('#languageWelcome').waitFor({ state: 'hidden' });
+    await sidebar.locator('html[lang=en] #send[aria-label=Send]').waitFor();
+    assert.equal(await sidebar.locator('#input').inputValue(), '设置 {0} $&');
+    await sidebar.locator('#input').fill('');
+    await sidebar.reload();
+    await ready();
+    assert.ok(await sidebar.locator('#languageWelcome').isHidden());
+    assert.equal(await sidebar.title(), 'Mori Chat');
+    for (const colorScheme of ['light', 'dark']) {
+      await sidebar.emulateMedia({ colorScheme });
+      await sidebar.screenshot({ path: path.join(runDir, `sidebar-en-${colorScheme}.png`) });
+      assert.ok(await sidebar.evaluate(() => document.documentElement.scrollWidth <= innerWidth &&
+        document.querySelector('#send').getBoundingClientRect().right <= innerWidth));
+    }
+    await worker.evaluate(() => chrome.storage.local.set({ emaoLanguage: 'zh-CN' }));
+    await sidebar.locator('html[lang=zh-CN] #send[aria-label=发送]').waitFor();
     assert.equal(await sidebar.locator('#banner').textContent(), '');
     assert.equal(await sidebar.evaluate(() => window.ToneUI.version), '1.2.0');
     assert.equal(await sidebar.locator('#shared .chip-text').textContent(), 'Article A');
@@ -259,6 +281,18 @@ export async function verifySidebar({ context, worker, page, second, stateDir, r
     try {
       options.on('pageerror', e => errors.push(e.message));
       await options.locator('#tab-appearance').click({ timeout: 6000 });
+      const languagePicker = options.locator('[data-select=language] [role=combobox]');
+      await languagePicker.click();
+      await options.getByRole('option', { name: 'English', exact: true }).click();
+      await sidebar.locator('html[lang=en] #settings[aria-label=Settings]').waitFor();
+      await options.getByRole('tab', { name: 'Chat & appearance' }).waitFor();
+      assert.equal(await options.title(), 'Mori Settings');
+      assert.equal(await options.locator('[data-select=language]').count(), 1);
+      await options.screenshot({ path: path.join(runDir, 'settings-en.png') });
+      await languagePicker.click();
+      await options.getByRole('option', { name: '简体中文', exact: true }).click();
+      await sidebar.locator('html[lang=zh-CN]').waitFor();
+      await options.locator('#tab-appearance').click();
       await options.keyboard.press('ArrowDown');
       await options.locator('#panel-connection').waitFor({ timeout: 3000 });
       await options.keyboard.press('Control+k');

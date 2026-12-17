@@ -1,3 +1,4 @@
+import { tr } from './i18n.js';
 // Bottom sheets, shared page chips and the empty-state suggestions.
 import { h, icon, hostOf, formatTime, shortId } from './sidebar-dom.js';
 import { pageKey } from './sidebar-context.js';
@@ -107,8 +108,8 @@ export function createPanels({ elements, state, context, actions }) {
     const search = same && body.querySelector('input[type=search]');
     const focused = same && body.contains(active) ? [...body.querySelectorAll('button,input')].indexOf(active) : -1;
     sheet.dataset.sheet = name;
-    sheet.setAttribute('aria-label', TITLES[name]);
-    sheet.querySelector('h2').textContent = TITLES[name];
+    sheet.setAttribute('aria-label', tr(TITLES[name]));
+    sheet.querySelector('h2').textContent = tr(TITLES[name]);
     const content = document.createDocumentFragment();
     if (Object.hasOwn(labels, name)) renderSelector(content, name, state, actions, search);
     else if (name === 'history') renderHistory(content, search);
@@ -133,7 +134,7 @@ export function createPanels({ elements, state, context, actions }) {
       body.append(rowButton({ iconName: 'other', title: `/${name}`, sub: command.description,
         onClick: () => { close(); actions.fill(`/${name} `); } }));
     }
-    if (!body.childElementCount) body.append(h('p', { class: 'hint' }, '没有匹配的命令。'));
+    if (!body.childElementCount) body.append(h('p', { class: 'hint' }, tr('没有匹配的命令。')));
   }
 
   function switchControl({ checked, label, onChange }) {
@@ -170,15 +171,15 @@ export function createPanels({ elements, state, context, actions }) {
     const titles = new Map();
     for (const entry of entries) titles.set(entry.title, (titles.get(entry.title) ?? 0) + 1);
     const chips = entries.map(entry => {
-      const name = entry.missing ? '页面已关闭' : (entry.title || hostOf(entry.url) || '未命名页面');
+      const name = entry.missing ? tr('页面已关闭') : (entry.title || hostOf(entry.url) || tr('未命名页面'));
       const showHost = entry.missing || (titles.get(entry.title) ?? 0) > 1;
       return h('span', { class: `chip${entry.missing ? ' missing' : ''}`, title: entry.url || '' },
         icon('page'),
-        h('button', { class: 'chip-text', type: 'button', disabled: entry.missing, title: `预览 ${name}`,
-          on: { click: () => actions.preview(entry) } }, entry.changed ? `已跳转 · ${name}` : name),
+        h('button', { class: 'chip-text', type: 'button', disabled: entry.missing, title: tr('预览 {0}', name),
+          on: { click: () => actions.preview(entry) } }, entry.changed ? tr('已跳转 · {0}', name) : name),
         showHost && entry.url ? h('span', { class: 'chip-host' }, hostOf(entry.url)) : null,
         h('button', {
-          class: 'chip-remove', type: 'button', 'aria-label': `移除 ${entry.title || '页面'}`,
+          class: 'chip-remove', type: 'button', 'aria-label': tr('移除 {0}', entry.title || tr('页面')),
           on: { click: () => actions.removePage(entry.key) },
         }, icon('close')));
     });
@@ -189,14 +190,14 @@ export function createPanels({ elements, state, context, actions }) {
 
   function renderToolbar() {
     const agent = state.installed.find(item => item.id === (state.session?.agentId ?? state.agentId));
-    setLabel(elements.agentButton, agent?.name || state.session?.agentId || '选择 Agent');
-    elements.agentButton.title = agent ? `Agent：${agent.name}，工作目录 ${state.session?.cwd || state.cwd || '默认'}` : '选择 Agent 与工作目录';
+    setLabel(elements.agentButton, agent?.name || state.session?.agentId || tr('选择 Agent'));
+    elements.agentButton.title = agent ? tr('Agent：{0}，工作目录 {1}', agent.name, state.session?.cwd || state.cwd || tr('默认')) : tr('选择 Agent 与工作目录');
     updateSelectors(state, elements.selectors);
     const pages = context.selectedPages();
-    setLabel(elements.atButton, pages.length ? `页面 ${pages.length}` : '添加页面');
-    elements.atButton.title = '选择要分享的网页';
+    setLabel(elements.atButton, pages.length ? tr('页面 {0}', pages.length) : tr('添加页面'));
+    elements.atButton.title = tr('选择要分享的网页');
     elements.selectionToggle.setAttribute('aria-pressed', String(context.state.selectionOnly));
-    elements.selectionToggle.title = context.state.selectionOnly ? '只分享页面选中的文字' : '分享整页内容';
+    elements.selectionToggle.title = context.state.selectionOnly ? tr('只分享页面选中的文字') : tr('分享整页内容');
   }
 
   function renderBanner() {
@@ -216,31 +217,32 @@ export function createPanels({ elements, state, context, actions }) {
     if (hasContent) return;
     const pages = context.selectedPages();
     const page = pages[0] ?? context.activePage();
-    elements.emptyTitle.textContent = state.session && !state.session.draft ? '继续这段对话' : (pages.length ? '想了解网页上的什么？' : '想从哪里开始？');
+    elements.emptyTitle.textContent = state.session && !state.session.draft ? tr('继续这段对话') : (pages.length ? tr('想了解网页上的什么？') : tr('想从哪里开始？'));
     const hints = [];
-    if (pages.length) hints.push(context.state.selectionOnly ? '发送时只读取网页中的选区。' : `发送时，Agent 会读取下方的 ${pages.length} 个网页。`);
-    else if (context.state.sharing) hints.push('输入 @ 添加网页，或直接和 Agent 对话。');
-    else hints.push('已停止分享网页。');
+    if (pages.length) hints.push(context.state.selectionOnly ? tr('发送时只读取网页中的选区。')
+      : pages.length === 1 ? tr('发送时，Agent 会读取下方的 1 个网页。') : tr('发送时，Agent 会读取下方的 {0} 个网页。', pages.length));
+    else if (context.state.sharing) hints.push(tr('输入 @ 添加网页，或直接和 Agent 对话。'));
+    else hints.push(tr('已停止分享网页。'));
     const agent = state.agents.find(item => item.id === (state.session?.agentId ?? state.agentId));
-    if (!agent && !state.agents.length && state.connection !== 'loading') hints.push('请在设置中启用 Agent。');
+    if (!agent && !state.agents.length && state.connection !== 'loading') hints.push(tr('请在设置中启用 Agent。'));
     elements.emptyHint.textContent = hints.join(' ');
     const prompts = agent ? actions.suggestions(pages, page) : null;
     const key = JSON.stringify(prompts);
     if (key !== suggestionsKey) elements.suggestions.replaceChildren(...(agent ? prompts.map((text, index) =>
       h('li', {}, h('button', { class: 'suggestion tone-menu-item', type: 'button', on: { click: () => actions.fill(text) } },
         icon(['read','search','tasks','sparkle'][index]), h('span', {}, text)))) :
-      [h('li', {}, h('button', { class: 'button primary', type: 'button', on: { click: actions.settings } }, '管理 Agent'))]));
+      [h('li', {}, h('button', { class: 'button primary', type: 'button', on: { click: actions.settings } }, tr('管理 Agent')))]));
     suggestionsKey = key;
     const candidates = state.candidates ?? [];
     elements.candidates.hidden = candidates.length === 0;
     if (candidates.length) {
       elements.candidates.replaceChildren(
-        h('p', { class: 'group-title' }, '这个页面关联了多个会话，选择要接续的一段'),
+        h('p', { class: 'group-title' }, tr('这个页面关联了多个会话，选择要接续的一段')),
         ...candidates.map(session => rowButton({
           iconName: 'history',
-          title: session.title || '未命名会话',
+          title: session.title || tr('未命名会话'),
           sub: [formatTime(session.updatedAt), session.cwd].filter(Boolean).join(' · '),
-          badges: [session.running ? { text: '运行中', tone: 'accent' } : null],
+          badges: [session.running ? { text: tr('运行中'), tone: 'accent' } : null],
           onClick: () => actions.joinSession(session),
         })));
     }
@@ -251,34 +253,34 @@ export function createPanels({ elements, state, context, actions }) {
   function renderPages(body) {
     const { sharing, pages, shared, activePageId } = context.state;
     body.append(
-      h('label', { class: 'row-line' }, h('span', {}, '分享网页'),
-        switchControl({ checked: sharing, label: '分享网页', onChange: value => actions.setSharing(value) })),
-      h('p', { class: 'hint' }, '切换标签页不会自动更换已分享的页面。'),
+      h('label', { class: 'row-line' }, h('span', {}, tr('分享网页')),
+        switchControl({ checked: sharing, label: tr('分享网页'), onChange: value => actions.setSharing(value) })),
+      h('p', { class: 'hint' }, tr('切换标签页不会自动更换已分享的页面。')),
     );
     if (!sharing) {
-      body.append(h('p', { class: 'hint' }, '已停止分享，发送消息时不会附带网页内容。'));
+      body.append(h('p', { class: 'hint' }, tr('已停止分享，发送消息时不会附带网页内容。')));
       return;
     }
     for (const page of pages) {
       const entry = shared.find(item => item.key === pageKey(page));
       body.append(rowButton({
         iconName: entry ? 'check' : 'page',
-        title: page.title || '未命名页面',
+        title: page.title || tr('未命名页面'),
         sub: hostOf(page.url) || page.url || '',
         role: 'checkbox',
         selected: !!entry,
         badges: [
-          page.id === activePageId ? { text: '当前', tone: 'accent' } : null,
-          page.task ? { text: '任务页', tone: 'amber' } : null,
+          page.id === activePageId ? { text: tr('当前'), tone: 'accent' } : null,
+          page.task ? { text: tr('任务页'), tone: 'amber' } : null,
         ],
         onClick: () => actions.togglePage(page),
       }));
     }
-    if (!pages.length) body.append(h('p', { class: 'hint' }, '当前窗口没有可分享的页面。'));
+    if (!pages.length) body.append(h('p', { class: 'hint' }, tr('当前窗口没有可分享的页面。')));
     const missing = context.missingCount();
-    if (missing) body.append(h('p', { class: 'hint warn' }, `有 ${missing} 个已分享页面无法核对，请先移除或重新选择。`));
+    if (missing) body.append(h('p', { class: 'hint warn' }, tr('有 {0} 个已分享页面无法核对，请先移除或重新选择。', missing)));
     body.append(h('div', { class: 'actions' },
-      h('button', { class: 'button small', type: 'button', on: { click: () => actions.refreshPages() } }, icon('refresh'), '刷新页面列表')));
+      h('button', { class: 'button small', type: 'button', on: { click: () => actions.refreshPages() } }, icon('refresh'), tr('刷新页面列表'))));
   }
 
   function renderAgent(body) {
@@ -287,12 +289,12 @@ export function createPanels({ elements, state, context, actions }) {
     const carry = h('input', { type: 'checkbox', checked: !!sessionId && carrySessionId === sessionId,
       on: { change: event => { carrySessionId = event.target.checked ? sessionId : null; } } });
     if (state.session && !state.session.draft) body.append(
-      h('p', { class: 'hint' }, '切换 Agent 或目录会新开对话，原对话保留在历史中。'),
-      h('label', { class: 'check-line' }, carry, '携带本次对话的问答文本（可预览）'));
-    if (!state.agents.length) body.append(h('p', { class: 'hint' }, '请在“管理 Agent”中启用本机 Agent。'));
+      h('p', { class: 'hint' }, tr('切换 Agent 或目录会新开对话，原对话保留在历史中。')),
+      h('label', { class: 'check-line' }, carry, tr('携带本次对话的问答文本（可预览）')));
+    if (!state.agents.length) body.append(h('p', { class: 'hint' }, tr('请在“管理 Agent”中启用本机 Agent。')));
     if (state.session && !state.agents.some(a => a.id === state.agentId)) body.append(
-      h('p', { class: 'hint' }, '当前会话的 Agent 已停用，仍可继续本次对话。'));
-    const choices = h('div', { role: 'radiogroup', 'aria-label': '已启用的 Agent' });
+      h('p', { class: 'hint' }, tr('当前会话的 Agent 已停用，仍可继续本次对话。')));
+    const choices = h('div', { role: 'radiogroup', 'aria-label': tr('已启用的 Agent') });
     body.append(choices);
     for (const agent of state.agents) {
       const selected = agent.id === state.agentId;
@@ -302,7 +304,7 @@ export function createPanels({ elements, state, context, actions }) {
         sub: agent.description || '',
         role: 'radio',
         selected,
-        badges: [agent.id === state.defaultAgent ? { text: '默认' } : null, selected ? { text: '当前', tone: 'accent' } : null],
+        badges: [agent.id === state.defaultAgent ? { text: tr('默认') } : null, selected ? { text: tr('当前'), tone: 'accent' } : null],
         onClick: () => selected ? close() : actions.switchAgent(agent.id, agent.cwd, carry.checked),
       }));
     }
@@ -319,7 +321,7 @@ export function createPanels({ elements, state, context, actions }) {
         if (request !== directoryRequest || !folder || state.agentId !== agent.id) return;
         await actions.switchAgent(agent.id, folder, carrySessionId === sessionId && !!sessionId);
       } catch (error) {
-        if (request === directoryRequest) MoriTone.toneToast(error.message, { variant: 'destructive', dismissLabel: '关闭' });
+        if (request === directoryRequest) MoriTone.toneToast(error.message, { variant: 'destructive', dismissLabel: tr('关闭') });
       } finally {
         if (request === directoryRequest) {
           choosingDirectory = false;
@@ -329,24 +331,24 @@ export function createPanels({ elements, state, context, actions }) {
       }
     }
     body.append(
-      h('div', { class: 'field directory' }, h('span', {}, '工作目录'),
-        h('button', { class: 'directory-button', type: 'button', id: 'chooseDirectory', 'aria-label': '选择工作目录', title: cwd,
+      h('div', { class: 'field directory' }, h('span', {}, tr('工作目录')),
+        h('button', { class: 'directory-button', type: 'button', id: 'chooseDirectory', 'aria-label': tr('选择工作目录'), title: cwd,
           disabled: !agent || choosingDirectory, on: { click: choose } }, icon('folder'),
-          h('span', { class: 'path' }, cwd || '默认工作目录'), h('span', {}, choosingDirectory ? '选择中…' : '选择文件夹'))),
+          h('span', { class: 'path' }, cwd || tr('默认工作目录')), h('span', {}, choosingDirectory ? tr('选择中…') : tr('选择文件夹')))),
       h('div', { class: 'actions' },
         agent && cwd !== base ? h('button', { class: 'button small', type: 'button', disabled: choosingDirectory,
-          on: { click: () => actions.switchAgent(agent.id, base, carry.checked) } }, '恢复默认目录') : null,
-        h('button', { class: 'button small', type: 'button', on: { click: actions.settings } }, icon('sliders'), '管理 Agent')));
+          on: { click: () => actions.switchAgent(agent.id, base, carry.checked) } }, tr('恢复默认目录')) : null,
+        h('button', { class: 'button small', type: 'button', on: { click: actions.settings } }, icon('sliders'), tr('管理 Agent'))));
   }
 
   function renderHistory(body, existing) {
-    const search = existing || h('input', { type: 'search', value: query, placeholder: '搜索会话、网页、Agent 或工作目录', 'aria-label': '搜索会话' });
+    const search = existing || h('input', { type: 'search', value: query, placeholder: tr('搜索会话、网页、Agent 或工作目录'), 'aria-label': tr('搜索会话') });
     const results = h('div', { class: 'pick-list' });
     const small = (label, click) => h('button', { type: 'button', class: 'button small', on: { click } }, label);
     body.append(existing ? h('span', { 'data-search-slot': '' }) : search, h('div', { class: 'actions' },
-      small(archive ? '返回全部' : '已归档', () => { archive = !archive; render(); }),
-      small('刷新', () => actions.refreshSessions()),
-      state.discovering ? h('span', { class: 'hint', role: 'status' }, '正在读取…') : null), results);
+      small(archive ? tr('返回全部') : tr('已归档'), () => { archive = !archive; render(); }),
+      small(tr('刷新'), () => actions.refreshSessions()),
+      state.discovering ? h('span', { class: 'hint', role: 'status' }, tr('正在读取…')) : null), results);
     const draw = () => {
       query = search.value;
       const text = query.trim().toLowerCase();
@@ -354,50 +356,50 @@ export function createPanels({ elements, state, context, actions }) {
         [s.title, s.cwd, s.agentId, ...(state.workspaces.get(s.sessionId)?.pages || []).map(p => `${p.title} ${p.url}`)].join(' ').toLowerCase().includes(text))
         .sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned));
       results.replaceChildren();
-      if (!sessions.length && !state.discovering) results.append(h('p', { class: 'hint' }, text ? '没有匹配的会话。' : '这里还没有会话。'));
+      if (!sessions.length && !state.discovering) results.append(h('p', { class: 'hint' }, text ? tr('没有匹配的会话。') : tr('这里还没有会话。')));
       let previous;
       for (const session of sessions) {
         const space = state.workspaces.get(session.sessionId);
         const pages = space?.pages || [];
         const date = new Date(session.updatedAt).toDateString();
-        const group = session.pinned ? '置顶' : date === new Date().toDateString() ? '今天' : '更早';
+        const group = session.pinned ? tr('置顶') : date === new Date().toDateString() ? tr('今天') : tr('更早');
         if (group !== previous) results.append(h('strong', { class: 'hint' }, group));
         previous = group;
         const isCurrent = state.session?.sessionId === session.sessionId;
         const edit = patch => actions.organize(session, patch);
         const menu = h('div', { class: 'actions history-actions', hidden: true },
-          small('改名', () => {
-            const field = h('input', { type: 'text', maxlength: 120, value: session.title || '', 'aria-label': '会话标题' });
+          small(tr('改名'), () => {
+            const field = h('input', { type: 'text', maxlength: 120, value: session.title || '', 'aria-label': tr('会话标题') });
             const save = () => { field.blur(); edit({ alias: field.value }); };
             field.onkeydown = e => { if (e.key === 'Enter' && !MoriTone.isImeComposingEvent(e)) save(); };
-            menu.replaceChildren(field, small('保存', save)); field.select();
-          }), small(session.pinned ? '取消置顶' : '置顶', () => edit({ pinned: !session.pinned })),
-          small(session.archived ? '恢复' : '归档', () => edit({ archived: !session.archived })),
-          pages.length ? small('在新窗口打开网页', () => actions.openWindow(session)) : null,
-          !session.running ? small('从本地删除', () => {
-            menu.replaceChildren(h('p', { class: 'hint' }, '删除本地记录与关联，保留 Agent 原始会话和已打开的网页。'),
-              small('取消', draw), small('确认删除', () => actions.removeSession(session)));
+            menu.replaceChildren(field, small(tr('保存'), save)); field.select();
+          }), small(session.pinned ? tr('取消置顶') : tr('置顶'), () => edit({ pinned: !session.pinned })),
+          small(session.archived ? tr('恢复') : tr('归档'), () => edit({ archived: !session.archived })),
+          pages.length ? small(tr('在新窗口打开网页'), () => actions.openWindow(session)) : null,
+          !session.running ? small(tr('从本地删除'), () => {
+            menu.replaceChildren(h('p', { class: 'hint' }, tr('删除本地记录与关联，保留 Agent 原始会话和已打开的网页。')),
+              small(tr('取消'), draw), small(tr('确认删除'), () => actions.removeSession(session)));
           }) : null);
         for (const page of pages) menu.append(h('span', { class: 'hint', title: page.url }, page.title));
-        const more = h('button', { type: 'button', class: 'icon-button', 'aria-label': `管理 ${session.title || '会话'}`,
+        const more = h('button', { type: 'button', class: 'icon-button', 'aria-label': tr('管理 {0}', session.title || tr('会话')),
           'aria-expanded': 'false', on: { click: () => { menu.hidden = !menu.hidden; more.setAttribute('aria-expanded', String(!menu.hidden)); } } }, '•••');
         results.append(h('div', { class: 'pick-row' }, rowButton({
-          iconName: session.pinned ? 'keep' : 'history', title: session.title || '未命名会话',
-          sub: [session.agentId, pages.length && `${pages.length} 个网页`, formatTime(session.updatedAt), session.cwd].filter(Boolean).join(' · '),
-          selected: isCurrent, badges: [session.waiting ? { text: '待确认', tone: 'accent' } : session.running ? { text: '运行中', tone: 'accent' } : null],
+          iconName: session.pinned ? 'keep' : 'history', title: session.title || tr('未命名会话'),
+          sub: [session.agentId, pages.length && tr('{0} 个网页', pages.length), formatTime(session.updatedAt), session.cwd].filter(Boolean).join(' · '),
+          selected: isCurrent, badges: [session.waiting ? { text: tr('待确认'), tone: 'accent' } : session.running ? { text: tr('运行中'), tone: 'accent' } : null],
           onClick: () => isCurrent ? close() : actions.joinSession(session),
         }), more), menu);
       }
     };
     search.oninput = draw;
     draw();
-    if (state.cursor && !state.discovering) body.append(small('加载更多', () => actions.refreshSessions(state.cursor)));
+    if (state.cursor && !state.discovering) body.append(small(tr('加载更多'), () => actions.refreshSessions(state.cursor)));
   }
 
   function renderTasks(body) {
     const groups = actions.taskGroups();
     if (!groups.length) {
-      body.append(h('p', { class: 'hint' }, '当前窗口没有正在进行的浏览器任务。'));
+      body.append(h('p', { class: 'hint' }, tr('当前窗口没有正在进行的浏览器任务。')));
       return;
     }
     for (const group of groups) {
@@ -405,36 +407,41 @@ export function createPanels({ elements, state, context, actions }) {
       const paused = group.pages.some(page => page.task?.paused);
       const head = h('div', { class: 'task-head' },
         h('span', { class: 'row-main' },
-          h('span', { class: 'row-title' }, `任务 ${shortId(group.taskId) || '未标识'}`),
+          h('span', { class: 'row-title' }, tr('任务 {0}', shortId(group.taskId) || tr('未标识'))),
           h('span', { class: 'row-sub' }, link.label)),
-        link.kind === 'session' ? h('button', { class: 'button small', type: 'button', on: { click: () => actions.joinSession(link.session) } }, '接续') : null,
-        link.kind === 'none' ? h('button', { class: 'button small', type: 'button', on: { click: () => open('history') } }, '从历史选择') : null);
+        link.kind === 'session' ? h('button', { class: 'button small', type: 'button', on: { click: () => actions.joinSession(link.session) } }, tr('接续')) : null,
+        link.kind === 'none' ? h('button', { class: 'button small', type: 'button', on: { click: () => open('history') } }, tr('从历史选择')) : null);
       const rows = group.pages.map(page => {
         const task = page.task ?? {};
         const kept = !!task.keep;
         return h('div', { class: 'task-row' },
           h('span', { class: 'row-main' },
-            h('span', { class: 'row-title' }, page.title || '未命名页面'),
+            h('span', { class: 'row-title' }, page.title || tr('未命名页面')),
             h('span', { class: 'row-sub' }, hostOf(page.url) || page.url || '')),
-          paused ? h('span', { class: 'badge amber' }, '已接管') : null,
-          kept ? h('span', { class: 'badge green' }, '保留') : null,
+          paused ? h('span', { class: 'badge amber' }, tr('已接管')) : null,
+          kept ? h('span', { class: 'badge green' }, tr('保留')) : null,
           h('div', { class: 'actions' },
             h('button', {
               class: 'button small', type: 'button', disabled: kept,
               on: { click: () => actions.taskAction({ taskId: group.taskId, sessionId: group.sessionId, action: 'task_keep', pageId: page.id }) },
-            }, icon('keep'), kept ? '已保留' : '保留')));
+            }, icon('keep'), kept ? tr('已保留') : tr('保留'))));
       });
       body.append(h('section', { class: 'task' }, head, ...rows,
         h('div', { class: 'actions' },
           h('button', { class: 'button small', type: 'button',
             on: { click: () => actions.taskAction({ taskId: group.taskId, sessionId: group.sessionId, action: 'task_pause', paused: !paused }) },
-          }, icon(paused ? 'play' : 'hand'), paused ? '交还任务' : '接管任务'),
+          }, icon(paused ? 'play' : 'hand'), paused ? tr('交还任务') : tr('接管任务')),
           h('button', {
             class: 'button small danger', type: 'button',
             on: { click: () => actions.taskAction({ taskId: group.taskId, sessionId: group.sessionId, action: 'task_cleanup' }) },
-          }, icon('trash'), '清理临时页'))));
+          }, icon('trash'), tr('清理临时页')))));
     }
   }
 
-  return { open, close, toggle, render, current: () => current };
+  function refreshLanguage() {
+    sharedKey = null;
+    suggestionsKey = null;
+    lastInputs = null;
+  }
+  return { open, close, toggle, render, refreshLanguage, current: () => current };
 }

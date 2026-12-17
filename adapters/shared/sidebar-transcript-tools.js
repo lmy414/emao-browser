@@ -1,3 +1,4 @@
+import { tr } from './i18n.js';
 // Pure helpers for the transcript: ACP payload reading, Mori step parsing and text
 // formatting. Nothing here touches the DOM, so the sidebar stays thin and these stay testable.
 
@@ -107,8 +108,8 @@ export function blockText(block) {
       if (!resource) return '';
       return typeof resource.text === 'string' ? resource.text : String(resource.uri ?? '');
     }
-    case 'image': return '[图片]';
-    case 'audio': return '[音频]';
+    case 'image': return tr('[图片]');
+    case 'audio': return tr('[音频]');
     default: return '';
   }
 }
@@ -169,11 +170,11 @@ export function safeJson(value, space = 2) {
 
 export function formatDuration(ms) {
   if (!Number.isFinite(ms) || ms < 0) return '';
-  if (ms < 1000) return `${Math.round(ms)} 毫秒`;
-  if (ms < 60000) return `${(ms / 1000).toFixed(1).replace(/\.0$/, '')} 秒`;
+  if (ms < 1000) return tr('{0} 毫秒', Math.round(ms));
+  if (ms < 60000) return tr('{0} 秒', (ms / 1000).toFixed(1).replace(/\.0$/, ''));
   const minutes = Math.floor(ms / 60000);
   const seconds = Math.round((ms % 60000) / 1000);
-  return seconds ? `${minutes} 分 ${seconds} 秒` : `${minutes} 分`;
+  return seconds ? tr('{0} 分 {1} 秒', minutes, seconds) : tr('{0} 分', minutes);
 }
 
 const MS_KEYS = ['durationMs', 'elapsedMs', 'tookMs', 'timeMs', 'ms'];
@@ -228,7 +229,7 @@ export function describeParams(params) {
 }
 
 export function actionLabel(action) {
-  return ACTION_LABELS[action] ?? (action ? String(action) : '工具调用');
+  return tr(ACTION_LABELS[action]) ?? (action ? String(action) : tr('工具调用'));
 }
 
 export function actionIcon(action) {
@@ -482,44 +483,44 @@ function actionSummary(action, source) {
     case 'snapshot': {
       const parts = [];
       const controls = countOf(source.controls);
-      if (controls !== null) parts.push(`读取 ${controls} 个控件`);
-      if (typeof source.text === 'string' && source.text) parts.push(`正文 ${source.text.length} 字`);
-      if (Number.isFinite(source.revision)) parts.push(`版本 ${source.revision}`);
+      if (controls !== null) parts.push(tr('读取 {0} 个控件', controls));
+      if (typeof source.text === 'string' && source.text) parts.push(tr('正文 {0} 字', source.text.length));
+      if (Number.isFinite(source.revision)) parts.push(tr('版本 {0}', source.revision));
       return parts.join(' · ');
     }
     case 'find': {
       const found = countOf(source.controls) ?? (Number.isFinite(source.found) ? source.found : null);
-      return found === null ? '' : `找到 ${found} 个元素`;
+      return found === null ? '' : tr('找到 {0} 个元素', found);
     }
     case 'list_pages':
     case 'tabs': {
       const pages = countOf(source.pages);
-      return pages === null ? '' : `${pages} 个页面`;
+      return pages === null ? '' : tr('{0} 个页面', pages);
     }
     case 'browsers':
     case 'status': {
       const browsers = countOf(source.browsers);
-      return browsers === null ? '' : `${browsers} 个浏览器`;
+      return browsers === null ? '' : tr('{0} 个浏览器', browsers);
     }
-    case 'bind': return source.id ? `已绑定 ${source.name || source.id}` : '已绑定';
-    case 'unbind': return '已解除绑定';
-    case 'screenshot': return source.file ? `已保存 ${basename(source.file)}` : '已截图';
+    case 'bind': return source.id ? tr('已绑定 {0}', source.name || source.id) : tr('已绑定');
+    case 'unbind': return tr('已解除绑定');
+    case 'screenshot': return source.file ? tr('已保存 {0}', basename(source.file)) : tr('已截图');
     case 'download':
     case 'download_url': {
       const file = source.savedAs || source.filename || source.file;
-      return file ? `已保存 ${basename(file)}` : '已下载';
+      return file ? tr('已保存 {0}', basename(file)) : tr('已下载');
     }
     case 'open':
     case 'new_page':
     case 'navigate': {
       const url = firstString(source.url, isPlainObject(source.observation) ? source.observation.url : '');
-      return url ? `已打开 ${prettyUrl(url)}` : '已打开';
+      return url ? tr('已打开 {0}', prettyUrl(url)) : tr('已打开');
     }
-    case 'close_page': return source.closed ? '已关闭页面' : '';
-    case 'click': return source.clicked || source.dispatched ? '已点击' : '';
+    case 'close_page': return source.closed ? tr('已关闭页面') : '';
+    case 'click': return source.clicked || source.dispatched ? tr('已点击') : '';
     case 'clipboard_read': {
       const value = firstString(source.text, source.content);
-      return value ? `剪贴板 ${value.length} 字` : '';
+      return value ? tr('剪贴板 {0} 字', value.length) : '';
     }
     case 'evaluate':
     case 'eval': {
@@ -529,10 +530,10 @@ function actionSummary(action, source) {
     case 'batch': {
       const total = Number.isFinite(source.total) ? source.total : null;
       const done = countOf(source.completed);
-      return total !== null && done !== null ? `完成 ${done}/${total} 步` : '';
+      return total !== null && done !== null ? tr('完成 {0}/{1} 步', done, total) : '';
     }
     default:
-      return ACTION_LABELS[action] && source.ok !== false ? `已${ACTION_LABELS[action]}` : '';
+      return ACTION_LABELS[action] && source.ok !== false ? tr('已{0}', tr(ACTION_LABELS[action])) : '';
   }
 }
 
@@ -554,20 +555,20 @@ export function summarizeResult({ action, data, text, failed }) {
   const error = source ? errorText(source) : '';
   if (error) return { text: clamp(error, 200), tone: 'error' };
   if (source?.confirmationRequired) {
-    const cost = typeof source.costSummary === 'string' && source.costSummary ? `：${source.costSummary}` : '';
-    return { text: `需要确认${cost}`, tone: 'warn' };
+    const cost = typeof source.costSummary === 'string' && source.costSummary ? tr('：') + source.costSummary : '';
+    return { text: tr('需要确认{0}', cost), tone: 'warn' };
   }
   if (isPlainObject(source?.stopped)) {
     const stopped = source.stopped;
-    const index = Number.isFinite(stopped.index) ? `在第 ${stopped.index + 1} 步停止` : '已停止';
-    const reason = typeof stopped.error === 'string' && stopped.error ? `：${stopped.error}` : '';
+    const index = Number.isFinite(stopped.index) ? tr('在第 {0} 步停止', stopped.index + 1) : tr('已停止');
+    const reason = typeof stopped.error === 'string' && stopped.error ? tr('：') + stopped.error : '';
     return { text: clamp(`${index}${reason}`, 200), tone: stopped.reason === 'confirmation_required' ? 'warn' : 'error' };
   }
   const specific = action ? actionSummary(action, source) : '';
   if (specific) return { text: specific, tone: failed ? 'error' : 'ok' };
   const fallback = (source ? genericSummary(source) : '') || (text ? firstLine(text) : '');
   if (fallback) return { text: clamp(fallback, 200), tone: failed ? 'error' : 'info' };
-  return { text: failed ? '执行失败' : '', tone: failed ? 'error' : 'info' };
+  return { text: failed ? tr('执行失败') : '', tone: failed ? 'error' : 'info' };
 }
 
 const shortId = value => {
@@ -587,19 +588,19 @@ export function pickTarget(call, data) {
     for (const key of ['name', 'text', 'query', 'key']) {
       if (typeof params[key] === 'string' && params[key].trim()) return clamp(params[key].trim(), 40);
     }
-    if (typeof params.ref === 'string' && params.ref) return `元素 ${params.ref}`;
+    if (typeof params.ref === 'string' && params.ref) return tr('元素 {0}', params.ref);
     if (typeof params.selector === 'string' && params.selector) return clamp(params.selector, 40);
     if (typeof params.role === 'string' && params.role) return params.role;
-    if (Number.isFinite(params.x) && Number.isFinite(params.y)) return `坐标 ${params.x}, ${params.y}`;
+    if (Number.isFinite(params.x) && Number.isFinite(params.y)) return tr('坐标 {0}, {1}', params.x, params.y);
     if (typeof params.script === 'string' && params.script) return clamp(firstLine(params.script), 40);
-    if (Array.isArray(params.files) && params.files.length) return `${params.files.length} 个文件`;
+    if (Array.isArray(params.files) && params.files.length) return tr('{0} 个文件', params.files.length);
     return '';
   };
   const place = () => (url ? prettyUrl(url) : (title ? clamp(title, 40) : ''));
   const found = ELEMENT_FIRST.has(call?.action) ? (element() || place()) : (place() || element());
   if (found) return found;
-  if (typeof params.pageId === 'string' && params.pageId) return `页面 ${shortId(params.pageId)}`;
-  if (typeof params.taskId === 'string' && params.taskId) return `任务 ${shortId(params.taskId)}`;
+  if (typeof params.pageId === 'string' && params.pageId) return tr('页面 {0}', shortId(params.pageId));
+  if (typeof params.taskId === 'string' && params.taskId) return tr('任务 {0}', shortId(params.taskId));
   if (typeof params.browserId === 'string' && params.browserId) return shortId(params.browserId);
   return '';
 }

@@ -2,6 +2,15 @@ html, body, .app { height: 100%; overflow: hidden; }
 .app { display: flex; flex-direction: column; max-width: 800px; margin: auto; position: relative; }
 .app > :not(.transcript) { flex: none; }
 .spacer { flex: 1; }
+#languageWelcome:not([hidden]) {
+  display: flex; align-items: center; gap: 8px; margin: 0 12px 8px; padding: 8px 10px;
+  background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-card); font-size: 12px;
+}
+#languageWelcome select {
+  flex: 1; min-width: 0; font: inherit; color: inherit; background: var(--surface); padding: 5px 6px;
+  min-height: 30px; border: 1px solid var(--line); border-radius: var(--radius-control);
+}
+#languageWelcome option { background: Canvas; color: CanvasText; }
 .topbar, .toolbar, .footline, .selectors, .chip-button, .footline button, .selectors button,
 .row-line, .check-line, .catalog-line, .pick-row, .sheet-head, .task-row, .task-head, .space-row {
   display: flex; align-items: center; gap: 7px; min-width: 0;
@@ -41,6 +50,7 @@ h1 { font-size: 15px; font-weight: 650; letter-spacing: -.02em; }
 .suggestion:is(:hover,:focus-visible) { background: var(--surface); box-shadow: var(--tone-shadow-sm), 0 0 0 1px var(--line-strong); }
 .suggestion:hover::after { transform: translate(1px,-1px); color: var(--accent-dark); }
 .suggestion svg { color: var(--accent-dark); }
+:lang(en) .suggestion span { white-space: normal; text-align: start; overflow-wrap: anywhere; }
 .candidates { margin-top: 18px; }
 .messages { flex: none; display: grid; grid-template-columns: minmax(0,1fr); gap: 17px; font-size: var(--message-size,14px); line-height: 1.6; }
 .messages:not(:empty) + #outgoing { margin-top: 17px; }

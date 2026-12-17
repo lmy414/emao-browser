@@ -37,7 +37,8 @@ for (const { path: file } of packed.files) {
   if (/(^|\/)(\.state|\.profiles|native-runtime\.json|node_modules)(\/|$)/.test(file)) throw Error('Private runtime data in package');
 }
 for (const adapter of ['chromium', 'firefox', 'camoufox']) {
-  for (const asset of ['manifest.json', 'vendor/tone.css', 'vendor/tone-ui.js', 'vendor/tone-LICENSE.txt']) {
+  for (const asset of ['manifest.json', '_locales/en/messages.json', '_locales/zh_CN/messages.json',
+    'vendor/tone.css', 'vendor/tone-ui.js', 'vendor/tone-LICENSE.txt']) {
     if (!packed.files.some(file => file.path === `adapters/${adapter}/extension/${asset}`)) throw Error(`Missing ${adapter} ${asset} in npm package`);
   }
 }

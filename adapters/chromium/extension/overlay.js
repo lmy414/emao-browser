@@ -1,4 +1,63 @@
 (() => {
+  // adapters/shared/injected-en.js
+  var injected_en_default = {
+    "\u70B9\u51FB": "Click",
+    "\u8F93\u5165": "Type",
+    "\u6E05\u7A7A": "Clear",
+    "\u60AC\u505C": "Hover",
+    "\u62D6\u52A8": "Drag",
+    "\u9009\u62E9": "Select",
+    "\u52FE\u9009": "Check",
+    "\u4E0A\u4F20": "Upload",
+    "\u4E0B\u8F7D": "Download",
+    "\u6309\u952E": "Key",
+    "\u6682\u505C": "Pause",
+    "Mori \u6B63\u5728\u64CD\u4F5C": "Mori is working",
+    "\u6EDA\u52A8 {0}": "Scroll {0}",
+    "{0}  \xB7  Shift \u591A\u9009  \xB7  Esc \u9000\u51FA": "{0}  \xB7  Shift to select more  \xB7  Esc to exit"
+  };
+
+  // adapters/shared/locale.js
+  var languageKey = "emaoLanguage";
+  function resolveLanguage(choice, browserLanguage) {
+    if (choice === "zh-CN" || choice === "en") return choice;
+    return !browserLanguage || /^zh(?:[-_]|$)/i.test(browserLanguage) ? "zh-CN" : "en";
+  }
+  function translator(messages) {
+    let language = "zh-CN";
+    function tr2(source, ...values) {
+      if (!source) return source;
+      const text = language === "en" && Object.hasOwn(messages, source) ? messages[source] : source.split("|", 1)[0];
+      return values.length ? text.replace(/\{(\d+)\}/g, (_, i) => String(values[i])) : text;
+    }
+    async function watchLanguage2(api, render = () => {
+    }) {
+      let initialized = false, lastChoice;
+      function apply(value) {
+        const choice = ["auto", "en", "zh-CN"].includes(value) ? value : void 0;
+        const next = resolveLanguage(choice, api?.i18n?.getUILanguage?.() || globalThis.navigator?.language);
+        if (initialized && lastChoice === choice && language === next) return;
+        lastChoice = choice;
+        language = next;
+        initialized = true;
+        render(language, choice);
+      }
+      api?.storage?.onChanged?.addListener((changes, area) => {
+        if (area === "local" && changes[languageKey]) apply(changes[languageKey].newValue);
+      });
+      let saved;
+      try {
+        saved = await api?.storage?.local?.get(languageKey);
+      } catch {
+      }
+      if (!initialized) apply(saved?.[languageKey]);
+    }
+    return { tr: tr2, watchLanguage: watchLanguage2 };
+  }
+
+  // adapters/shared/injected-i18n.js
+  var { tr, watchLanguage } = translator(injected_en_default);
+
   // adapters/shared/overlay-motion.js
   var clamp = (value, min, max) => Math.max(min, Math.min(max, value));
   function minimumJerk(t) {
@@ -195,7 +254,7 @@
     pointer.setAttribute("aria-hidden", "true");
     pointer.hidden = true;
     const presence = element("div", "presence");
-    const pause = element("button", "", "\u6682\u505C");
+    const pause = element("button", "", tr("\u6682\u505C"));
     pause.type = "button";
     pause.addEventListener("pointerdown", (event) => event.preventDefault());
     pause.addEventListener("click", (event) => {
@@ -207,7 +266,7 @@
     });
     const indicator = element("span", "indicator");
     indicator.setAttribute("aria-hidden", "true");
-    presence.append(indicator, element("span", "presence-text", "Mori \u6B63\u5728\u64CD\u4F5C"), pause);
+    presence.append(indicator, element("span", "presence-text", tr("Mori \u6B63\u5728\u64CD\u4F5C")), pause);
     presence.hidden = true;
     layer.append(trail, pointer, presence);
     shadow.append(layer);
@@ -353,7 +412,7 @@
       opacity?.cancel();
       pointer.style.opacity = "1";
       const direction = Math.abs(dx ?? 0) > Math.abs(dy ?? 0) ? dx < 0 ? "\u2190" : "\u2192" : dy < 0 ? "\u2191" : "\u2193";
-      label.textContent = ["scroll", "wheel"].includes(action) ? `\u6EDA\u52A8 ${direction}` : labels[action] ?? "";
+      label.textContent = ["scroll", "wheel"].includes(action) ? tr("\u6EDA\u52A8 {0}", direction) : tr(labels[action]) ?? "";
       label.hidden = !label.textContent;
       if (!await move(point, { width: box?.width, trace: true, drag: action === "drag" && !approach, from, token, duration })) return;
       avoid(point);
@@ -373,6 +432,10 @@
     return {
       host,
       avoid,
+      refreshLanguage() {
+        pause.textContent = tr("\u6682\u505C");
+        presence.querySelector(".presence-text").textContent = tr("Mori \u6B63\u5728\u64CD\u4F5C");
+      },
       configure(changes) {
         if (changes.pointerMotion && changes.pointerMotion.oldValue !== changes.pointerMotion.newValue) {
           pointerMotion = normalizeSetting("pointerMotion", changes.pointerMotion.newValue);
@@ -431,6 +494,7 @@
     let overlay;
     globalThis.__EMAO_OVERLAY__ = { avoid: (point) => overlay?.avoid(point) };
     const api = globalThis.browser ?? globalThis.chrome;
+    void watchLanguage(api, () => overlay?.refreshLanguage());
     api.storage.onChanged.addListener((changes, area) => {
       if (area === "local") overlay?.configure(changes);
     });
